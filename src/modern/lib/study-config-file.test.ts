@@ -149,16 +149,19 @@ describe('study configuration file', () => {
   });
 
   it('fills every module map from the contract defaults, so the form shows what will be saved', () => {
+    const suppliedModules = moduleDraftsWith({
+      health_connect: { mode: 'required' },
+      device_settings: { intervalSeconds: '3600' },
+      sensor_accelerometer: { sensorPolicy: { rateHz: '50', dutyActive: '60', dutyPeriod: '3600' } },
+    });
     const partial = {
       ...ENVELOPE,
       study: {
         ...MINIMAL_STUDY,
         modules: {
-          ...moduleDraftsWith({
-            health_connect: { mode: 'required' },
-            device_settings: { intervalSeconds: '3600' },
-            sensor_accelerometer: { sensorPolicy: { rateHz: '50', dutyActive: '60', dutyPeriod: '3600' } },
-          }),
+          health_connect: suppliedModules.health_connect,
+          device_settings: suppliedModules.device_settings,
+          sensor_accelerometer: suppliedModules.sensor_accelerometer,
           not_a_module: {},
         },
       },
@@ -170,7 +173,9 @@ describe('study configuration file', () => {
       ...byModule((module) => Boolean(module.alwaysOn) || module.defaultEnabled),
       health_connect: true,
     });
-    expect(parsed.modules.health_connect.mode).toBe('required');
+    expect(parsed.modules.health_connect).toEqual(suppliedModules.health_connect);
+    expect(parsed.modules.device_settings).toEqual(suppliedModules.device_settings);
+    expect(parsed.modules.sensor_accelerometer).toEqual(suppliedModules.sensor_accelerometer);
     expect(byModule((module) => parsed.modules[module.value].intervalSeconds)).toEqual({
       ...byModule(() => DEFAULT_COLLECTION_INTERVAL_SECONDS),
       device_settings: '3600',

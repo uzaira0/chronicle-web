@@ -99,14 +99,24 @@ describe('getStatusVariant()', () => {
   });
 });
 
-it.each([...PARTICIPATION_STATUSES])('every enrollment transition has explicit consequences: %s', (status) => {
-  const [primary, ...others] = ENROLLMENT_TRANSITIONS[status];
-  for (const transition of [primary, ...others]) {
-    expect(transition.target).not.toBe(status);
-    if (transition.target === PARTICIPATION_STATUS.ENROLLED)
-      expect(transition.consequenceKey).toBe('change_enrollment.resume_confirmation');
-    if (transition.target === PARTICIPATION_STATUS.NOT_ENROLLED)
-      expect(transition.consequenceKey).toBe('change_enrollment.not_enrolled_consequence');
-  }
-  if (status === PARTICIPATION_STATUS.ENROLLED) expect(primary.target).toBe(PARTICIPATION_STATUS.PAUSED);
+const pause = ['PAUSED', 'change_enrollment.pause', 'change_enrollment.pause_confirmation'] as const;
+const resume = ['ENROLLED', 'change_enrollment.resume', 'change_enrollment.resume_confirmation'] as const;
+const enroll = ['ENROLLED', 'change_enrollment.enroll', 'change_enrollment.resume_confirmation'] as const;
+const stop = ['NOT_ENROLLED', 'change_enrollment.mark_not_enrolled', 'change_enrollment.not_enrolled_consequence'] as const;
+const expectedTransitions = {
+  ENROLLED: [pause, stop],
+  NOT_ENROLLED: [enroll],
+  PAUSED: [resume, stop],
+  COLLECTION_COMPLETED: [resume, stop],
+  UNKNOWN: [enroll, stop],
+  ERASED: [enroll],
+} satisfies Record<(typeof PARTICIPATION_STATUSES)[number], readonly (readonly string[])[]>;
+
+it.each([...PARTICIPATION_STATUSES])('offers the expected enrollment transitions in order: %s', (status) => {
+  const actual = ENROLLMENT_TRANSITIONS[status].map(({ target, actionKey, consequenceKey }) => [
+    target,
+    actionKey,
+    consequenceKey,
+  ]);
+  expect<readonly (readonly string[])[]>(actual).toEqual(expectedTransitions[status]);
 });
