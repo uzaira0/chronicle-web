@@ -68,20 +68,21 @@ describe('TimeUseDiaryForm session keep-alive', () => {
   });
 
   test('refreshes the form session while a started diary is open', async () => {
-    storeParticipantSessionContext({
+    const context = {
       csrfToken: 'tab-csrf',
       expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
       formKind: 'TIME_USE_DIARY',
       participantId: 'p1',
       studyId: 's1',
-    });
+    } as const;
+    storeParticipantSessionContext(context);
     const requests: Request[] = [];
     Object.defineProperty(globalThis, 'fetch', {
       configurable: true,
       value: routeFetch({
-        'GET /chronicle/v3/time-use-diary/s1/settings': (request) => {
+        'GET /chronicle/v3/participant-access/session': (request) => {
           requests.push(request);
-          return Response.json({});
+          return Response.json(context);
         },
       }),
       writable: true,
@@ -115,8 +116,8 @@ describe('TimeUseDiaryForm session keep-alive', () => {
     await waitFor(() => expect(requests).toHaveLength(2));
 
     expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
-      '/chronicle/v3/time-use-diary/s1/settings',
-      '/chronicle/v3/time-use-diary/s1/settings',
+      '/chronicle/v3/participant-access/session',
+      '/chronicle/v3/participant-access/session',
     ]);
     expect(requests[0]?.headers.get('X-Chronicle-Form-CSRF')).toBe('tab-csrf');
     setIntervalSpy.mockRestore();

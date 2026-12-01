@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import {
   PARTICIPANT_CONTEXT_STORAGE_KEY,
   PARTICIPANT_CSRF_STORAGE_KEY,
+  type ParticipantSessionContext,
   storeParticipantSessionContext,
 } from '@/lib/participant-access';
 import { PARTICIPANT_KEEP_ALIVE_MS } from '@/lib/participant-access-guard';
@@ -29,7 +30,7 @@ describe('participant session keepalive', () => {
     'keeps answers through inactive access (%s) and offline checks, then clears the banner after recovery',
     async (status) => {
       window.location.href = 'http://localhost/';
-      storeParticipantSessionContext({
+      const context = {
         csrfToken: 'test-csrf',
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         formKind: 'QUESTIONNAIRE',
@@ -37,26 +38,27 @@ describe('participant session keepalive', () => {
         resourceId: 'q1',
         studyToday: '2026-10-18',
         studyId: 's1',
-      });
+      } as const;
+      storeParticipantSessionContext(context);
       let keepaliveCalls = 0;
-      let questionnaireLoaded = false;
       Object.defineProperty(globalThis, 'fetch', {
         configurable: true,
         value: routeFetch({
           'GET /chronicle/v3/survey/s1/questionnaire/q1': (request) => {
             expect(request.headers.get('X-Chronicle-Form-CSRF')).toBe('test-csrf');
-            if (!questionnaireLoaded) {
-              questionnaireLoaded = true;
-              return Response.json({
-                id: 'q1',
-                questions: [{ choices: ['Daily', 'Never'], title: 'How often?' }],
-                title: 'Habits',
-              });
-            }
+            return Response.json({
+              id: 'q1',
+              questions: [{ choices: ['Daily', 'Never'], title: 'How often?' }],
+              title: 'Habits',
+            });
+          },
+          'GET /chronicle/v3/participant-access/session': (request) => {
+            // No other tab has reopened the link, so the browser holds no session to adopt.
+            if (request.headers.get('X-Chronicle-Form-CSRF') !== 'test-csrf') return new Response('', { status: 401 });
             keepaliveCalls += 1;
             if (keepaliveCalls === 1) return new Response('', { status });
             if (keepaliveCalls === 2) throw new TypeError('offline');
-            return new Response(null, { status: 204 });
+            return Response.json(context);
           },
         }),
         writable: true,
@@ -86,25 +88,109 @@ describe('participant session keepalive', () => {
     },
   );
 
+  // A read with this tab's CSRF falls back to the browser's newest session once the tab's own one is gone, so it
+  // said 'active' while every submit still got 401. The participant reopens the link in another tab, as the
+  // banner asks; Check again adopts that session only when it is this form's, without remounting the draft.
+  test('Check again adopts the session reopened for this form in another tab, and the draft then submits', async () => {
+    window.location.href = 'http://localhost/';
+    const scope = { formKind: 'QUESTIONNAIRE', participantId: 'p1', resourceId: 'q1', studyId: 's1' } as const;
+    const session = (csrfToken: string, resourceId: string): ParticipantSessionContext => ({
+      ...scope,
+      csrfToken,
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      resourceId,
+      studyToday: '2026-10-18',
+    });
+    storeParticipantSessionContext(session('tab-csrf', 'q1'));
+    // The session the browser cookie holds; the tab's own session has lapsed.
+    let browserSession: ParticipantSessionContext | null = null;
+    let questionnaireLoaded = false;
+    const writes: (string | null)[] = [];
+    let bootstrapReruns = 0;
+    const rerun = () => {
+      bootstrapReruns += 1;
+    };
+    window.addEventListener(PARTICIPANT_CONTEXT_STORAGE_KEY, rerun);
+    const restoreRequest = installRelativeRequest();
+    Object.defineProperty(globalThis, 'fetch', {
+      configurable: true,
+      value: routeFetch({
+        'GET /chronicle/v3/survey/s1/questionnaire/q1': () => {
+          if (!questionnaireLoaded) {
+            questionnaireLoaded = true;
+            return Response.json({
+              id: 'q1',
+              questions: [{ choices: ['Daily'], title: 'How often?' }],
+              title: 'Habits',
+            });
+          }
+          return new Response(null, { status: browserSession?.resourceId === 'q1' ? 204 : 401 });
+        },
+        'GET /chronicle/v3/participant-access/session': (request) => {
+          const csrf = request.headers.get('X-Chronicle-Form-CSRF');
+          const live = browserSession && (csrf === null || csrf === browserSession.csrfToken);
+          return live ? Response.json(browserSession) : new Response('', { status: 401 });
+        },
+        'POST /chronicle/v3/survey/s1/participant/p1/questionnaire/q1': (request) => {
+          const csrf = request.headers.get('X-Chronicle-Form-CSRF');
+          writes.push(csrf);
+          return csrf === browserSession?.csrfToken ? Response.json({}) : new Response('', { status: 401 });
+        },
+      }),
+      writable: true,
+    });
+    const store = createApiStore();
+    try {
+      render(
+        <Provider store={store}>
+          <ParticipantQuestionnaireForm participantId="p1" questionnaireId="q1" studyId="s1" />
+        </Provider>,
+      );
+      const daily = await screen.findByLabelText<HTMLInputElement>('Daily');
+      fireEvent.click(daily);
+      await screen.findByText('Participant access is no longer active');
+
+      browserSession = session('other-form-csrf', 'q2');
+      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      await screen.findByText('Participant access is no longer active');
+
+      browserSession = session('reopened-csrf', 'q1');
+      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(daily.checked).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
+      await screen.findByText('Thank you');
+      expect(writes).toEqual(['reopened-csrf']);
+      expect(bootstrapReruns).toBe(0);
+    } finally {
+      window.removeEventListener(PARTICIPANT_CONTEXT_STORAGE_KEY, rerun);
+      cleanup();
+      store.dispatch(studyOperationsApi.util.resetApiState());
+      restoreRequest();
+    }
+  });
+
   // The pilot daily survey (APP_USAGE) keeps its own session alive every five minutes through the
   // app-usage route, and an offline, then refused, then restored session never loses the entered answer.
   test('the daily app-usage survey keeps its answer through offline and refused keepalives, then submits', async () => {
     window.location.href = 'http://localhost/';
-    storeParticipantSessionContext({
+    const context = {
       csrfToken: 'survey-csrf',
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       formKind: 'APP_USAGE',
       participantId: 'p1',
       studyId: 's1',
-    });
+    } as const;
+    storeParticipantSessionContext(context);
     const keepalives: string[] = [];
     const outcomes: (() => Response)[] = [
-      () => Response.json({ appUsageFrequency: 'DAILY' }),
+      () => Response.json(context),
       () => {
         throw new TypeError('offline');
       },
       () => new Response('', { status: 403 }),
-      () => Response.json({ appUsageFrequency: 'DAILY' }),
+      () => Response.json(context),
     ];
     const writes: { body: unknown; csrf: string | null }[] = [];
     const block = { start: '2026-06-01T00:00:00-04:00', end: '2026-06-02T00:00:00-04:00' };
@@ -121,7 +207,9 @@ describe('participant session keepalive', () => {
           }),
         'GET /chronicle/v3/survey/s1/participant/p1/app-usage/days': () =>
           Response.json({ days: [], timeZone: 'America/Santiago', today: '2026-06-02' }),
-        'GET /chronicle/v3/survey/s1/app-usage-frequency': (request) => {
+        'GET /chronicle/v3/participant-access/session': (request) => {
+          // No other tab has reopened the link, so the browser holds no session to adopt.
+          if (!request.headers.has('X-Chronicle-Form-CSRF')) return new Response('', { status: 401 });
           keepalives.push(request.headers.get('X-Chronicle-Form-CSRF') ?? '');
           const outcome = outcomes[keepalives.length - 1];
           if (!outcome) throw new Error('Unexpected extra keepalive');

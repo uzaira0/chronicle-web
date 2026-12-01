@@ -1,45 +1,44 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  adoptParticipantSessionContext,
   getParticipantCsrfToken,
-  PARTICIPANT_CSRF_HEADER,
-  PARTICIPANT_PUBLIC_API_BASE,
-  type ParticipantSessionContext,
+  ParticipantAccessError,
   readParticipantSessionContext,
+  recoverParticipantSessionContext,
 } from '@/lib/participant-access';
-import { timeoutSignal } from '@/lib/request-timeout';
 import { useConfirmLeave } from '@/lib/use-confirm-leave';
 
 /** Well inside the server's 30-minute idle timeout. */
 export const PARTICIPANT_KEEP_ALIVE_MS = 5 * 60_000;
 
-/** A cheap read the session's own scope permits; any authenticated request refreshes idle expiry. */
-function participantKeepAliveUrl(context: ParticipantSessionContext): string {
-  const studyId = encodeURIComponent(context.studyId);
-  if (context.formKind === 'QUESTIONNAIRE' && context.resourceId) {
-    return `${PARTICIPANT_PUBLIC_API_BASE}/survey/${studyId}/questionnaire/${encodeURIComponent(context.resourceId)}`;
-  }
-  if (context.formKind === 'TIME_USE_DIARY') return `${PARTICIPANT_PUBLIC_API_BASE}/time-use-diary/${studyId}/settings`;
-  return `${PARTICIPANT_PUBLIC_API_BASE}/survey/${studyId}/app-usage-frequency`;
-}
+const FORM_SCOPE_FIELDS = ['studyId', 'participantId', 'formKind', 'resourceId', 'logicalDate'] as const;
 
 export type ParticipantKeepAliveStatus = 'active' | 'checking' | 'expired' | 'idle' | 'unavailable';
 
-async function keepParticipantSessionAlive(): Promise<Exclude<ParticipantKeepAliveStatus, 'checking' | 'idle'>> {
+/**
+ * Refreshes this tab's own session. A form read would fall back to the browser's newest session, which this
+ * tab's submits (signed with its own CSRF token) cannot use; session recovery with the tab's token cannot.
+ */
+export async function keepParticipantSessionAlive(
+  stillWanted: () => boolean = () => true,
+): Promise<Exclude<ParticipantKeepAliveStatus, 'checking' | 'idle'>> {
   const context = readParticipantSessionContext();
   const csrfToken = getParticipantCsrfToken();
   if (!context || !csrfToken) return 'expired';
   try {
-    const response = await fetch(participantKeepAliveUrl(context), {
-      credentials: 'include',
-      // The CSRF header picks this tab's session when another tab has since replaced the cookie.
-      headers: { [PARTICIPANT_CSRF_HEADER]: csrfToken },
-      signal: timeoutSignal(),
-    });
-    if (response.ok) return 'active';
-    return response.status === 401 || response.status === 403 ? 'expired' : 'unavailable';
-  } catch {
-    return 'unavailable';
+    if (await recoverParticipantSessionContext(csrfToken)) return 'active';
+    // The expired banner asks the participant to reopen their link; a session for this same form takes over.
+    const reopened = await recoverParticipantSessionContext();
+    if (!reopened || FORM_SCOPE_FIELDS.some((field) => (reopened[field] ?? null) !== (context[field] ?? null)))
+      return 'expired';
+    // A late answer never replaces a session this tab took up while the request ran (another form opened here).
+    if (!stillWanted() || JSON.stringify(readParticipantSessionContext()) !== JSON.stringify(context))
+      return 'unavailable';
+    adoptParticipantSessionContext(reopened);
+    return 'active';
+  } catch (error) {
+    return error instanceof ParticipantAccessError ? 'expired' : 'unavailable';
   }
 }
 
@@ -68,7 +67,7 @@ export function useUnsavedParticipantAnswers(unsaved: boolean): {
       if (checking) return;
       checking = true;
       setStatus((previous) => (previous === 'idle' || retryCount > 0 ? 'checking' : previous));
-      const next = await keepParticipantSessionAlive();
+      const next = await keepParticipantSessionAlive(() => !cancelled);
       checking = false;
       if (!cancelled) setStatus(next);
     };

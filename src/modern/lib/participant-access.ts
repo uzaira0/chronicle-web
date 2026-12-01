@@ -124,10 +124,18 @@ export async function recoverParticipantSessionContext(csrfToken?: string): Prom
   return csrfToken === undefined || context.csrfToken === csrfToken ? context : null;
 }
 
-export function storeParticipantSessionContext(context: ParticipantSessionContext): void {
+/**
+ * Makes `context` this tab's session without re-running participant access, which would remount the form on
+ * screen and drop its unsent answers. Returns whether the stored session changed.
+ */
+export function adoptParticipantSessionContext(context: ParticipantSessionContext): boolean {
   const stored = JSON.stringify(context);
   const changed = window.sessionStorage.getItem(PARTICIPANT_CONTEXT_STORAGE_KEY) !== stored;
   window.sessionStorage.setItem(PARTICIPANT_CSRF_STORAGE_KEY, context.csrfToken);
   window.sessionStorage.setItem(PARTICIPANT_CONTEXT_STORAGE_KEY, stored);
-  if (changed) window.dispatchEvent(new Event(PARTICIPANT_CONTEXT_STORAGE_KEY));
+  return changed;
+}
+
+export function storeParticipantSessionContext(context: ParticipantSessionContext): void {
+  if (adoptParticipantSessionContext(context)) window.dispatchEvent(new Event(PARTICIPANT_CONTEXT_STORAGE_KEY));
 }
