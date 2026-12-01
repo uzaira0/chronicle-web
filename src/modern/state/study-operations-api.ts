@@ -742,6 +742,14 @@ function ifMatchHeader(ifMatch: string | undefined) {
   return ifMatch ? { 'If-Match': ifMatch } : undefined;
 }
 
+/** A write the server records in the study's settings audit refreshes that audit with the study itself. */
+function auditedStudyTags(studyId: string) {
+  return [
+    { id: studyId, type: 'Study' as const },
+    { id: studyId, type: 'Audit' as const },
+  ];
+}
+
 function lifecycleTags(studyId: string) {
   return [
     { id: studyId, type: 'Study' as const },
@@ -904,7 +912,7 @@ export const studyOperationsApi = createApi({
         ifMatch?: string | undefined;
       }
     >({
-      invalidatesTags: (_r, _e, { studyId }) => [{ id: studyId, type: 'Study' }],
+      invalidatesTags: (_r, _e, { studyId }) => auditedStudyTags(studyId),
       query: ({ studyId, settingType, setting, ifMatch }) => ({
         body: setting,
         headers: ifMatch ? { 'If-Match': ifMatch } : undefined,
@@ -924,7 +932,7 @@ export const studyOperationsApi = createApi({
       StudyWriteResult<unknown>,
       { studyId: string; limits: Record<string, unknown>; ifMatch?: string }
     >({
-      invalidatesTags: (_r, _e, { studyId }) => [{ id: studyId, type: 'Study' }],
+      invalidatesTags: (_r, _e, { studyId }) => auditedStudyTags(studyId),
       queryFn: async ({ studyId, limits, ifMatch }, api) => {
         try {
           const response = await fetchWithCsrf(
@@ -1267,10 +1275,7 @@ export const studyOperationsApi = createApi({
       StudyWriteResult<StudySummary | null>,
       { study: StudyUpdatePayload; studyId: string; ifMatch?: string }
     >({
-      invalidatesTags: (_result, _error, { studyId }) => [
-        { id: studyId, type: 'Study' },
-        { id: 'LIST', type: 'Study' },
-      ],
+      invalidatesTags: (_result, _error, { studyId }) => [...auditedStudyTags(studyId), { id: 'LIST', type: 'Study' }],
       query: ({ study, studyId, ifMatch }) => ({
         body: study,
         headers: ifMatch ? { 'If-Match': ifMatch } : undefined,

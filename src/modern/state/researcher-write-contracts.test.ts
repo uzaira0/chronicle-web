@@ -204,6 +204,42 @@ test('Erase now refreshes the study’s deletion list with the server’s new st
   list.unsubscribe();
 });
 
+test.each(['updateStudySettings', 'setStudyLimits', 'updateStudy'] as const)(
+  '%s refreshes an open settings audit with the change it recorded',
+  async (write) => {
+    const app = store();
+    const e = studyOperationsApi.endpoints;
+    const audit: unknown[] = [];
+    const recordChange = () => {
+      audit.push({ id: `change-${audit.length}`, settingKey: 'Notifications' });
+      return Response.json({});
+    };
+    globalThis.fetch = routeFetch({
+      'GET /chronicle/api/web/study/study/settings/audit': () => Response.json(audit),
+      'PATCH /chronicle/api/web/study/study/settings/type/Notifications': recordChange,
+      'PUT /chronicle/api/web/limits/study/study': recordChange,
+      'PATCH /chronicle/api/web/study/study': recordChange,
+    });
+    const entries = () => e.getStudySettingsAudit.select({ studyId: 'study' })(app.getState()).data;
+    const view = app.dispatch(e.getStudySettingsAudit.initiate({ studyId: 'study' }));
+    await view;
+    expect(entries()).toEqual([]);
+
+    const writes = {
+      setStudyLimits: () => app.dispatch(e.setStudyLimits.initiate({ limits: {}, studyId: 'study' })).unwrap(),
+      updateStudy: () =>
+        app.dispatch(e.updateStudy.initiate({ study: { title: 'Renamed' }, studyId: 'study' })).unwrap(),
+      updateStudySettings: () =>
+        app
+          .dispatch(e.updateStudySettings.initiate({ setting: {}, settingType: 'Notifications', studyId: 'study' }))
+          .unwrap(),
+    };
+    await writes[write]();
+    await waitFor(() => expect(entries()).toHaveLength(1));
+    view.unsubscribe();
+  },
+);
+
 test('status, processing-block and lifecycle writes send the revision the page read and refetch it on 412', async () => {
   const app = store();
   const base = '/chronicle/api/web/study/study';
