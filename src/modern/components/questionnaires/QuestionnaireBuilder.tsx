@@ -9,12 +9,34 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useTranslator } from '@/i18n';
 import { REQUEST_STATES, type RequestState } from '@/lib/request-state';
-import { useConfirmLeave } from '@/lib/use-confirm-leave';
+import { useConfirmLeave, useEditorDismissal } from '@/lib/use-confirm-leave';
 import { moveItem, useDragReorder } from '@/lib/use-drag-reorder';
 import { cn } from '@/lib/utils';
 import type { QuestionnaireDraft, QuestionnaireQuestion } from '@/state/study-operations-api';
 
 type IdentifiedQuestion = QuestionnaireQuestion & { _id: number };
+
+/**
+ * One save at a time, pending while the page's request is or until the save settles. The ref refuses a second click
+ * before the next render; the state holds the draft until the save settles, including the page's work around its
+ * request: on success the page closes this builder, so an edit made meanwhile would be lost without a word.
+ */
+function useSaveInFlight(requestPending: boolean) {
+  const inFlight = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const run = async (save: () => Promise<void>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      await save();
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+  return [saving || requestPending, run] as const;
+}
 
 type QuestionnaireBuilderProps = {
   initialQuestionnaire?: Partial<QuestionnaireDraft> & {
@@ -52,9 +74,8 @@ export function QuestionnaireBuilder({
   const [questions, setQuestions] = useState<IdentifiedQuestion[]>(seededQuestions ?? [makeQuestion()]);
   const [showPreview, setShowPreview] = useState(false);
   const [questionToRemove, setQuestionToRemove] = useState<number | null>(null);
-  const saveInFlightRef = useRef(false);
-
-  const isPending = requestState === REQUEST_STATES.PENDING;
+  const [isPending, runSave] = useSaveInFlight(requestState === REQUEST_STATES.PENDING);
+  const cancel = useEditorDismissal(isPending, onCancel);
 
   // A question with choices but no text is refused, never dropped: saving it away would delete it silently.
   const untitledQuestionNumbers = questions.flatMap((question, index) =>
@@ -113,23 +134,21 @@ export function QuestionnaireBuilder({
     !isPending && !!title.trim() && preparedQuestionnaire.length > 0 && untitledQuestionNumbers.length === 0;
 
   const handleSave = async () => {
-    if (!canSave || saveInFlightRef.current) return;
-    saveInFlightRef.current = true;
-    try {
-      await onSave({
+    if (!canSave) return;
+    await runSave(() =>
+      onSave({
         title: title.trim(),
         description: description.trim(),
         active,
         questions: preparedQuestionnaire,
         recurrenceRule: recurrenceRule.trim() || null,
-      });
-    } finally {
-      saveInFlightRef.current = false;
-    }
+      }),
+    );
   };
 
   return (
-    <>
+    // A disabled fieldset disables every control in it; pointer-events stops the question cards' drag reorder.
+    <fieldset className="min-w-0 disabled:pointer-events-none" disabled={isPending}>
       <Card>
         <CardHeader>
           <CardTitle>
@@ -238,7 +257,7 @@ export function QuestionnaireBuilder({
           <Eye className="h-4 w-4" />
           {t('common.preview')}
         </Button>
-        <Button onClick={onCancel} type="button" variant="outline">
+        <Button onClick={cancel} type="button" variant="outline">
           {t('common.cancel')}
         </Button>
         <Button
@@ -280,6 +299,6 @@ export function QuestionnaireBuilder({
           title={title}
         />
       )}
-    </>
+    </fieldset>
   );
 }

@@ -111,6 +111,77 @@ describe('QuestionnaireBuilder submission fence', () => {
     expect(saving.getAttribute('aria-busy')).toBe('true');
   });
 
+  // On success the page closes the builder, so an edit made while the save is in flight would vanish unsaved.
+  test('locks every edit from the save click until the save settles', async () => {
+    let resolveSave: (() => void) | undefined;
+    const onSave = mock(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    render(
+      <QuestionnaireBuilder
+        initialQuestionnaire={{ title: 'Habits', questions: [{ title: 'How often?', choices: ['Daily'] }] }}
+        onCancel={() => undefined}
+        onSave={onSave}
+      />,
+    );
+    // happy-dom's :disabled ignores a disabled fieldset ancestor, which browsers honour.
+    const editable = () =>
+      Object.entries({
+        active: screen.getByRole('checkbox', { name: 'Keep this questionnaire active for the study.' }),
+        addQuestion: screen.getByRole('button', { name: 'Add question' }),
+        cancel: screen.getByRole('button', { name: 'Cancel' }),
+        choice: screen.getByDisplayValue('Daily'),
+        description: screen.getByLabelText('Questionnaire description'),
+        question: screen.getByLabelText('Question 1 text'),
+        recurrence: screen.getByLabelText('Reminder recurrence rule'),
+        removeQuestion: screen.getByRole('button', { name: 'Remove question' }),
+        title: screen.getByLabelText('Questionnaire title'),
+      }).flatMap(([name, element]) =>
+        element.matches(':disabled') || element.closest('fieldset[disabled]') ? [] : [name],
+      );
+    const all = editable();
+    expect(all).toHaveLength(9);
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(editable()).toEqual([]);
+
+    await act(async () => {
+      resolveSave?.();
+      await Promise.resolve();
+    });
+    expect(editable()).toEqual(all);
+  });
+
+  test('Cancel asks before discarding edits and keeps the editor when the researcher declines', () => {
+    const savedConfirm = Object.getOwnPropertyDescriptor(window, 'confirm');
+    const answers: boolean[] = [false, true];
+    const asked: string[] = [];
+    window.confirm = (message?: string) => {
+      asked.push(message ?? '');
+      return answers.shift() ?? false;
+    };
+    const onCancel = mock(() => undefined);
+    try {
+      render(<QuestionnaireBuilder onCancel={onCancel} onSave={() => Promise.resolve()} />);
+      fireEvent.change(screen.getByLabelText('Questionnaire title'), { target: { value: 'Daily habits' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(asked).toHaveLength(1);
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(screen.getByLabelText<HTMLInputElement>('Questionnaire title').value).toBe('Daily habits');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    } finally {
+      if (savedConfirm) Object.defineProperty(window, 'confirm', savedConfirm);
+      else Reflect.deleteProperty(window, 'confirm');
+    }
+  });
+
   test('coalesces two synchronous create clicks into one request', async () => {
     let resolveSave: (() => void) | undefined;
     const onSave = mock(
