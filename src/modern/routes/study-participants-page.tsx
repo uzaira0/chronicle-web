@@ -105,6 +105,7 @@ function compareActivity(left: number | null, right: number | null, direction: n
  */
 type ParticipantRowProps = {
   pendingEnrollment?: boolean;
+  clockOriginMs?: number | undefined;
   colCount: number;
   handleSingleDelete: (id: string) => void;
   hasTud: boolean;
@@ -518,6 +519,7 @@ function EnrolledCollectionState({ consentState }: { consentState?: ParticipantC
 
 function ParticipantRowBody({
   pendingEnrollment,
+  clockOriginMs,
   colCount,
   handleSingleDelete,
   hardwareSensorsEnabled,
@@ -599,7 +601,7 @@ function ParticipantRowBody({
           )}
         </TableCell>
         <TableCell>
-          <ParticipantActivityCell hasTud={hasTud} ps={ps} />
+          <ParticipantActivityCell clockOriginMs={clockOriginMs} hasTud={hasTud} ps={ps} />
         </TableCell>
         <TableCell className="text-right">
           <DropdownMenu>
@@ -780,8 +782,7 @@ export function StudyParticipantsPage() {
     });
   }, [participants, deferredSearchQuery]);
 
-  // Sorting by last upload is the point: it floats the devices that stopped reporting to
-  // the top, which is what the activity column exists to surface.
+  // Sort by latest participant activity. Per-device upload gaps are shown in Compliance.
   const filteredParticipants = useMemo(() => {
     const direction = sort.dir === 'asc' ? 1 : -1;
     const lastActivity = (participantId: string): number | null => {
@@ -1119,6 +1120,7 @@ export function StudyParticipantsPage() {
                 visibleParticipants.map((participant) => (
                   <ParticipantRow
                     pendingEnrollment={pendingEnrollmentIds.has(participant.participantId)}
+                    clockOriginMs={study?.clockOriginMs}
                     colCount={colCount}
                     handleSingleDelete={handleSingleDelete}
                     hardwareSensorsEnabled={hardwareSensorsEnabled}

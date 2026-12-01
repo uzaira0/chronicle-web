@@ -16,6 +16,7 @@ const violations: ComplianceViolationsMap = {
 let complianceMap = violations;
 let complianceError: unknown;
 let refreshes = 0;
+let smsRecipients: string | undefined;
 const studyOperationsApiModule = await import('@/state/study-operations-api');
 
 await mock.module('@/state/study-operations-api', () => ({
@@ -37,7 +38,16 @@ await mock.module('@/state/study-operations-api', () => ({
       };
     },
   }),
-  useGetStudySummaryQuery: () => ({ data: { id: 'study-1', title: 'Study One' } }),
+  useGetStudySummaryQuery: () => ({
+    data: {
+      id: 'study-1',
+      settings:
+        smsRecipients === undefined
+          ? {}
+          : { Notifications: { notifyResearchers: true, researcherPhoneNumbers: smsRecipients } },
+      title: 'Study One',
+    },
+  }),
 }));
 
 import { StudyCompliancePage } from './study-compliance-page';
@@ -47,6 +57,7 @@ afterEach(() => {
   complianceMap = violations;
   complianceError = undefined;
   refreshes = 0;
+  smsRecipients = undefined;
 });
 
 function SearchState() {
@@ -67,6 +78,26 @@ function renderPage(entry = '/studies/study-1/compliance') {
 }
 
 describe('StudyCompliancePage compliance wire shape', () => {
+  test('links a silence finding to its participant in the study Participants view', () => {
+    renderPage();
+    expect(screen.getByRole('link', { name: 'participant-7' }).getAttribute('href')).toBe(
+      '/studies/study-1/participants?q=participant-7',
+    );
+    expect(screen.getByText('This study uses dashboard alerts. Researcher SMS is off.')).toBeTruthy();
+  });
+
+  test.each([
+    [' , ', 'Researcher SMS is on, but this study has no recipient phone numbers.'],
+    [
+      '+15555550100',
+      'Researcher SMS is configured for this study. Delivery requires a working SMS service on the server.',
+    ],
+  ])('reports the real SMS configuration prerequisite for %s', (recipients, text) => {
+    smsRecipients = recipients;
+    renderPage();
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
   test('accepts wire violations without participantId and renders the map key on the row', () => {
     renderPage();
 

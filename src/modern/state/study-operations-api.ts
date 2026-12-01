@@ -122,6 +122,7 @@ type Candidate = components['schemas']['Candidate'] & Record<string, unknown>;
 
 type StudySettings = Record<string, unknown> & {
   DataCollection?: DataCollectionSettingSummary;
+  Notifications?: Partial<components['schemas']['StudyNotificationSettings']>;
   AppUsageSurvey?: components['schemas']['AppUsageSurveySetting'];
   ParticipantPolicy?: StudyParticipantPolicySetting;
   Withdrawal?: { mode: WithdrawalMode };

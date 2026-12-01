@@ -1,6 +1,6 @@
 import { CircleAlert, RefreshCcw, ShieldAlert } from 'lucide-react';
 import { useMemo } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 
 import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
 import { SectionHeader } from '@/components/section-header';
@@ -64,6 +64,7 @@ export function StudyCompliancePage() {
   const { studyId = '' } = useParams<{ studyId: string }>();
   const { t } = useTranslator();
   const { data: study } = useGetStudySummaryQuery(studyId, { skip: !studyId });
+  const notification = study?.settings?.Notifications;
   const {
     data: complianceMap = {},
     error,
@@ -71,7 +72,12 @@ export function StudyCompliancePage() {
     isLoading,
     refetch,
     isFetching,
-  } = useGetComplianceViolationsQuery(studyId, { skip: !studyId });
+  } = useGetComplianceViolationsQuery(studyId, {
+    skip: !studyId,
+    refetchOnMountOrArgChange: 60,
+    pollingInterval: 300_000,
+    skipPollingIfUnfocused: true,
+  });
 
   const violations = useMemo(() => flattenComplianceViolations(studyId, complianceMap), [complianceMap, studyId]);
   const { page, showMore } = useListSearchParams(['participantId'], 'participantId');
@@ -107,6 +113,18 @@ export function StudyCompliancePage() {
         title={t('compliance.title', { name: study?.title || studyId })}
       />
 
+      {study && (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            !notification?.notifyResearchers
+              ? 'compliance.sms_disabled'
+              : notification.researcherPhoneNumbers?.split(',').some((number) => number.trim())
+                ? 'compliance.sms_host_required'
+                : 'compliance.sms_recipients_required',
+          )}
+        </p>
+      )}
+
       {isLoading ? (
         <TableSkeleton label={t('compliance.loading_title')} />
       ) : isError ? (
@@ -139,7 +157,12 @@ export function StudyCompliancePage() {
                 violations.slice(0, visibleCount).map((violation) => (
                   <TableRow key={violationKey(violation)}>
                     <TableCell weight="medium" translate="no">
-                      {violation.participantId}
+                      <Link
+                        className="underline underline-offset-4"
+                        to={`/studies/${encodeURIComponent(studyId)}/participants?${new URLSearchParams({ q: violation.participantId })}`}
+                      >
+                        {violation.participantId}
+                      </Link>
                     </TableCell>
                     <TableCell>
                       <Badge variant={getViolationVariant(violation.reason)}>

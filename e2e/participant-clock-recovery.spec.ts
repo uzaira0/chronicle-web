@@ -129,3 +129,49 @@ test('diary retains answers after storage failure and reuses the durable submiss
   expect(posts[1]).toEqual(posts[0]);
 });
 
+test('researcher activity uses server receipt age and shows unknown local days', async ({ page }, testInfo) => {
+  const studyId = SEEDED_STUDY.id;
+  const prefix = `/chronicle/api/web/study/${studyId}`;
+  await page.clock.setFixedTime(new Date('2026-11-20T12:00:00Z'));
+  await page.route(`**${SESSION_PATH}`, (route) => route.fulfill({ json: STABLE_AUTHENTICATED_SESSION }));
+  await seedStudyRoutes(page);
+  await page.route(`**${prefix}`, (route) =>
+    route.fulfill({ headers: { Date: 'Mon, 30 Nov 2026 12:00:00 GMT' }, json: SEEDED_STUDY }),
+  );
+  await page.route(
+    (url) => url.pathname === `${prefix}/participants`,
+    (route) => route.fulfill({ json: [{ participantId, participationStatus: 'ENROLLED' }] }),
+  );
+  await page.route(
+    (url) => url.pathname === `${prefix}/participants/stats`,
+    (route) =>
+      route.fulfill({
+        json: {
+          [participantId]: {
+            participantId,
+            studyId,
+            androidUniqueDates: [],
+            androidFirstDate: '2026-11-18T12:00:00Z',
+            androidLastDate: '2026-11-20T12:00:00Z',
+            androidLastPing: '2026-11-21T12:00:00Z',
+            iosUniqueDates: [],
+            tudUniqueDates: [],
+          },
+        },
+      }),
+  );
+  await page.route(
+    (url) => [`${prefix}/pending-enrollments`, `${prefix}/deletions`].includes(url.pathname),
+    (route) => route.fulfill({ json: [] }),
+  );
+
+  await page.goto(`/studies/${studyId}/participants`);
+  const row = page.getByRole('row').filter({ hasText: participantId });
+  await expect(row).toContainText('idle 9d');
+  await expect(row).toContainText('Local days unknown');
+  await expect(row).not.toContainText('0 days');
+  const activity = row.getByRole('cell').filter({ hasText: 'Local days unknown' });
+  await activity.scrollIntoViewIfNeeded();
+  await expect(activity.getByText('Local days unknown')).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('researcher-receipt-age.png') });
+});
