@@ -49,6 +49,8 @@ test.each(['Asia/Tokyo', 'America/Los_Angeles'])(
     expect(result.zone).toBe(browserZone);
     expect(result.bounds).toEqual(SANTIAGO_DAYS.map(([, start, end]) => [start, end]));
   },
+  // A child runtime loads the module graph from source; under coverage on a busy host that outlasts the 5 s default.
+  30_000,
 );
 
 test('consecutive Santiago days tile the timeline with no gap or overlap across both changes', () => {
