@@ -62,7 +62,7 @@ test('Time use diary days are study-zone days across the September clock change,
   expect(screen.getByText(/study time zone, America\/Santiago/)).toBeTruthy();
   fireEvent.change(container.querySelector('#tud-start') as HTMLElement, { target: { value: '2026-09-06' } });
   fireEvent.change(container.querySelector('#tud-end') as HTMLElement, { target: { value: '2026-09-06' } });
-  act(() => screen.getByRole('button', { name: 'DayTime' }).click());
+  act(() => screen.getByRole('button', { name: 'Daytime' }).click());
   await waitFor(() => expect(tudCalls).toHaveLength(1));
   // Santiago skips 2026-09-06 00:00; the day starts at 01:00 -03:00 and ends at the next midnight.
   expect(tudCalls[0]).toMatchObject({
@@ -71,4 +71,20 @@ test('Time use diary days are study-zone days across the September clock change,
     startDate: '2026-09-06T01:00:00.000-03:00',
     studyId: 'study-1',
   });
+});
+
+test('Time use diary export buttons are named in the language on screen', async () => {
+  const { LanguageProvider } = await import('@/i18n');
+  render(
+    <LanguageProvider initialSearch="?lang=es">
+      <MemoryRouter initialEntries={['/studies/study-1/downloads']}>
+        <Routes>
+          <Route element={<StudyBulkDownloadsPage />} path="/studies/:studyId/downloads" />
+        </Routes>
+      </MemoryRouter>
+    </LanguageProvider>,
+  );
+  for (const name of ['Diurno', 'Nocturno', 'Resumido']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  cleanup();
+  render(<LanguageProvider initialSearch="?lang=en" />);
 });

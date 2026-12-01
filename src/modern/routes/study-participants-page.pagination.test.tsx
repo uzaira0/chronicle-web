@@ -303,7 +303,7 @@ describe('StudyParticipantsPage pagination', () => {
     acknowledgments.push({ ...latestAcknowledgment, acknowledgedModules: [COLLECTION_MODULE_ID.usage_events] });
     renderPage();
     fireEvent.click(screen.getByLabelText('Expand row for p-000'));
-    expect(screen.getByText(COLLECTION_MODULE_ID.usage_events)).toBeTruthy();
+    expect(screen.getByText('App Usage Events')).toBeTruthy();
     expect(screen.getByText(latestAcknowledgment.sourceRandomDeviceId)).toBeTruthy();
   });
 

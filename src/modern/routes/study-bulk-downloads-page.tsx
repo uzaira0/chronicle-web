@@ -2,6 +2,7 @@ import { CircleAlert, Clock3, Download, FileArchive, ScrollText } from 'lucide-r
 import { useState } from 'react';
 import { useParams } from 'react-router';
 
+import { TUD_SUB_TYPE_LABELS } from '@/components/download-participant-data-modal';
 import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
 import { SectionHeader } from '@/components/section-header';
 import { StatePanel, TableSkeleton } from '@/components/state-panel';
@@ -135,7 +136,7 @@ function DiaryDownloads({ studyId, timeZone, clockOriginMs }: DownloadScope) {
               variant="outline"
             >
               <Download className="mr-1.5 h-4 w-4" />
-              {dataType}
+              {t(TUD_SUB_TYPE_LABELS[dataType])}
             </Button>
           ))}
         </div>

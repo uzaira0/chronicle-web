@@ -1,6 +1,6 @@
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useTranslator } from '@/i18n';
+import { moduleNames, useTranslator } from '@/i18n';
 import { formatDisplayDateTime } from '@/lib/format';
 import type { CollectionAcknowledgmentEntry } from '@/state/study-operations-api';
 
@@ -47,8 +47,8 @@ export function AcknowledgmentsCard({ entries }: { entries: CollectionAcknowledg
                     {formatDisplayDateTime(entry.recordedAt)}
                   </TableCell>
                   <TableCell translate="no">{entry.participantId}</TableCell>
-                  <TableCell>{entry.acknowledgedModules.join(', ') || '—'}</TableCell>
-                  <TableCell tone="muted">{declined.join(', ') || '—'}</TableCell>
+                  <TableCell>{moduleNames(t, entry.acknowledgedModules) || '—'}</TableCell>
+                  <TableCell tone="muted">{moduleNames(t, declined) || '—'}</TableCell>
                   <TableCell size="small">{t(TRIGGER_KEYS[entry.trigger ?? 'ENROLLMENT'])}</TableCell>
                   <TableCell size="small" tone="muted" truncate>
                     {entry.sourceRandomDeviceId}

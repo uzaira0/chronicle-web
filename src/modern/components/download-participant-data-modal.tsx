@@ -26,7 +26,7 @@ type DownloadParticipantDataModalProps = {
   studyId: string;
 };
 const TUD_TYPE = { value: 'TimeUseDiary' } as const;
-const TUD_SUB_TYPE_LABELS = {
+export const TUD_SUB_TYPE_LABELS = {
   DayTime: 'tud_exports.daytime',
   NightTime: 'tud_exports.nighttime',
   Summarized: 'tud_exports.summarized',

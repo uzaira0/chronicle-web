@@ -37,3 +37,8 @@ export function translateCatalog(t: Translator['t'], kind: CatalogKind, value: s
   const translated = t(key);
   return translated === key ? fallback : translated;
 }
+
+/** Collection module ids as their names in the language on screen, comma-separated. */
+export function moduleNames(t: Translator['t'], ids: readonly string[]): string {
+  return ids.map((id) => translateCatalog(t, 'module', id, id)).join(', ');
+}

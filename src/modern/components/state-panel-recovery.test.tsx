@@ -127,14 +127,14 @@ describe('query error recovery', () => {
           changeSummary: 'Recovered change',
         },
       ],
-      recovered: () => expect(screen.getByText('Recovered change')).toBeTruthy(),
+      recovered: () => expect(screen.getByText('Recovered researcher')).toBeTruthy(),
     },
     {
       name: 'download availability',
       Page: StudyBulkDownloadsPage,
       path: `${studyPath}/export/availability`,
       body: { dataTypes: [], timeUseDiary: true },
-      recovered: () => expect(screen.getByRole('button', { name: 'DayTime' })).toBeTruthy(),
+      recovered: () => expect(screen.getByRole('button', { name: 'Daytime' })).toBeTruthy(),
     },
     {
       name: 'download study details',

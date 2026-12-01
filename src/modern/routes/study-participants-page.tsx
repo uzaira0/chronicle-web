@@ -44,7 +44,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
-import { statusLabel, type Translator, translateCatalog, useTranslator } from '@/i18n';
+import { moduleNames, statusLabel, translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage, isAlreadyRegisteredError } from '@/lib/errors';
 import { formatDisplayDateTime, parseDisplayDate } from '@/lib/format';
 import { PARTICIPANT_ID_RULE } from '@/lib/participant-links';
@@ -484,10 +484,6 @@ function ParticipantTagBadges({ tags }: { tags: string[] }) {
       ))}
     </div>
   );
-}
-
-function moduleNames(t: Translator['t'], ids: string[]) {
-  return ids.map((id) => translateCatalog(t, 'module', id, id)).join(', ');
 }
 
 /** An enrolled participant is collecting unless the server's reading of their decisions says otherwise. */
