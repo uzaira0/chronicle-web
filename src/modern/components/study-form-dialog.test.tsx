@@ -42,7 +42,7 @@ await mock.module('@/state/study-operations-api', () => ({
     faking ? { ...idle, data: {}, ...studySettingsQuery } : realStudySettingsQuery(...args),
 }));
 
-import { leaveIsBlocked } from '@/test/browser-env';
+import { leaveIsBlocked, simulateUnsupportedTimeZone } from '@/test/browser-env';
 import { type StudyFormData, StudyFormDialog } from './study-form-dialog';
 
 const POLICY = {
@@ -298,41 +298,46 @@ describe('StudyFormDialog submission fence', () => {
     expect(screen.getByText(/sampling rate.*whole number/i)).toBeTruthy();
   });
 
-  test.each([WITHDRAWAL_MODE.KEEP_PRIOR_DATA, WITHDRAWAL_MODE.ERASE])(
-    'loads and saves withdrawal mode %s with the study time zone',
-    async (mode) => {
-      const priorMode = mode === WITHDRAWAL_MODE.ERASE ? WITHDRAWAL_MODE.KEEP_PRIOR_DATA : WITHDRAWAL_MODE.ERASE;
-      const diary = { timeZone: 'UTC', clockFormat: 24, enableChangesForOhioStateUniversity: true };
-      studySettingsQuery = {
-        data: { ParticipantPolicy: POLICY, Withdrawal: { mode: priorMode }, TimeUseDiary: diary },
-      };
-      const submissions: StudyFormData[] = [];
-      render(
-        <StudyFormDialog
-          mode="edit"
-          study={EDIT_STUDY}
-          onSubmit={(form) => {
-            submissions.push(form);
-            return Promise.resolve();
-          }}
-        />,
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-      const setting = screen.getByLabelText<HTMLSelectElement>('Participant withdrawal');
-      expect(setting.value).toBe(priorMode);
-      fireEvent.change(setting, { target: { value: mode } });
-      fireEvent.change(screen.getByLabelText('Study time zone (IANA)'), { target: { value: 'America/Santiago' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  test.each([
+    [WITHDRAWAL_MODE.KEEP_PRIOR_DATA, 'America/Santiago'],
+    [WITHDRAWAL_MODE.ERASE, 'America/Coyhaique'],
+  ] as const)('loads and saves withdrawal mode %s with study zone %s on an older browser', async (mode, timeZone) => {
+    const priorMode = mode === WITHDRAWAL_MODE.ERASE ? WITHDRAWAL_MODE.KEEP_PRIOR_DATA : WITHDRAWAL_MODE.ERASE;
+    const diary = { timeZone: 'UTC', clockFormat: 24, enableChangesForOhioStateUniversity: true };
+    studySettingsQuery = {
+      data: { ParticipantPolicy: POLICY, Withdrawal: { mode: priorMode }, TimeUseDiary: diary },
+    };
+    const submissions: StudyFormData[] = [];
+    render(
+      <StudyFormDialog
+        mode="edit"
+        study={EDIT_STUDY}
+        onSubmit={(form) => {
+          submissions.push(form);
+          return Promise.resolve();
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    const setting = screen.getByLabelText<HTMLSelectElement>('Participant withdrawal');
+    expect(setting.value).toBe(priorMode);
+    fireEvent.change(setting, { target: { value: mode } });
+    const restoreTimeZone = simulateUnsupportedTimeZone('America/Coyhaique');
+    try {
+      fireEvent.change(screen.getByLabelText('Study time zone (IANA)'), { target: { value: timeZone } });
       await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
         await Promise.resolve();
       });
-      expect(submissions).toHaveLength(1);
-      const form = submissions[0];
-      if (!form) throw new Error('Study settings were not submitted.');
-      expect(buildWithdrawalSetting(form)?.mode).toBe(mode);
-      expect(buildTimeUseDiarySetting(form)).toMatchObject({ ...diary, timeZone: 'America/Santiago' });
-    },
-  );
+    } finally {
+      restoreTimeZone();
+    }
+    expect(submissions).toHaveLength(1);
+    const form = submissions[0];
+    if (!form) throw new Error('Study settings were not submitted.');
+    expect(buildWithdrawalSetting(form)?.mode).toBe(mode);
+    expect(buildTimeUseDiarySetting(form)).toMatchObject({ ...diary, timeZone });
+  });
 
   test('coalesces two synchronous submit clicks into one request', async () => {
     let resolveSubmission: (() => void) | undefined;

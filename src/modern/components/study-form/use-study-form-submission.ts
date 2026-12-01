@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { type Translator, useTranslator } from '@/i18n';
 import { collectionNumberValidationProblems } from '@/lib/collection-numbers';
 import { isValidEmail } from '@/lib/data-validation';
+import { studyFormatter } from '@/lib/format';
 import { EMPTY_PARTICIPANT_POLICY_FORM, validateParticipantPolicy } from '@/lib/participant-policy';
 import { DEFAULT_STUDY_TIME_ZONE, HEALTH_CONNECT_RECORD_TYPES, STUDY_FEATURES } from '@/lib/study-constants';
 import {
@@ -31,7 +32,7 @@ function studyLimitsValidationProblems(form: StudyFormData, t: Translator['t']):
 
 function timeZoneValidationProblems(form: StudyFormData, t: Translator['t']) {
   try {
-    new Intl.DateTimeFormat('en', { timeZone: form.timeZone ?? DEFAULT_STUDY_TIME_ZONE });
+    studyFormatter('en', { timeZone: form.timeZone ?? DEFAULT_STUDY_TIME_ZONE }, Date.now());
     return [];
   } catch {
     return [{ fieldId: 'study-time-zone', message: t('study_form.time_zone_invalid') }];

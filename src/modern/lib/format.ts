@@ -60,6 +60,21 @@ export function localDay(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+export function studyFormatter(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+  instant: number,
+): Intl.DateTimeFormat {
+  try {
+    return new Intl.DateTimeFormat(locale, options);
+  } catch (error) {
+    if (!(error instanceof RangeError) || options.timeZone !== 'America/Coyhaique' || instant < 0) throw error;
+    // IANA tzdata 2025b: Aysén followed Santiago from 1970 until 2025-03-20, then adopted permanent UTC−03.
+    const timeZone = instant < Date.UTC(2025, 2, 20, 3) ? 'America/Santiago' : 'Etc/GMT+3';
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone });
+  }
+}
+
 export function isReversedDateRange(start: string, end: string): boolean {
   return Boolean(start && end && start > end);
 }

@@ -23,6 +23,7 @@ import { createTranslator, getBaseLanguageCode, getCurrentLanguage } from '@/i18
 import { AUTH_SESSION_ENDPOINT } from '@/lib/auth-endpoints';
 import { getResearcherCsrfToken } from '@/lib/bootstrap-auth';
 import { navigatePostDownload } from '@/lib/download';
+import { studyFormatter } from '@/lib/format';
 import {
   getParticipantCsrfToken,
   PARTICIPANT_CSRF_HEADER,
@@ -544,6 +545,7 @@ export function toExportDateTime(value: string, exclusiveEnd: boolean, timeZone:
   const wall = new Date(`${value}T00:00:00Z`);
   if (exclusiveEnd) wall.setUTCDate(wall.getUTCDate() + 1);
   const formatter = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' });
+  const formatter = studyFormatter('en', { timeZone, timeZoneName: 'longOffset' }, wall.getTime());
   const offsetAt = (instant: number) => {
     const offset = formatter.formatToParts(instant).find((part) => part.type === 'timeZoneName')?.value;
     const match = offset?.match(/GMT([+-])(\d{2}):(\d{2})/);

@@ -1,3 +1,4 @@
+import { studyFormatter } from '@/lib/format';
 import type { AppUsageAnswer, AppUsageDayApp } from '@/state/study-operations-api';
 
 /**
@@ -24,7 +25,9 @@ function hourInZone(timestamp: string, timeZone: string): number {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return 0;
   try {
-    const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone }).formatToParts(date);
+    const parts = studyFormatter('en-US', { hour: 'numeric', hour12: false, timeZone }, date.getTime()).formatToParts(
+      date,
+    );
     const raw = parts.find((p) => p.type === 'hour')?.value ?? '0';
     const hour = Number.parseInt(raw, 10);
     // hour12:false can yield "24" at midnight in some engines — map it back to 0.
@@ -51,9 +54,11 @@ export function getTimeRange(timestamp: string, timezone: string): string {
 
 function utcOffset(timestamp: string, timeZone: string): string {
   try {
-    const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(
-      new Date(timestamp),
-    );
+    const parts = studyFormatter(
+      'en-US',
+      { timeZone, timeZoneName: 'shortOffset' },
+      Date.parse(timestamp),
+    ).formatToParts(new Date(timestamp));
     return parts.find((part) => part.type === 'timeZoneName')?.value ?? '';
   } catch {
     return '';

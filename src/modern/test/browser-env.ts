@@ -94,6 +94,19 @@ export function leaveIsBlocked() {
   return event.defaultPrevented;
 }
 
+export function simulateUnsupportedTimeZone(zone: string): () => void {
+  const original = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = new Proxy(original, {
+    construct(target, args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+      if (args[1]?.timeZone === zone) throw new RangeError(`Unknown time zone ${zone}`);
+      return new target(...args);
+    },
+  });
+  return () => {
+    Intl.DateTimeFormat = original;
+  };
+}
+
 /**
  * Runs `run` while every Web Storage call throws, as in a browser that blocks site data (private mode, strict
  * tracking settings). Both the global and `window` bindings are replaced, then restored.

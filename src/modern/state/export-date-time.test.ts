@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { simulateUnsupportedTimeZone } from '@/test/browser-env';
 import { isCalendarDay, toExportDateTime } from './study-operations-api';
 
 describe('study calendar boundaries', () => {
@@ -29,4 +30,27 @@ test('skipped-midnight exclusive bounds preserve both instant and diagnostic cal
   const end = toExportDateTime('2026-09-05', true, 'America/Santiago');
   expect(new Date(end).toISOString()).toBe('2026-09-06T04:00:00.000Z');
   expect(end.slice(0, 19)).toBe('2026-09-06T00:00:00');
+});
+
+test('an older browser without the Coyhaique zone exports both endpoints at the Aysén offset', () => {
+  const restoreTimeZone = simulateUnsupportedTimeZone('America/Coyhaique');
+  try {
+    expect(toExportDateTime('2027-07-01', false, 'America/Coyhaique')).toBe('2027-07-01T00:00:00.000-03:00');
+    expect(toExportDateTime('2027-07-01', true, 'America/Coyhaique')).toBe('2027-07-02T00:00:00.000-03:00');
+    expect(toExportDateTime('2024-07-01', false, 'America/Coyhaique')).toBe('2024-07-01T00:00:00.000-04:00');
+  } finally {
+    restoreTimeZone();
+  }
+});
+
+test.each([
+  ['America/Santiago', '2027-04-03', '2027-04-03T03:00:00.000Z', '2027-04-04T04:00:00.000Z'],
+  ['America/Santiago', '2027-09-05', '2027-09-05T04:00:00.000Z', '2027-09-06T03:00:00.000Z'],
+  ['Pacific/Easter', '2027-04-03', '2027-04-03T05:00:00.000Z', '2027-04-04T06:00:00.000Z'],
+  ['Pacific/Easter', '2027-09-04', '2027-09-04T06:00:00.000Z', '2027-09-05T05:00:00.000Z'],
+  ['America/Punta_Arenas', '2027-07-01', '2027-07-01T03:00:00.000Z', '2027-07-02T03:00:00.000Z'],
+  ['America/Coyhaique', '2027-07-01', '2027-07-01T03:00:00.000Z', '2027-07-02T03:00:00.000Z'],
+])('the %s export contains exactly the instants for %s', (zone, day, start, end) => {
+  expect(new Date(toExportDateTime(day, false, zone)).toISOString()).toBe(start);
+  expect(new Date(toExportDateTime(day, true, zone)).toISOString()).toBe(end);
 });

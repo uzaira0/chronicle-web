@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { AppUsageDayApp } from '@/state/study-operations-api';
+import { simulateUnsupportedTimeZone } from '@/test/browser-env';
 import {
   buildHourlySubmission,
   getTimeRange,
@@ -88,6 +89,21 @@ describe('groupByHourly + sortedBucketRanges', () => {
     const ranges = sortedBucketRanges(must(grouped['com.a']));
     expect(ranges).toHaveLength(2);
     expect(new Set(ranges).size).toBe(2);
+  });
+
+  test('an older browser without the Coyhaique zone preserves both local labels in its historical repeated hour', () => {
+    const restoreTimeZone = simulateUnsupportedTimeZone('America/Coyhaique');
+    try {
+      const earlier = '2024-04-07T02:00:00.000Z';
+      const later = '2024-04-07T03:00:00.000Z';
+      const grouped = groupByHourly([app('com.a', 'A', earlier, later)], 'America/Coyhaique');
+      expect(grouped['com.a']?.buckets).toEqual({
+        '11pm - 12am': earlier,
+        '11pm - 12am (GMT-4)': later,
+      });
+    } finally {
+      restoreTimeZone();
+    }
   });
 
   // A zone this browser's Intl does not know falls back to UTC hours; two blocks in one UTC hour are still both asked.
