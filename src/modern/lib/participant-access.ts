@@ -1,4 +1,8 @@
-import { PARTICIPANT_FORM_KINDS, type ParticipantFormKind } from '@/generated/chronicle-contracts';
+import {
+  PARTICIPANT_FORM_CSRF_HEADER,
+  PARTICIPANT_FORM_KINDS,
+  type ParticipantFormKind,
+} from '@/generated/chronicle-contracts';
 import { createTranslator, getCurrentLanguage } from '@/i18n';
 import { isParticipantProcessingBlocked } from '@/lib/errors';
 import { timeoutSignal } from '@/lib/request-timeout';
@@ -107,16 +111,17 @@ export function readParticipantSessionContext(): ParticipantSessionContext | nul
   }
 }
 
-export async function recoverParticipantSessionContext(): Promise<ParticipantSessionContext | null> {
+export async function recoverParticipantSessionContext(csrfToken?: string): Promise<ParticipantSessionContext | null> {
   const response = await fetch(participantAccessSessionUrl(), {
     credentials: 'include',
+    headers: csrfToken === undefined ? {} : { [PARTICIPANT_FORM_CSRF_HEADER]: csrfToken },
     signal: timeoutSignal(),
   });
   await requireParticipantProcessingAvailable(response);
   if (response.status === 401 || response.status === 403) return null;
   const context = response.ok ? parseParticipantSessionContext(await response.json()) : null;
   if (!context) throw new Error(createTranslator(getCurrentLanguage()).t('participant_access.recovery_failed'));
-  return context;
+  return csrfToken === undefined || context.csrfToken === csrfToken ? context : null;
 }
 
 export function storeParticipantSessionContext(context: ParticipantSessionContext): void {

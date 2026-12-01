@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 
-import { PARTICIPANT_CSRF_STORAGE_KEY } from '@/lib/participant-access';
+import { storeParticipantSessionContext } from '@/lib/participant-access';
 import { studyOperationsApi } from '@/state/study-operations-api';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
@@ -60,7 +60,15 @@ describe('ParticipantQuestionnaireForm - unanswered questions', () => {
   test('submit names each unanswered question, links the message and focuses the first one', async () => {
     const savedFetch = globalThis.fetch;
     const restoreRequest = installRelativeRequest();
-    window.sessionStorage.setItem(PARTICIPANT_CSRF_STORAGE_KEY, 'form-csrf');
+    storeParticipantSessionContext({
+      csrfToken: 'form-csrf',
+      expiresAt: '2099-01-01T00:00:00Z',
+      formKind: 'QUESTIONNAIRE',
+      studyId: 's1',
+      participantId: 'p1',
+      resourceId: 'q1',
+      studyToday: '2027-04-03',
+    });
     let posts = 0;
     globalThis.fetch = routeFetch({
       'POST /chronicle/v3/survey/s1/participant/p1/questionnaire/q1': () => {
@@ -109,13 +117,23 @@ describe('ParticipantQuestionnaireForm - unanswered questions', () => {
 test('answers stay with their question when a refresh reorders the questions', async () => {
   const savedFetch = globalThis.fetch;
   const restoreRequest = installRelativeRequest();
-  window.sessionStorage.setItem(PARTICIPANT_CSRF_STORAGE_KEY, 'form-csrf');
+  const session = {
+    csrfToken: 'form-csrf',
+    expiresAt: '2099-01-01T00:00:00Z',
+    formKind: 'QUESTIONNAIRE' as const,
+    studyId: 's1',
+    participantId: 'p1',
+    resourceId: 'q1',
+    studyToday: '2027-04-03',
+  };
+  storeParticipantSessionContext(session);
   const store = createApiStore();
   const often = { choices: ['Daily', 'Never'], title: 'constructor' };
   const where = { choices: ['Home', 'School'], title: '__proto__' };
   let reads = 0;
   const posted: unknown[] = [];
   globalThis.fetch = routeFetch({
+    'GET /chronicle/v3/participant-access/session': () => Response.json(session),
     'GET /chronicle/v3/survey/s1/questionnaire/q1': () => {
       reads += 1;
       return Response.json({ id: 'q1', questions: reads === 1 ? [often, where] : [where, often], title: 'Habits' });

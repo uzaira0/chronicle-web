@@ -41,17 +41,25 @@ describe('participant portal route', () => {
   });
 
   test('opens the participant history page for a participant session', async () => {
-    storeParticipantSessionContext({
+    const portal = {
       csrfToken: 'portal-csrf',
       expiresAt: '2099-01-01T00:00:00Z',
-      formKind: 'PORTAL',
+      formKind: 'PORTAL' as const,
       participantId: 'p1',
       studyId: 's1',
-    });
+      studyToday: '2027-09-05',
+      serverTime: '2027-09-05T04:30:00Z',
+    };
+    storeParticipantSessionContext({ ...portal, studyToday: '2027-09-04' });
     const requested: string[] = [];
+    let sessionReads = 0;
     globalThis.fetch = ((input: RequestInfo | URL) => {
-      requested.push(String(input instanceof Request ? input.url : input));
-      return Promise.resolve(Response.json({}));
+      const url = String(input instanceof Request ? input.url : input);
+      requested.push(url);
+      if (!url.endsWith('/participant-access/session')) return Promise.resolve(Response.json({}));
+      sessionReads += 1;
+      if (sessionReads > 3) return Promise.resolve(new Response(null, { status: 401 }));
+      return Promise.resolve(Response.json({ ...portal, serverTime: `2027-09-05T04:30:0${sessionReads}Z` }));
     }) as unknown as typeof fetch;
     render(
       <MemoryRouter initialEntries={['/participant?studyId=s1&participantId=p1']}>
@@ -62,6 +70,7 @@ describe('participant portal route', () => {
       await screen.findByText('No time-use diary submissions were found for the recent 90-day window.'),
     ).toBeTruthy();
     expect(screen.queryByText('Researcher sign in')).toBeNull();
-    expect(requested.length).toBeGreaterThan(0);
+    expect(sessionReads).toBe(1);
+    expect(requested.some((url) => url.includes('endDate=2027-09-05'))).toBe(true);
   });
 });

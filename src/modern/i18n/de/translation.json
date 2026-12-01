@@ -1,4 +1,11 @@
 {
+  "questionnaire_pending_day": "Eine frühere Einreichung ist unbestätigt. Antworten bleiben nur gespeichert, solange diese Seite geöffnet ist. Für welchen Tag gelten diese Antworten?",
+  "questionnaire_retry_day": "Eine Antwort für den {{day}} erfassen",
+  "questionnaire_dismiss_day": "Wiederholung für den {{day}} verwerfen",
+  "questionnaire_filing_day": "Die Antworten werden für den {{day}} erfasst.",
+  "questionnaire_date_changed": "Das Datum hat sich geändert, während dieses Formular geöffnet war. Für welchen Tag gelten diese Antworten?",
+  "questionnaire_day_conflict": "Für den {{day}} gibt es bereits eine Einreichung. Deine Antworten sind noch hier.",
+  "questionnaire_new_day": "Antwort für {{day}} beginnen",
   "intro_text": "$t(intro_text_ctx.intro)",
   "intro_text_ctx": {
     "intro_today": "Vielen Dank, dass Sie sich die Zeit nehmen, um diesen Fragebogen auszufüllen! Zuerst werden wir Sie danach fragen, wie Ihr Kind letzte Nacht geschlafen hat. Dann werden wir Sie bitten, alles zu beschreiben, was Ihr Kind heute gemacht hat und zwar von dem Moment an, als Ihr Kind heute Morgen aufgewacht ist, bis zu dem Moment, als Ihr Kind heute Abend schlafen gegangen ist. Bitte beantworten Sie die Fragen so gut Sie können. Am Ende der Umfrage werden Sie die Möglichkeit haben, Veränderungen vorzunehmen, wenn Sie möchten.",

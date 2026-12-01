@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import type { TudSettings } from '@/components/tud/tud-flow';
 import type { TudStudySettings } from '@/components/tud/tud-page-settings';
 import { LanguageProvider } from '@/i18n';
+import { storeParticipantSessionContext } from '@/lib/participant-access';
 
 let query: { currentData?: TudStudySettings; isSuccess: boolean; isError: boolean };
 let retries = 0;
@@ -27,8 +28,8 @@ await mock.module('@/state/study-operations-api', () => ({
     },
   }),
 }));
-const TimeUseDiaryForm = ({ settings }: { settings: TudSettings }) => (
-  <output data-testid="instrument">{JSON.stringify(settings)}</output>
+const TimeUseDiaryForm = ({ settings, activityDate }: { settings: TudSettings; activityDate: string }) => (
+  <output data-testid="instrument">{JSON.stringify({ ...settings, activityDate })}</output>
 );
 await mock.module('@/components/tud/tud-form', () => ({
   TimeUseDiaryForm,
@@ -71,4 +72,61 @@ test('first settings failure blocks OSU/Sherbrooke diary, retry resolves it and 
   query = { currentData: configured, isError: true, isSuccess: false };
   view.rerender(route());
   expect(screen.getByTestId('instrument').textContent).toContain('"clockFormat":24');
+});
+
+test('opening Yesterday from the portal uses the session study day after the repeated hour', () => {
+  storeParticipantSessionContext({
+    csrfToken: 'fixture',
+    expiresAt: '2099-01-01T00:00:00Z',
+    formKind: 'PORTAL',
+    studyId: 's1',
+    participantId: 'p1',
+    studyToday: '2027-04-04',
+  });
+  query = { currentData: configured, isSuccess: true, isError: false };
+  try {
+    render(
+      <MemoryRouter initialEntries={['/time-use-diary?studyId=s1&participantId=p1&day=yesterday']}>
+        <TimeUseDiaryPage />
+      </MemoryRouter>,
+    );
+    expect(JSON.parse(screen.getByTestId('instrument').textContent ?? '{}')).toMatchObject({
+      activityDate: '2027-04-03',
+    });
+  } finally {
+    cleanup();
+    window.sessionStorage.clear();
+  }
+});
+
+test('opening Yesterday in a study without a zone uses the participant own day, never the UTC day', () => {
+  const originalTz = process.env.TZ;
+  process.env.TZ = 'America/Chicago';
+  // The participant is on April 3 at 21:30 in Chicago; UTC is already on April 4.
+  storeParticipantSessionContext({
+    csrfToken: 'fixture',
+    expiresAt: '2099-01-01T00:00:00Z',
+    formKind: 'PORTAL',
+    studyId: 's1',
+    participantId: 'p1',
+    serverTime: '2027-04-04T02:30:00Z',
+    studyTimeZone: null,
+    studyToday: '2027-04-04',
+  });
+  query = { currentData: configured, isSuccess: true, isError: false };
+  try {
+    render(
+      <MemoryRouter initialEntries={['/time-use-diary?studyId=s1&participantId=p1&day=yesterday']}>
+        <TimeUseDiaryPage />
+      </MemoryRouter>,
+    );
+    expect(JSON.parse(screen.getByTestId('instrument').textContent ?? '{}')).toMatchObject({
+      activityDate: '2027-04-02',
+    });
+  } finally {
+    cleanup();
+    window.sessionStorage.clear();
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
 });

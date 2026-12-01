@@ -1,4 +1,11 @@
 {
+  "questionnaire_pending_day": "Hay un envío anterior sin confirmar. Las respuestas solo se conservan mientras esta página esté abierta. ¿A qué día corresponden estas respuestas?",
+  "questionnaire_retry_day": "Registrar una respuesta para el {{day}}",
+  "questionnaire_dismiss_day": "Descartar el reintento del {{day}}",
+  "questionnaire_filing_day": "Las respuestas se registrarán para el {{day}}.",
+  "questionnaire_date_changed": "La fecha cambió mientras este formulario estaba abierto. ¿A qué día corresponden estas respuestas?",
+  "questionnaire_day_conflict": "Ya hay un envío para el {{day}}. Tus respuestas siguen aquí.",
+  "questionnaire_new_day": "Iniciar una respuesta para el {{day}}",
   "writes": {
     "conflict": "Otra persona modificó este contenido. Su borrador sigue aquí. Cargue la versión más reciente antes de guardar.",
     "reload_discard": "Descartar el borrador y cargar la versión más reciente"
@@ -1265,6 +1272,7 @@
   },
   "participant_access": {
     "recovery_failed": "No se pudo restablecer la sesión de su formulario. Inténtelo nuevamente.",
+    "clock_update_required": "Contacte al equipo del estudio para que actualice el servidor y luego vuelva a abrir esta página.",
     "link_invalid": "El enlace de un solo uso del participante no es válido, expiró o ya fue utilizado.",
     "missing_code": "A este enlace del participante le falta un código válido de acceso de un solo uso.",
     "link_mismatch": "El enlace del participante no corresponde a este formulario.",

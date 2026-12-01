@@ -35,6 +35,7 @@ describe('participant session keepalive', () => {
         formKind: 'QUESTIONNAIRE',
         participantId: 'p1',
         resourceId: 'q1',
+        studyToday: '2026-10-18',
         studyId: 's1',
       });
       let keepaliveCalls = 0;

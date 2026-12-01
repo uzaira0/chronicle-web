@@ -7,14 +7,19 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
-import { useTranslator } from '@/i18n';
+import { type Translator, useTranslator } from '@/i18n';
 import { getParticipantSubmissionErrorMessage } from '@/lib/errors';
-import { localDay } from '@/lib/format';
-import { readParticipantSessionContext } from '@/lib/participant-access';
+import {
+  ParticipantAccessError,
+  type ParticipantSessionContext,
+  readParticipantSessionContext,
+  recoverParticipantSessionContext,
+} from '@/lib/participant-access';
 import { useUnsavedParticipantAnswers } from '@/lib/participant-access-guard';
 import { getMutationRequestState, REQUEST_STATES } from '@/lib/request-state';
-import { useSubmissionKey } from '@/lib/use-submission-key';
+import { forgetSubmissionKey, pendingSubmissionDays, useSubmissionKey } from '@/lib/use-submission-key';
 import {
+  participantToday,
   type QuestionnaireQuestion,
   useGetParticipantQuestionnaireQuery,
   useSubmitQuestionnaireResponsesMutation,
@@ -28,6 +33,87 @@ type ParticipantQuestionnaireFormProps = {
 
 /** Keyed by question title (its identity in the submitted response), so a reordered refresh keeps each answer. */
 type AnswerMap = Map<string, string[]>;
+
+type QuestionnaireDates = { today: string; pending: string[]; previous: string | null; selected: string };
+
+function questionnaireDay(session: ParticipantSessionContext | null): string | null {
+  return session?.logicalDate || participantToday(session);
+}
+
+function questionnaireDates(scope: string[]): QuestionnaireDates | null {
+  try {
+    const session = readParticipantSessionContext();
+    const today = questionnaireDay(session);
+    if (!today) return null;
+    const pending = session?.logicalDate ? [] : pendingSubmissionDays(scope).filter((day) => day !== today);
+    return { today, pending, previous: null, selected: pending.length ? '' : today };
+  } catch {
+    return null;
+  }
+}
+
+async function currentQuestionnaireDay(): Promise<string> {
+  const session = readParticipantSessionContext();
+  if (session?.logicalDate) return session.logicalDate;
+  const renewed = session && (await recoverParticipantSessionContext(session.csrfToken));
+  if (!renewed || readParticipantSessionContext()?.csrfToken !== renewed.csrfToken) {
+    throw new ParticipantAccessError('participant_session.expired_description');
+  }
+  const today = questionnaireDay(renewed);
+  if (!today) throw new ParticipantAccessError('participant_access.clock_update_required');
+  return today;
+}
+
+function submissionMessage(
+  dateError: string | null,
+  storageFailed: boolean,
+  error: unknown,
+  day: string,
+  t: Translator['t'],
+): string | null {
+  if (dateError) return t(dateError);
+  if (storageFailed) return t('participant_access.storage_failed');
+  if (error && typeof error === 'object' && 'status' in error && error.status === 409)
+    return t('questionnaire_day_conflict', { day });
+  return error ? getParticipantSubmissionErrorMessage(error, t) : null;
+}
+
+function QuestionnaireDateChoice({
+  dates,
+  onDismiss,
+  onSelect,
+  submitting,
+}: {
+  dates: QuestionnaireDates;
+  onDismiss: (day: string) => void;
+  onSelect: (day: string) => void;
+  submitting: boolean;
+}) {
+  const { t } = useTranslator();
+  if (!dates.previous && !dates.pending.length) return null;
+  const otherDays = new Set(dates.previous ? [dates.previous, ...dates.pending] : dates.pending);
+  otherDays.delete(dates.today);
+  return (
+    <fieldset className="space-y-2" disabled={submitting}>
+      <legend>{t(dates.previous ? 'questionnaire_date_changed' : 'questionnaire_pending_day')}</legend>
+      {[...otherDays].map((day) => (
+        <div className="flex flex-wrap gap-2" key={day}>
+          <Button aria-pressed={dates.selected === day} onClick={() => onSelect(day)} type="button" variant="outline">
+            {t('questionnaire_retry_day', { day })}
+          </Button>
+          {dates.pending.includes(day) && (
+            <Button onClick={() => onDismiss(day)} type="button" variant="ghost">
+              {t('questionnaire_dismiss_day', { day })}
+            </Button>
+          )}
+        </div>
+      ))}
+      <Button aria-pressed={dates.selected === dates.today} onClick={() => onSelect(dates.today)} type="button">
+        {t('questionnaire_new_day', { day: dates.today })}
+      </Button>
+    </fieldset>
+  );
+}
 
 /**
  * Renders a researcher-authored questionnaire for an enrolled participant and
@@ -51,15 +137,16 @@ export function ParticipantQuestionnaireForm({
   const { t } = useTranslator();
 
   const [submit, submitResult] = useSubmitQuestionnaireResponsesMutation();
-  const [logicalDate] = useState(() => readParticipantSessionContext()?.logicalDate ?? localDay(new Date()));
-  const { currentKey, rotateKey } = useSubmissionKey([
-    studyId,
-    participantId,
-    'QUESTIONNAIRE',
-    questionnaireId,
-    logicalDate,
-  ]);
+  const scope = [studyId, participantId, 'QUESTIONNAIRE', questionnaireId];
+  const [dates, setDates] = useState(() => questionnaireDates(scope));
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [checkingDate, setCheckingDate] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const logicalDate = dates?.selected ?? '';
+  const { currentKey, rotateKey } = useSubmissionKey([...scope, logicalDate]);
   const submitState = getMutationRequestState(submitResult);
+  const submitting = checkingDate || submitState === REQUEST_STATES.PENDING;
+  const message = submissionMessage(dateError, storageFailed, submitResult.error, logicalDate, t);
 
   const [answers, setAnswers] = useState<AnswerMap>(() => new Map());
   const [showMissing, setShowMissing] = useState(false);
@@ -84,35 +171,79 @@ export function ParticipantQuestionnaireForm({
 
   const firstUnanswered = questions.findIndex((question) => (answers.get(question.title)?.length ?? 0) === 0);
 
-  const handleSubmit = useCallback(() => {
+  async function refreshSubmissionDay(): Promise<boolean> {
+    if (!dates) return false;
+    setCheckingDate(true);
+    try {
+      const today = await currentQuestionnaireDay();
+      if (today !== dates.today) {
+        const pending = pendingSubmissionDays(scope).filter((day) => day !== today);
+        setDates({ pending, today, previous: dates.today, selected: '' });
+        return false;
+      }
+      return true;
+    } catch (error) {
+      setDateError(error instanceof ParticipantAccessError ? error.messageKey : 'participant_access.recovery_failed');
+      return false;
+    } finally {
+      setCheckingDate(false);
+    }
+  }
+
+  async function handleSubmit() {
+    if (!logicalDate || submitting) return;
     if (firstUnanswered >= 0) {
       setShowMissing(true);
       focusAnswer(`${questionId}-${firstUnanswered}`);
+      return;
+    }
+    setDateError(null);
+    submitResult.reset();
+    if (!(await refreshSubmissionDay())) return;
+    let idempotencyKey: string;
+    try {
+      idempotencyKey = currentKey();
+      setStorageFailed(false);
+    } catch {
+      setStorageFailed(true);
       return;
     }
     const responses = questions.map((question) => ({
       questionTitle: question.title,
       value: answers.get(question.title) ?? [],
     }));
-    submit({ idempotencyKey: currentKey(), logicalDate, participantId, questionnaireId, responses, studyId })
+    await submit({ idempotencyKey, logicalDate, participantId, questionnaireId, responses, studyId })
       .unwrap()
       .then(rotateKey)
       .catch(() => {
         // RTK Query owns the failure state rendered by this form.
       });
-  }, [
-    firstUnanswered,
-    questionId,
-    answers,
-    logicalDate,
-    participantId,
-    questionnaireId,
-    questions,
-    studyId,
-    submit,
-    currentKey,
-    rotateKey,
-  ]);
+  }
+
+  function selectDay(day: string) {
+    if (!dates) return;
+    submitResult.reset();
+    setDateError(null);
+    setDates({ ...dates, selected: day });
+  }
+
+  function dismissPendingDay(day: string) {
+    if (!dates) return;
+    try {
+      forgetSubmissionKey([...scope, day]);
+      setStorageFailed(false);
+    } catch {
+      setStorageFailed(true);
+      return;
+    }
+    submitResult.reset();
+    setDates({
+      ...dates,
+      pending: dates.pending.filter((pending) => pending !== day),
+      previous: dates.previous === day ? null : dates.previous,
+      selected: !dates.selected || dates.selected === day ? dates.today : dates.selected,
+    });
+  }
 
   if (isLoading || isError || !questionnaire)
     return (
@@ -149,6 +280,14 @@ export function ParticipantQuestionnaireForm({
       </CardHeader>
       <CardContent spacing={6}>
         <ParticipantSessionBanner onRetry={keepAlive.retry} status={keepAlive.status} translate={t} />
+        {!dates && (
+          <div role="alert">
+            <p>{t('participant_access.storage_failed')}</p>
+            <Button onClick={() => setDates(questionnaireDates(scope))} type="button">
+              {t('common.try_again')}
+            </Button>
+          </div>
+        )}
         {questions.map((question, index) => (
           <QuestionField
             answer={answers.get(question.title) ?? []}
@@ -162,15 +301,26 @@ export function ParticipantQuestionnaireForm({
           />
         ))}
 
-        {submitState === REQUEST_STATES.FAILURE && (
+        {dates && (
+          <QuestionnaireDateChoice
+            dates={dates}
+            onDismiss={dismissPendingDay}
+            onSelect={selectDay}
+            submitting={submitting}
+          />
+        )}
+        {logicalDate && (
+          <p className="text-sm text-muted-foreground">{t('questionnaire_filing_day', { day: logicalDate })}</p>
+        )}
+        {message && (
           <p className="text-sm text-destructive" role="alert">
-            {getParticipantSubmissionErrorMessage(submitResult.error, t)}
+            {message}
           </p>
         )}
 
         <div className="flex justify-end">
-          <Button disabled={submitState === REQUEST_STATES.PENDING} onClick={handleSubmit} type="button">
-            {submitState === REQUEST_STATES.PENDING ? t('common.submitting') : t('questionnaire.submit')}
+          <Button disabled={!logicalDate || submitting} onClick={() => void handleSubmit()} type="button">
+            {submitting ? t('common.submitting') : t('questionnaire.submit')}
           </Button>
         </div>
       </CardContent>

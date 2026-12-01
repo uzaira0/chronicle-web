@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { ParticipantHourlySurveyForm } from '@/components/participant-hourly-survey-form';
 import { ParticipantQuestionnaireForm } from '@/components/participant-questionnaire-form';
 import { ParticipantSurveyForm } from '@/components/participant-survey-form';
+import { storeParticipantSessionContext } from '@/lib/participant-access';
 import { studyOperationsApi } from '@/state/study-operations-api';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
@@ -18,6 +19,17 @@ test.each(['questionnaire', 'daily', 'hourly'] as const)('retries a failed %s in
   const restoreRequest = installRelativeRequest();
   const store = createApiStore();
   const questionnaire = kind === 'questionnaire';
+  if (questionnaire) {
+    storeParticipantSessionContext({
+      csrfToken: 'test-csrf',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      formKind: 'QUESTIONNAIRE',
+      participantId: 'p1',
+      resourceId: 'q1',
+      studyId: 's1',
+      studyToday: '2026-10-18',
+    });
+  }
   let requests = 0;
   const path = questionnaire ? '/survey/s1/questionnaire/q1' : '/survey/s1/participant/p1/app-usage';
   globalThis.fetch = routeFetch({
@@ -51,6 +63,7 @@ test.each(['questionnaire', 'daily', 'hourly'] as const)('retries a failed %s in
   } finally {
     cleanup();
     store.dispatch(studyOperationsApi.util.resetApiState());
+    if (questionnaire) window.sessionStorage.clear();
     restoreRequest();
   }
 });

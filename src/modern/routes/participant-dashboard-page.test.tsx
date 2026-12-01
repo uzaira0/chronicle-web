@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
@@ -12,7 +12,18 @@ import { ParticipantDashboardPage } from './participant-dashboard-page';
 const originalFetch = globalThis.fetch;
 const originalTz = process.env.TZ;
 
+const portalSession = {
+  csrfToken: 'portal-csrf',
+  expiresAt: '2099-01-01T00:00:00Z',
+  formKind: 'PORTAL' as const,
+  participantId: 'p1',
+  studyId: 's1',
+  studyToday: '2027-04-03',
+  serverTime: '2027-04-04T03:30:00Z',
+};
+beforeEach(() => storeParticipantSessionContext(portalSession));
 afterEach(() => {
+  window.sessionStorage.clear();
   globalThis.fetch = originalFetch;
   process.env.TZ = originalTz;
   setSystemTime();
@@ -46,7 +57,7 @@ describe('ParticipantDashboardPage', () => {
     await waitFor(() => expect(requests).toBe(2));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
-  test('links survey today and diary yesterday on the participant clock', async () => {
+  test('opens the survey and relative Yesterday diary without binding the browser clock', async () => {
     process.env.TZ = 'America/Chicago';
     // 03:00Z on Oct 2 is still the evening of Oct 1 in Chicago.
     setSystemTime(new Date('2026-10-02T03:00:00Z'));
@@ -62,11 +73,9 @@ describe('ParticipantDashboardPage', () => {
     await act(async () => {});
 
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '');
-    const formLinks = hrefs.filter((href) => href.includes('date='));
-    expect(formLinks.length).toBe(2);
-    expect(formLinks.find((href) => href.includes('/survey?'))).toContain('date=2026-10-01');
-    const diary = formLinks.find((href) => href.includes('/time-use-diary?')) ?? '';
-    expect(diary).toContain('date=2026-09-30');
+    expect(hrefs.find((href) => href.includes('/survey?'))).not.toContain('date=');
+    const diary = hrefs.find((href) => href.includes('/time-use-diary?')) ?? '';
+    expect(diary).not.toContain('date=');
     expect(new URLSearchParams(diary.split('?')[1]).get('day')).toBe('yesterday');
   });
 
@@ -114,6 +123,7 @@ describe('ParticipantDashboardPage', () => {
   // The participant's portal session authorizes the history read: its CSRF token travels with it.
   test('a participant portal session sends its CSRF token with the history read', async () => {
     storeParticipantSessionContext({
+      ...portalSession,
       csrfToken: 'portal-csrf',
       expiresAt: '2099-01-01T00:00:00Z',
       formKind: 'PORTAL',
@@ -145,4 +155,21 @@ describe('ParticipantDashboardPage', () => {
     ).toBeTruthy();
     expect(screen.queryByText(/^submission id: /)).toBeNull();
   });
+});
+
+test('the 90-day history uses the server instant when the device boots in 1970', async () => {
+  setSystemTime(new Date('1970-01-01T12:00:00Z'));
+  const queries: URLSearchParams[] = [];
+  globalThis.fetch = ((input: RequestInfo | URL) => {
+    queries.push(new URL(input instanceof Request ? input.url : input.toString(), 'http://localhost').searchParams);
+    return Promise.resolve(Response.json({}));
+  }) as typeof fetch;
+  render(
+    <MemoryRouter initialEntries={['/participant?studyId=s1&participantId=p1']}>
+      <ParticipantDashboardPage />
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(queries).toHaveLength(1));
+  expect(queries[0]?.get('endDate')).toBe('2027-04-04T03:30:00.000Z');
+  expect(queries[0]?.get('startDate')).toBe('2027-01-04T03:30:00.000Z');
 });

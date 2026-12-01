@@ -1,4 +1,11 @@
 {
+  "questionnaire_pending_day": "En tidigare inlämning är obekräftad. Svaren sparas bara medan sidan är öppen. Vilken dag gäller svaren?",
+  "questionnaire_retry_day": "Registrera ett svar för {{day}}",
+  "questionnaire_dismiss_day": "Avfärda nytt försök för {{day}}",
+  "questionnaire_filing_day": "Svaren registreras för {{day}}.",
+  "questionnaire_date_changed": "Datumet ändrades medan formuläret var öppet. Vilken dag gäller svaren?",
+  "questionnaire_day_conflict": "Det finns redan en inlämning för {{day}}. Dina svar finns kvar här.",
+  "questionnaire_new_day": "Starta ett svar för {{day}}",
   "intro_text": "Tack för att du tar dig tid att fylla i dagboken! Vi kommer först be dig att beskriva allt som barnet gjorde igår, starta med när barnet vaknade och avsluta med när barnet gick och la sig. Sedan kommer vi att fråga hur ditt barn sov i går natt. Försök att svara så bra du kan. I slutet av dagboken kommer du att kunna göra förändringar om du kom på att något blev fel.",
   "intro_text_ctx": {},
   "choose_format": "Innan du startar, välj tidsinställning - antingen 24 timmar (det vanliga i Sverige) eller 12 timmar (vanligt t ex i USA).",

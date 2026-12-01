@@ -22,6 +22,7 @@ import {
 import { timeoutSignal } from '@/lib/request-timeout';
 import { PARTICIPANT_ROUTE_PATHS } from '@/lib/route-links';
 import { acknowledgeResearcherCreate, researcherCreateIntent } from '@/lib/use-researcher-create-intent';
+import { participantToday } from '@/state/study-operations-api';
 
 // Access depends only on the link and the session; the error is kept as a catalog key, so a language switch
 // re-renders its text without re-running access (which would remount the form and drop unsent answers).
@@ -44,6 +45,16 @@ function contextMatchesLocation(context: ParticipantSessionContext, pathname: st
   if (context.formKind !== 'PORTAL' && context.formKind !== requestedKind) return false;
   if (requestedKind === 'QUESTIONNAIRE' && context.resourceId !== params.get('questionnaireId')) return false;
   return !(context.logicalDate && params.get('date') && context.logicalDate !== params.get('date'));
+}
+
+function requireRouteContext(
+  context: ParticipantSessionContext | null,
+  pathname: string,
+  search: string,
+): asserts context is ParticipantSessionContext {
+  if (!context) throw new ParticipantAccessError('participant_access.missing_code');
+  if (!contextMatchesLocation(context, pathname, search))
+    throw new ParticipantAccessError('participant_access.link_mismatch');
 }
 
 function removeAccessCodeFromAddressBar(): void {
@@ -120,9 +131,11 @@ function useParticipantAccess() {
   const [state, setState] = useState<AccessState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   // The router can retain the removed fragment; its consumed code must not replace a newer stored session.
+  const storingContext = useRef(false);
   const consumedCode = useRef<string | null>(null);
   useEffect(() => {
     const changed = (event: Event) => {
+      if (storingContext.current) return;
       if (
         event instanceof StorageEvent &&
         (event.storageArea !== window.sessionStorage ||
@@ -143,26 +156,39 @@ function useParticipantAccess() {
     let cancelled = false;
     if (new URLSearchParams(location.search).has('accessCode')) removeAccessCodeFromAddressBar();
     const existing = readParticipantSessionContext();
+    const kind = expectedKind(location.pathname);
+    const needsCurrentDay = (context: ParticipantSessionContext | null) =>
+      kind === 'PORTAL' ||
+      (!context?.logicalDate &&
+        (kind === 'QUESTIONNAIRE' || (kind === 'TIME_USE_DIARY' && !new URLSearchParams(location.search).has('date'))));
+    const matchingTab =
+      existing && contextMatchesLocation(existing, location.pathname, location.search) ? existing : null;
     const request =
       accessCode && accessCode !== consumedCode.current
         ? exchangeOnce(accessCode)
-        : existing && contextMatchesLocation(existing, location.pathname, location.search)
-          ? Promise.resolve(existing)
-          : recoverParticipantSessionContext();
+        : matchingTab && !needsCurrentDay(matchingTab)
+          ? Promise.resolve(matchingTab)
+          : recoverParticipantSessionContext(matchingTab?.csrfToken);
     setState({ status: 'loading' });
     void request
       .then((context) => {
         if (cancelled) return;
-        if (!context) throw new ParticipantAccessError('participant_access.missing_code');
-        if (!contextMatchesLocation(context, location.pathname, location.search))
-          throw new ParticipantAccessError('participant_access.link_mismatch');
+        requireRouteContext(context, location.pathname, location.search);
         try {
+          storingContext.current = true;
           storeParticipantSessionContext(context);
           consumedCode.current = accessCode;
         } catch {
           throw new ParticipantAccessError('participant_access.storage_failed', true);
+        } finally {
+          storingContext.current = false;
         }
         removeAccessCodeFromAddressBar();
+        if (
+          (needsCurrentDay(context) && !participantToday(context)) ||
+          (kind === 'PORTAL' && !Number.isFinite(Date.parse(context.serverTime ?? '')))
+        )
+          throw new ParticipantAccessError('participant_access.clock_update_required');
         setState({ context, status: 'ready' });
       })
       .catch((error: unknown) => {

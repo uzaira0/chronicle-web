@@ -23,12 +23,13 @@ import { createTranslator, getBaseLanguageCode, getCurrentLanguage } from '@/i18
 import { AUTH_SESSION_ENDPOINT } from '@/lib/auth-endpoints';
 import { getResearcherCsrfToken } from '@/lib/bootstrap-auth';
 import { navigatePostDownload } from '@/lib/download';
-import { studyFormatter } from '@/lib/format';
+import { localDay, studyFormatter } from '@/lib/format';
 import {
   getParticipantCsrfToken,
   PARTICIPANT_CSRF_HEADER,
   PARTICIPANT_PUBLIC_API_BASE,
   type ParticipantFormKind,
+  type ParticipantSessionContext,
   participantAccessCodeIssueUrl,
   participantLiveEnrollmentCodeUrl,
 } from '@/lib/participant-access';
@@ -534,6 +535,19 @@ export function isCalendarDay(value: string): boolean {
   if (!EXPORT_DAY.test(value)) return false;
   const day = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * The participant's current calendar day: the study-zone day, or, when the study has no zone, the participant's own
+ * day of the server instant (as upstream used the browser day), never a UTC day.
+ */
+export function participantToday(session: ParticipantSessionContext | null): string | null {
+  if (!session) return null;
+  if (session.studyTimeZone === null) {
+    const serverTime = new Date(session.serverTime ?? '');
+    return Number.isFinite(serverTime.getTime()) ? localDay(serverTime) : null;
+  }
+  return session.studyToday && isCalendarDay(session.studyToday) ? session.studyToday : null;
 }
 
 /**

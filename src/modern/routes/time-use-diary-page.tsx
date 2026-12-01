@@ -1,5 +1,5 @@
 import { Layers } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ParticipantInstrumentState } from '@/components/participant-instrument-state';
 import { ParticipantLandingCard } from '@/components/participant-landing-card';
@@ -7,13 +7,19 @@ import type { ActivityDay } from '@/components/tud/tud-flow';
 import { TimeUseDiaryForm } from '@/components/tud/tud-form';
 import { resolveBaseLang, resolveTudSettings, supportsTodayDiary } from '@/components/tud/tud-page-settings';
 import { resolveLanguageCode, useTranslator } from '@/i18n';
-import { useGetTimeUseDiarySettingsQuery } from '@/state/study-operations-api';
+import { shiftCalendarDay } from '@/lib/format';
+import { readParticipantSessionContext } from '@/lib/participant-access';
+import { participantToday, useGetTimeUseDiarySettingsQuery } from '@/state/study-operations-api';
 
 export function TimeUseDiaryPage() {
   const [searchParams] = useSearchParams();
   const studyId = searchParams.get('studyId') || '';
   const participantId = searchParams.get('participantId') || '';
-  const activityDate = searchParams.get('date') || '';
+  const [session] = useState(readParticipantSessionContext);
+  const explicitDate = searchParams.get('date') || session?.logicalDate;
+  const today = participantToday(session);
+  const activityDate =
+    explicitDate ?? (today && searchParams.get('day') === 'yesterday' ? shiftCalendarDay(today, -1) : '');
 
   // The study's configured TUD instrument (OSU/Sherbrooke question set, clock format, locale)
   // is authoritative; see resolveTudSettings for the URL-override precedence. RTK retains

@@ -1,4 +1,11 @@
 {
+  "questionnaire_pending_day": "An earlier submission is unconfirmed. Answers are only kept while this page is open. Which day are these answers for?",
+  "questionnaire_retry_day": "File a response for {{day}}",
+  "questionnaire_dismiss_day": "Dismiss retry for {{day}}",
+  "questionnaire_filing_day": "Responses will be filed for {{day}}.",
+  "questionnaire_date_changed": "The date changed while this form was open. Which day are these answers for?",
+  "questionnaire_day_conflict": "There is already a submission for {{day}}. Your answers are still here.",
+  "questionnaire_new_day": "Start a response for {{day}}",
   "writes": {
     "conflict": "Someone changed this content. Your draft is still here. Reload the latest version before saving.",
     "reload_discard": "Discard draft and reload latest"
@@ -1261,6 +1268,7 @@
   },
   "participant_access": {
     "recovery_failed": "Could not restore your form session. Try again.",
+    "clock_update_required": "Contact your study team for a server update, then reopen this page.",
     "link_invalid": "The one-time participant link is invalid, expired, or has already been used.",
     "missing_code": "This participant link is missing a valid one-time access code.",
     "link_mismatch": "The participant link does not match this form.",

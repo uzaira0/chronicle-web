@@ -20,17 +20,21 @@ const CONTEXT = {
 };
 const originalFetch = globalThis.fetch;
 
-function renderAt(accessCode: string, query = `studyId=${STUDY_ID}&participantId=participant-7`) {
+function SessionDay() {
+  return <p>{readParticipantSessionContext()?.studyToday ?? 'form'}</p>;
+}
+
+function renderAt(accessCode: string, query = `studyId=${STUDY_ID}&participantId=participant-7`, path = 'survey') {
   render(
-    <MemoryRouter initialEntries={[`/survey?${query}${accessCode ? `#accessCode=${accessCode}` : ''}`]}>
+    <MemoryRouter initialEntries={[`/${path}?${query}${accessCode ? `#accessCode=${accessCode}` : ''}`]}>
       <Routes>
         <Route
           element={
             <ParticipantAccessBootstrap>
-              <p>form</p>
+              <SessionDay />
             </ParticipantAccessBootstrap>
           }
-          path="survey"
+          path={path}
         />
       </Routes>
     </MemoryRouter>,
@@ -63,6 +67,47 @@ describe('ParticipantAccessBootstrap network failure', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('form')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ['time-use-diary', 'TIME_USE_DIARY', '&day=yesterday'],
+    ['questionnaire', 'QUESTIONNAIRE', '&questionnaireId=q1'],
+  ] as const)('refreshes the day for an undated %s on reload', async (path, formKind, search) => {
+    const context = { ...CONTEXT, formKind, resourceId: formKind === 'QUESTIONNAIRE' ? 'q1' : null };
+    storeParticipantSessionContext({ ...context, studyToday: '2027-09-04' });
+    const fetchMock = mock(() => Promise.resolve(Response.json({ ...context, studyToday: '2027-09-05' })));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    renderAt('', `studyId=${STUDY_ID}&participantId=participant-7${search}`, path);
+    expect(await screen.findByText('2027-09-05')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['time-use-diary', 'TIME_USE_DIARY', '&day=yesterday'],
+    ['questionnaire', 'QUESTIONNAIRE', '&questionnaireId=q1'],
+  ] as const)('explains the missing study clock on an undated %s', async (path, formKind, search) => {
+    const context = { ...CONTEXT, formKind, resourceId: formKind === 'QUESTIONNAIRE' ? 'q1' : null };
+    globalThis.fetch = mock(() => Promise.resolve(Response.json(context))) as unknown as typeof fetch;
+    renderAt('', `studyId=${STUDY_ID}&participantId=participant-7${search}`, path);
+    expect(await screen.findByText(/Contact your study team for a server update/)).toBeTruthy();
+    expect(screen.queryByText('form')).toBeNull();
+  });
+
+  test.each([
+    ['time-use-diary', 'TIME_USE_DIARY', '&day=yesterday'],
+    ['questionnaire', 'QUESTIONNAIRE', '&questionnaireId=q1'],
+  ] as const)('opens an undated %s of a study without a zone from the server time', async (path, formKind, search) => {
+    const context = {
+      ...CONTEXT,
+      formKind,
+      resourceId: formKind === 'QUESTIONNAIRE' ? 'q1' : null,
+      serverTime: '2027-09-05T03:30:00Z',
+      studyTimeZone: null,
+      studyToday: null,
+    };
+    globalThis.fetch = mock(() => Promise.resolve(Response.json(context))) as unknown as typeof fetch;
+    renderAt('', `studyId=${STUDY_ID}&participantId=participant-7${search}`, path);
+    expect(await screen.findByText('form')).toBeTruthy();
   });
 
   test('recovers a committed exchange after its response was dropped using the same attempt', async () => {
@@ -260,7 +305,7 @@ describe('ParticipantAccessBootstrap scope isolation', () => {
             <Route
               element={
                 <ParticipantAccessBootstrap>
-                  <p>form</p>
+                  <p>{readParticipantSessionContext()?.studyToday ?? 'form'}</p>
                 </ParticipantAccessBootstrap>
               }
               path="survey"

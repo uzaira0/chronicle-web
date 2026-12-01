@@ -9,8 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTranslator } from '@/i18n';
-import { formatDisplayDate, localDay } from '@/lib/format';
-import { PARTICIPANT_PUBLIC_API_BASE } from '@/lib/participant-access';
+import { formatDisplayDate } from '@/lib/format';
+import { PARTICIPANT_PUBLIC_API_BASE, readParticipantSessionContext } from '@/lib/participant-access';
 import { modernSurveyPath, modernTimeUseDiaryPath } from '@/lib/route-links';
 import { fetchWithCsrf } from '@/state/study-operations-api';
 
@@ -51,7 +51,8 @@ function normalizeSubmissionData(payload: unknown): ParticipantSubmission[] {
 }
 
 async function fetchSubmissionHistory(studyId: string, participantId: string): Promise<ParticipantSubmission[]> {
-  const now = new Date();
+  const now = new Date(readParticipantSessionContext()?.serverTime ?? '');
+  if (!Number.isFinite(now.getTime())) throw new Error('[participant-dashboard] Missing participant session time');
   const startDate = new Date(now.getTime() - DAYS_BACK * 24 * 60 * 60 * 1000);
   const params = new URLSearchParams({
     endDate: now.toISOString(),
@@ -132,16 +133,11 @@ export function ParticipantDashboardPage() {
 
   const { surveyUrl, tudUrl } = useMemo(() => {
     if (!studyId || !participantId) return { surveyUrl: '', tudUrl: '' };
-    const today = new Date();
-    const queryDate = encodeURIComponent(localDay(today));
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const diaryDate = encodeURIComponent(localDay(yesterday));
     const encodedStudyId = encodeURIComponent(studyId);
     const encodedParticipantId = encodeURIComponent(participantId);
     return {
-      surveyUrl: `${modernSurveyPath()}?studyId=${encodedStudyId}&participantId=${encodedParticipantId}&date=${queryDate}`,
-      tudUrl: `${modernTimeUseDiaryPath()}?studyId=${encodedStudyId}&participantId=${encodedParticipantId}&date=${diaryDate}&day=yesterday`,
+      surveyUrl: `${modernSurveyPath()}?studyId=${encodedStudyId}&participantId=${encodedParticipantId}`,
+      tudUrl: `${modernTimeUseDiaryPath()}?studyId=${encodedStudyId}&participantId=${encodedParticipantId}&day=yesterday`,
     };
   }, [studyId, participantId]);
 

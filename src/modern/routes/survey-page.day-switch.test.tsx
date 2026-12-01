@@ -347,6 +347,12 @@ function DashboardLanguageSwitch() {
 }
 
 test('dashboard history errors translate without repeating I/O on a language change', async () => {
+  storeParticipantSessionContext({
+    ...STORED_SESSION,
+    formKind: 'PORTAL',
+    studyToday: '2027-04-03',
+    serverTime: '2027-04-04T03:30:00Z',
+  });
   let requests = 0;
   globalThis.fetch = (() => {
     requests++;
