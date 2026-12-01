@@ -10,7 +10,8 @@ import { StatePanel, TableSkeleton } from '@/components/state-panel';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useTranslator } from '@/i18n';
+import type { StudySettingType } from '@/generated/chronicle-contracts';
+import { moduleNames, type Translator, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDisplayDateTime } from '@/lib/format';
 import {
@@ -19,6 +20,65 @@ import {
   useGetStudySettingsAuditQuery,
   useGetStudySummaryQuery,
 } from '@/state/study-operations-api';
+
+const SETTING_LABELS = {
+  AppUsageSurvey: 'settings_audit.setting_app_usage_survey',
+  DataCollection: 'settings_audit.setting_data_collection',
+  Notifications: 'settings_audit.setting_notifications',
+  ParticipantPolicy: 'settings_audit.setting_participant_policy',
+  Survey: 'settings_audit.setting_survey',
+  TimeUseDiary: 'settings_audit.setting_time_use_diary',
+  Withdrawal: 'settings_audit.setting_withdrawal',
+} as const satisfies Record<StudySettingType, string>;
+
+function settingLabel(settingKey: string, t: Translator['t']): string {
+  return Object.hasOwn(SETTING_LABELS, settingKey) ? t(SETTING_LABELS[settingKey as StudySettingType]) : settingKey;
+}
+
+const MODULE_CHANGE_LABELS = {
+  added: 'settings_audit.modules_added_disabled',
+  disabled: 'settings_audit.modules_disabled',
+  enabled: 'settings_audit.modules_enabled',
+  reconfigured: 'settings_audit.modules_reconfigured',
+  removed: 'settings_audit.modules_removed',
+} as const;
+type ModuleChange = keyof typeof MODULE_CHANGE_LABELS;
+type ModuleConfig = { enabled?: unknown } | undefined;
+
+function collectionModules(value: unknown): Record<string, ModuleConfig> | null {
+  const modules = value && typeof value === 'object' && 'modules' in value ? value.modules : null;
+  return modules && typeof modules === 'object' ? (modules as Record<string, ModuleConfig>) : null;
+}
+
+/** Classified as StudySettingsAuditService.describeModuleChange does for the stored English summary. */
+function moduleChange(before: ModuleConfig, after: ModuleConfig): ModuleChange {
+  if (!before) return after?.enabled === true ? 'enabled' : 'added';
+  if (!after) return 'removed';
+  if (before.enabled === false && after.enabled === true) return 'enabled';
+  if (before.enabled === true && after.enabled === false) return 'disabled';
+  return 'reconfigured';
+}
+
+/**
+ * The change in the language on screen, rebuilt from the recorded values: the server stores its summary in
+ * English, since audit records keep one language.
+ */
+function changeSummary(entry: StudySettingsAuditEntry, t: Translator['t']): string {
+  if (entry.beforeValue == null) return t('settings_audit.summary_first');
+  const before = collectionModules(entry.beforeValue);
+  const after = collectionModules(entry.afterValue);
+  if (entry.settingKey !== 'DataCollection' || !before || !after) return t('settings_audit.summary_updated');
+  const changes = new Map<ModuleChange, string[]>();
+  for (const id of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
+    if (JSON.stringify(before[id]) === JSON.stringify(after[id])) continue;
+    const change = moduleChange(before[id], after[id]);
+    changes.set(change, [...(changes.get(change) ?? []), id]);
+  }
+  if (changes.size === 0) return t('settings_audit.summary_updated');
+  return [...changes]
+    .map(([change, ids]) => t(MODULE_CHANGE_LABELS[change], { modules: moduleNames(t, ids) }))
+    .join('; ');
+}
 
 function SettingsAuditEntryRows({
   entry,
@@ -31,6 +91,7 @@ function SettingsAuditEntryRows({
 }) {
   const isExpanded = expandedRow === entry.id;
   const { t } = useTranslator();
+  const setting = settingLabel(entry.settingKey, t);
   return (
     <Fragment>
       <TableRow variant="lazy">
@@ -38,12 +99,12 @@ function SettingsAuditEntryRows({
           {formatDisplayDateTime(entry.changedAt)}
         </TableCell>
         <TableCell>{entry.changedBy}</TableCell>
-        <TableCell weight="semibold">{entry.settingKey}</TableCell>
-        <TableCell>{entry.changeSummary}</TableCell>
+        <TableCell weight="semibold">{setting}</TableCell>
+        <TableCell>{changeSummary(entry, t)}</TableCell>
         <TableCell>
           <Button
             aria-expanded={isExpanded}
-            aria-label={t('settings_audit.toggle_details', { setting: entry.settingKey })}
+            aria-label={t('settings_audit.toggle_details', { setting })}
             onClick={() => toggleRow(entry.id)}
             size="icon"
             variant="ghost"

@@ -957,7 +957,21 @@
     "col_summary": "Resumen",
     "show_more": "Mostrar {{step}} más ({{hidden}} ocultos)",
     "no_changes": "No se han registrado cambios de configuración para este estudio.",
-    "col_app_version": "Versión de la aplicación"
+    "col_app_version": "Versión de la aplicación",
+    "setting_app_usage_survey": "Encuesta de uso de las aplicaciones",
+    "setting_data_collection": "Recopilación de datos",
+    "setting_notifications": "Notificaciones",
+    "setting_participant_policy": "Política de participantes",
+    "setting_survey": "Encuesta",
+    "setting_time_use_diary": "Diario de uso del tiempo",
+    "setting_withdrawal": "Política de retiro",
+    "summary_first": "Configurada por primera vez",
+    "summary_updated": "Actualizada",
+    "modules_enabled": "Módulos habilitados: {{modules}}",
+    "modules_disabled": "Módulos deshabilitados: {{modules}}",
+    "modules_added_disabled": "Módulos agregados, deshabilitados: {{modules}}",
+    "modules_removed": "Módulos eliminados: {{modules}}",
+    "modules_reconfigured": "Módulos reconfigurados: {{modules}}"
   },
   "study_form": {
     "app_usage_frequency": "Frecuencia de la encuesta de uso de las aplicaciones",

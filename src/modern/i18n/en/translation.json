@@ -953,7 +953,21 @@
     "col_summary": "Summary",
     "show_more": "Show {{step}} more ({{hidden}} hidden)",
     "no_changes": "No settings changes recorded for this study.",
-    "col_app_version": "App version"
+    "col_app_version": "App version",
+    "setting_app_usage_survey": "App usage survey",
+    "setting_data_collection": "Data collection",
+    "setting_notifications": "Notifications",
+    "setting_participant_policy": "Participant policy",
+    "setting_survey": "Survey",
+    "setting_time_use_diary": "Time use diary",
+    "setting_withdrawal": "Withdrawal policy",
+    "summary_first": "Configured for the first time",
+    "summary_updated": "Updated",
+    "modules_enabled": "Modules enabled: {{modules}}",
+    "modules_disabled": "Modules disabled: {{modules}}",
+    "modules_added_disabled": "Modules added, disabled: {{modules}}",
+    "modules_removed": "Modules removed: {{modules}}",
+    "modules_reconfigured": "Modules reconfigured: {{modules}}"
   },
   "study_form": {
     "app_usage_frequency": "App usage survey frequency",
