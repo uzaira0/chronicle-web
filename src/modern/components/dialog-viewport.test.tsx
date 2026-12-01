@@ -46,7 +46,8 @@ test('default dialogs keep the close and copy controls reachable on short viewpo
     </Provider>,
   );
   fireEvent.change(screen.getByLabelText(english.common.participant_id), { target: { value: 'CL-viewport-fixture' } });
-  const show = screen.getByRole<HTMLButtonElement>('button', { name: english.qr_modal.issue });
+  // A typed id the dialog does not know is registered before its link is issued.
+  const show = screen.getByRole<HTMLButtonElement>('button', { name: english.qr_modal.register_and_issue });
   await waitFor(() => expect(show.disabled).toBe(false));
   fireEvent.click(show);
   expect((await screen.findByRole('img')).getAttribute('width')).toBe('384');

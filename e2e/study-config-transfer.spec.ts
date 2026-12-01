@@ -200,7 +200,8 @@ async function verifyPilotParticipantControls(
   await page.reload();
   const row = page.getByRole('row').filter({ hasText: participant });
   await expect(row).toContainText('Android');
-  await expect(row).toContainText('1 day');
+  // The activity cell counts the device's reported local days.
+  await expect(row).toContainText('1 reported local day');
   await row.getByRole('button', { name: `Expand row for ${participant}` }).click();
   const consent = page.getByRole('table', { name: 'Participant consent decisions' });
   for (const id of pilot) await expect(consent).toContainText(id);
