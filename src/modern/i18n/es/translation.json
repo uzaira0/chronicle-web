@@ -1287,6 +1287,7 @@
   "tud_route": {
     "loading": "Cargando su diario…",
     "submission_storage_failed": "Su diario sigue aquí. Habilite el almacenamiento de sesión en este navegador y vuelva a seleccionar Enviar.",
+    "day_conflict": "Ya se envió un diario para este día. Sus respuestas siguen aquí.",
     "landing_description": "Formulario de envío del diario del participante.",
     "family": "Familia",
     "day": "Día",

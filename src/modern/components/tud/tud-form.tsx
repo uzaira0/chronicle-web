@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { isRtlLanguage, resolveLanguageCode } from '@/i18n/language-codes';
 import { LanguageSwitcher } from '@/i18n/language-switcher';
 import { createTranslator, type Translator } from '@/i18n/translator';
-import { getParticipantSubmissionErrorMessage } from '@/lib/errors';
+import { getParticipantSubmissionErrorMessage, isParticipantSubmissionConflict } from '@/lib/errors';
 import { studyFormatter } from '@/lib/format';
 import { useUnsavedParticipantAnswers } from '@/lib/participant-access-guard';
 import { getMutationRequestState, REQUEST_STATES, type RequestState } from '@/lib/request-state';
@@ -78,7 +78,10 @@ function validatePage(fields: FieldDef[], answers: PageAnswers, activityDate: st
 
 function diarySubmissionError(state: RequestState, error: unknown, storageFailed: boolean, t: Translator['t']) {
   if (storageFailed) return t('tud_route.submission_storage_failed');
-  return state === REQUEST_STATES.FAILURE ? getParticipantSubmissionErrorMessage(error, t) : null;
+  if (state !== REQUEST_STATES.FAILURE) return null;
+  return isParticipantSubmissionConflict(error)
+    ? t('tud_route.day_conflict')
+    : getParticipantSubmissionErrorMessage(error, t);
 }
 
 export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {

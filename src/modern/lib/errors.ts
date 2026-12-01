@@ -1,6 +1,7 @@
 import {
   PARTICIPANT_ALREADY_REGISTERED_CODE,
   PARTICIPANT_PROCESSING_BLOCKED_CODE,
+  PARTICIPANT_SUBMISSION_CONFLICT_CODE,
 } from '@/generated/chronicle-contracts';
 import { createTranslator, getCurrentLanguage, type Translator } from '@/i18n';
 
@@ -171,11 +172,21 @@ function httpStatusOf(error: unknown): unknown {
   return error && typeof error === 'object' && 'status' in error ? error.status : undefined;
 }
 
+/** The ApiError code of a 409, which names the conflict the server refused. */
+function conflictCode(error: unknown): unknown {
+  if (httpStatusOf(error) !== 409 || !error || typeof error !== 'object' || !('data' in error)) return undefined;
+  const data = error.data;
+  return data && typeof data === 'object' && 'code' in data ? data.code : undefined;
+}
+
 /** A registration refused because the study already has the participant ID; other 409s (an erased ID) are not this. */
 export function isAlreadyRegisteredError(error: unknown): boolean {
-  if (httpStatusOf(error) !== 409 || !error || typeof error !== 'object' || !('data' in error)) return false;
-  const data = error.data;
-  return !!data && typeof data === 'object' && 'code' in data && data.code === PARTICIPANT_ALREADY_REGISTERED_CODE;
+  return conflictCode(error) === PARTICIPANT_ALREADY_REGISTERED_CODE;
+}
+
+/** A participant form whose day or resource already holds a different submission, or one still being saved. */
+export function isParticipantSubmissionConflict(error: unknown): boolean {
+  return conflictCode(error) === PARTICIPANT_SUBMISSION_CONFLICT_CODE;
 }
 
 /** What a failed participant request means for the participant's session, or null when it is not about the session. */

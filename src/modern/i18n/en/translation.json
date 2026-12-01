@@ -1283,6 +1283,7 @@
   "tud_route": {
     "loading": "Loading your diary…",
     "submission_storage_failed": "Your diary is still here. Enable session storage in this browser, then select Submit again.",
+    "day_conflict": "A diary was already submitted for this day. Your answers are still here.",
     "landing_description": "Participant diary submission form.",
     "family": "Family",
     "day": "Day",

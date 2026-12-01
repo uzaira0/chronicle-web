@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { PARTICIPANT_SUBMISSION_CONFLICT_CODE } from '@/generated/chronicle-contracts';
 import { LanguageProvider } from '@/i18n';
 import { storeParticipantSessionContext } from '@/lib/participant-access';
 import { PARTICIPANT_KEEP_ALIVE_MS } from '@/lib/participant-access-guard';
@@ -65,6 +66,37 @@ describe('TimeUseDiaryForm session keep-alive', () => {
     expect(alert.textContent).toMatch(message);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByLabelText<HTMLInputElement>('24-hour clock format').checked).toBe(true);
+  });
+
+  test.each([
+    ['en', 'A diary was already submitted for this day. Your answers are still here.'],
+    ['es', 'Ya se envió un diario para este día. Sus respuestas siguen aquí.'],
+  ] as const)('a %s diary refused for a day already submitted says so', async (effectiveCode, message) => {
+    spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const makePage = () => (
+      <LanguageProvider initialSearch="">
+        <TimeUseDiaryForm
+          activityDate="2026-10-01"
+          activityDay="yesterday"
+          effectiveCode={effectiveCode}
+          participantId="p1"
+          settings={resolveTudSettings(new URLSearchParams(), undefined)}
+          studyId="s1"
+        />
+      </LanguageProvider>
+    );
+    const view = render(makePage());
+    submitFailed = true;
+    submitError = {
+      status: 409,
+      data: {
+        code: PARTICIPANT_SUBMISSION_CONFLICT_CODE,
+        message: 'Matching participant submission is still processing',
+      },
+    };
+    view.rerender(makePage());
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
   });
 
   test('refreshes the form session while a started diary is open', async () => {
