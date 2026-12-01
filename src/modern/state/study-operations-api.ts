@@ -52,7 +52,6 @@ import { forgetSettingsRevision, isSettingsConflict, rememberSettingsRevision } 
 export type { ParticipationStatus, StudyLifecycleStatus };
 
 type StudyWriteResult<T> = { data: T; settingsRevision: string | undefined };
-const ENROLLMENT_ACCESS_CODE_EXPIRY_MS = 29 * 24 * 60 * 60 * 1000;
 const STUDY_DELETIONS_TAG = 'StudyDeletions';
 const PENDING_ENROLLMENTS_TAG = 'PendingEnrollments';
 
@@ -857,9 +856,6 @@ export const studyOperationsApi = createApi({
               body: JSON.stringify({
                 formKind,
                 ...(logicalDate ? { logicalDate } : {}),
-                ...(formKind === 'ENROLLMENT'
-                  ? { expiresAt: new Date(Date.now() + ENROLLMENT_ACCESS_CODE_EXPIRY_MS).toISOString() }
-                  : {}),
               }),
               headers: { 'Content-Type': 'application/json' },
               method: 'POST',

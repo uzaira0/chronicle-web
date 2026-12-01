@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { waitFor } from '@testing-library/react';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
@@ -7,6 +7,7 @@ import { studyOperationsApi } from './study-operations-api';
 const originalFetch = globalThis.fetch;
 let restoreRequest: () => void;
 afterEach(() => {
+  setSystemTime();
   globalThis.fetch = originalFetch;
   restoreRequest();
 });
@@ -130,20 +131,24 @@ for (const resource of ['annotations', 'questionnaire'] as const) {
   });
 }
 
-test('access-code issuance escapes ids and sends an expiry only for enrollment', async () => {
+test('access-code issuance escapes ids and leaves the enrollment expiry to server time', async () => {
   const app = store();
+  const now = new Date('2027-01-01T00:00:00Z');
+  setSystemTime(new Date('2027-01-03T00:00:00Z'));
   const requests: { path: string; body: Record<string, unknown>; method: string | undefined }[] = [];
   globalThis.fetch = routeFetch({
     'POST /chronicle/api/web/study/study%2F1/participant/participant%2F1/form-access-codes': async (request) => {
+      const body = (await request.json()) as Record<string, unknown>;
       requests.push({
         path: new URL(request.url).pathname,
-        body: (await request.json()) as Record<string, unknown>,
+        body,
         method: request.method,
       });
+      if (typeof body.expiresAt === 'string' && Date.parse(body.expiresAt) - now.getTime() > 30 * 86_400_000)
+        return Response.json({ message: 'Access code expiry exceeds 30 days' }, { status: 400 });
       return Response.json({ accessCode: 'a'.repeat(32) });
     },
   });
-  const before = Date.now();
   for (const formKind of ['ENROLLMENT', 'TIME_USE_DIARY'] as const) {
     const issued = await app
       .dispatch(
@@ -161,11 +166,7 @@ test('access-code issuance escapes ids and sends an expiry only for enrollment',
     ['/chronicle/api/web/study/study%2F1/participant/participant%2F1/form-access-codes', 'POST'],
     ['/chronicle/api/web/study/study%2F1/participant/participant%2F1/form-access-codes', 'POST'],
   ]);
-  const expiry = Date.parse(String(requests[0]?.body.expiresAt));
-  const expectedLifetime = 29 * 86_400_000;
-  expect(expiry - before).toBeGreaterThanOrEqual(expectedLifetime);
-  expect(expiry - Date.now()).toBeLessThanOrEqual(expectedLifetime);
-  expect(requests[0]?.body.logicalDate).toBeUndefined();
+  expect(requests[0]?.body).toEqual({ formKind: 'ENROLLMENT' });
   expect(requests[1]?.body).toEqual({ formKind: 'TIME_USE_DIARY', logicalDate: '2026-10-06' });
   app.dispatch(studyOperationsApi.util.resetApiState());
 });
