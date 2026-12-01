@@ -539,6 +539,8 @@
     "unknown_failure": "Unable to sign in to the Chronicle dashboard. Try again or contact the server operator.",
     "title": "Sign in to the dashboard",
     "description": "The Chronicle dashboard is restricted to the study team. Enter the dashboard password to continue.",
+    "description_sso": "The Chronicle dashboard is restricted to the study team. Sign in with your institution's account to continue.",
+    "no_method": "This server has no sign-in method configured. Contact the server operator.",
     "password_label": "Dashboard password",
     "signing_in": "Signing in…",
     "sign_in": "Sign in",

@@ -20,6 +20,8 @@ import { useAppDispatch } from '@/state/store';
 type LoginPageProps = {
   /** SSO entry point, when the backend advertises one. Rendered as a secondary affordance. */
   loginUrl?: string | null;
+  /** False when the server has no dashboard password: the page then offers only the SSO link. */
+  passwordLoginEnabled?: boolean;
   providerLabel?: string;
   /** Where to go once the password is accepted. Omitted when the page is rendered in place
    *  of the dashboard by `SessionBootstrap` — there the session status change is the
@@ -41,7 +43,7 @@ function loginFailureMessage(cause: string, t: (key: string) => string): string 
   return key ? t(key) : cause;
 }
 
-export function LoginPage({ loginUrl = null, providerLabel, redirectTo }: LoginPageProps) {
+export function LoginPage({ loginUrl = null, passwordLoginEnabled = true, providerLabel, redirectTo }: LoginPageProps) {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { t } = useTranslator();
@@ -92,7 +94,7 @@ export function LoginPage({ loginUrl = null, providerLabel, redirectTo }: LoginP
             </span>
           </div>
           <CardTitle as="h1">{t('login.title')}</CardTitle>
-          <CardDescription>{t('login.description')}</CardDescription>
+          <CardDescription>{t(passwordLoginEnabled ? 'login.description' : 'login.description_sso')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form
@@ -101,52 +103,62 @@ export function LoginPage({ loginUrl = null, providerLabel, redirectTo }: LoginP
               void handleSubmit(event);
             }}
           >
-            {/* Password managers file the password under this account name; the dashboard has no user field. */}
-            <input
-              autoComplete="username"
-              hidden
-              name="username"
-              readOnly
-              type="text"
-              value={DASHBOARD_CREDENTIAL_ACCOUNT}
-            />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="dashboard-password" required>
-                {t('login.password_label')}
-              </Label>
-              <Input
-                aria-required
-                autoComplete="current-password"
-                id="dashboard-password"
-                name="password"
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                }}
-                placeholder="••••••••"
-                type="password"
-                value={password}
-              />
-            </div>
+            {passwordLoginEnabled ? (
+              <>
+                {/* Password managers file the password under this account name; the dashboard has no user field. */}
+                <input
+                  autoComplete="username"
+                  hidden
+                  name="username"
+                  readOnly
+                  type="text"
+                  value={DASHBOARD_CREDENTIAL_ACCOUNT}
+                />
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="dashboard-password" required>
+                    {t('login.password_label')}
+                  </Label>
+                  <Input
+                    aria-required
+                    autoComplete="current-password"
+                    id="dashboard-password"
+                    name="password"
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                    }}
+                    placeholder="••••••••"
+                    type="password"
+                    value={password}
+                  />
+                </div>
 
-            {errorMessage && (
-              <p className="text-sm text-destructive" role="alert">
-                {errorMessage}
-              </p>
+                {errorMessage && (
+                  <p className="text-sm text-destructive" role="alert">
+                    {errorMessage}
+                  </p>
+                )}
+
+                <Button disabled={isSubmitting} type="submit">
+                  {isSubmitting ? (
+                    <>
+                      <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+                      {t('login.signing_in')}
+                    </>
+                  ) : (
+                    <>
+                      <LockKeyhole className="mr-2 h-4 w-4" />
+                      {t('login.sign_in')}
+                    </>
+                  )}
+                </Button>
+              </>
+            ) : (
+              !loginUrl && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t('login.no_method')}
+                </p>
+              )
             )}
-
-            <Button disabled={isSubmitting} type="submit">
-              {isSubmitting ? (
-                <>
-                  <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
-                  {t('login.signing_in')}
-                </>
-              ) : (
-                <>
-                  <LockKeyhole className="mr-2 h-4 w-4" />
-                  {t('login.sign_in')}
-                </>
-              )}
-            </Button>
 
             {loginUrl && (
               <Button asChild variant="outline">

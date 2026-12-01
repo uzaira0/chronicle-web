@@ -212,7 +212,11 @@ function SessionViews({ children, session }: PropsWithChildren<{ session: RootSt
             </div>
           )}
           {session.status !== SESSION_STATUS.signingOut && !signOutFailed && (
-            <LoginPage loginUrl={session.loginUrl} providerLabel={session.providerLabel} />
+            <LoginPage
+              loginUrl={session.loginUrl}
+              passwordLoginEnabled={session.passwordLoginEnabled}
+              providerLabel={session.providerLabel}
+            />
           )}
         </div>
       )}
@@ -278,7 +282,13 @@ export function SessionBootstrap({ children }: PropsWithChildren) {
   // No session: render the login page *instead of* the dashboard, so no authenticated view
   // reaches an unauthenticated visitor.
   if (session.status === SESSION_STATUS.awaitingSso) {
-    return <LoginPage loginUrl={session.loginUrl} providerLabel={session.providerLabel} />;
+    return (
+      <LoginPage
+        loginUrl={session.loginUrl}
+        passwordLoginEnabled={session.passwordLoginEnabled}
+        providerLabel={session.providerLabel}
+      />
+    );
   }
 
   return <SessionViews session={session}>{children}</SessionViews>;
@@ -294,5 +304,12 @@ export function StandaloneLoginPage() {
   useEffect(() => {
     if (session.status === SESSION_STATUS.idle) runBootstrap(store);
   }, [store, session.status]);
-  return <LoginPage loginUrl={session.loginUrl} providerLabel={session.providerLabel} redirectTo="/" />;
+  return (
+    <LoginPage
+      loginUrl={session.loginUrl}
+      passwordLoginEnabled={session.passwordLoginEnabled}
+      providerLabel={session.providerLabel}
+      redirectTo="/"
+    />
+  );
 }

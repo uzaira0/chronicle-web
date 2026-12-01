@@ -39,6 +39,7 @@ type SessionState = {
   userActivityRetryAt: number | null;
   hasAppShell: boolean;
   loginUrl: string | null;
+  passwordLoginEnabled: boolean;
   providerLabel: string;
   status: (typeof SESSION_STATUS)[keyof typeof SESSION_STATUS];
   tokenSource: 'sso-session' | 'testing-login' | 'dashboard-login' | null;
@@ -58,6 +59,7 @@ const initialState: SessionState = {
   userActivityRetryAt: null,
   hasAppShell: true,
   loginUrl: null,
+  passwordLoginEnabled: true,
   providerLabel: 'Institutional SSO',
   status: SESSION_STATUS.idle,
   tokenSource: null,
@@ -132,6 +134,7 @@ function applySession(state: SessionState, payload: BootstrapSession): void {
   state.lastReportedActivityAt = null;
   state.userActivityRetryAt = null;
   state.loginUrl = payload.loginUrl;
+  state.passwordLoginEnabled = payload.passwordLoginEnabled ?? true;
   state.providerLabel = payload.providerLabel;
   state.status = payload.status;
   state.tokenSource = payload.tokenSource;

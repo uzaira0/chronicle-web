@@ -193,6 +193,7 @@ describe('initializeBootstrapSession()', () => {
       csrfToken: 'fallback-cookie',
       expiresAt: null,
       loginUrl: null,
+      passwordLoginEnabled: true,
       providerLabel: 'Institutional SSO',
       status: 'awaiting-sso',
       testingLoginEnabled: false,

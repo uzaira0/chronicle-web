@@ -163,6 +163,7 @@ describe('sessionReducer — initial state', () => {
       userActivityRetryAt: null,
       hasAppShell: true,
       loginUrl: null,
+      passwordLoginEnabled: true,
       providerLabel: 'Institutional SSO',
       status: 'idle',
       testingLoginEnabled: false,

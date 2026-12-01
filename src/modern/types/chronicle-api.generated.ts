@@ -3962,6 +3962,8 @@ export interface components {
             providerLabel: string;
             status: string;
             testingLoginEnabled?: boolean;
+            /** @description Unauthenticated sessions only; true when the dashboard password sign-in is configured. */
+            passwordLoginEnabled?: boolean;
             tokenSource: string;
             loginUrl?: string;
             /**

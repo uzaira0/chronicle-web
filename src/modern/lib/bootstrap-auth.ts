@@ -43,6 +43,8 @@ export type BootstrapSession = {
   idleExpiresAt?: number | null;
   [SESSION_IDLE_WINDOW_MS_FIELD]?: number | null;
   loginUrl: string | null;
+  /** Reported by a signed-out session: false when the server has no dashboard password to check. */
+  passwordLoginEnabled?: boolean;
   providerLabel: string;
   status: 'authenticated' | 'awaiting-sso';
   tokenSource: 'sso-session' | 'testing-login' | 'dashboard-login';
@@ -90,6 +92,7 @@ type ServerSessionResponse = {
   idleExpiresAt?: number | null;
   [SESSION_IDLE_WINDOW_MS_FIELD]?: number | null;
   loginUrl?: string | null;
+  passwordLoginEnabled?: boolean;
   providerLabel?: string;
   status?: BootstrapSession['status'];
   testingLoginEnabled?: boolean;
@@ -240,6 +243,8 @@ function toAwaitingSsoSession(session: ServerSessionResponse): BootstrapSession 
     csrfToken: session.csrfToken ?? getCookie(CSRF_COOKIE),
     expiresAt: null,
     loginUrl: session.loginUrl ?? null,
+    // A session the server did not describe (a 401) keeps the password form: only the server can rule it out.
+    passwordLoginEnabled: session.passwordLoginEnabled ?? true,
     providerLabel: session.providerLabel ?? INSTITUTIONAL_SSO_LABEL,
     status: 'awaiting-sso',
     testingLoginEnabled: session.testingLoginEnabled ?? false,

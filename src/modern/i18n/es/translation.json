@@ -543,6 +543,8 @@
     "unknown_failure": "No se pudo iniciar sesión en el panel de Chronicle. Inténtelo nuevamente o contacte al operador del servidor.",
     "title": "Iniciar sesión en el panel",
     "description": "El acceso al panel de Chronicle está restringido al equipo del estudio. Ingrese la contraseña del panel para continuar.",
+    "description_sso": "El acceso al panel de Chronicle está restringido al equipo del estudio. Inicie sesión con la cuenta de su institución para continuar.",
+    "no_method": "Este servidor no tiene configurado ningún método de inicio de sesión. Contacte al operador del servidor.",
     "password_label": "Contraseña del panel",
     "signing_in": "Iniciando sesión…",
     "sign_in": "Iniciar sesión",
