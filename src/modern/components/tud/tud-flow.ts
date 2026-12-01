@@ -41,7 +41,7 @@ export const FIELD = Object.freeze({
 /** Parse a canonical "HH:MM" 24-hour time string to minutes-since-midnight. */
 export function timeToMinutes(value: unknown): number | null {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  const match = /^(\d{1,2}):(\d{2})(?:[+-]\d{2}:\d{2})?$/.exec(value.trim());
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -63,23 +63,18 @@ function pageHasFollowUp(answers: TudAnswers, page: number): boolean {
   return Boolean(pageData(answers, page)[FIELD.FOLLOWUP_COMPLETED]);
 }
 
-function endMinutes(answers: TudAnswers, page: number): number | null {
-  return timeToMinutes(pageData(answers, page)[FIELD.ACTIVITY_END_TIME]);
-}
-
-function dayEndMinutes(answers: TudAnswers): number | null {
-  return timeToMinutes(pageData(answers, DAY_SPAN_PAGE)[FIELD.DAY_END_TIME]);
-}
-
 /**
  * The diary day is complete once a *contextual* page's activity end time reaches
  * the configured day end time. The followUpCompleted guard means this can only fire
  * on a contextual page, never on a bare primary one.
  */
 export function isDayComplete(answers: TudAnswers, page: number): boolean {
-  const end = endMinutes(answers, page);
-  const dayEnd = dayEndMinutes(answers);
-  return end !== null && dayEnd !== null && end === dayEnd && pageHasFollowUp(answers, page);
+  const end = pageData(answers, page)[FIELD.ACTIVITY_END_TIME];
+  const dayEnd = pageData(answers, DAY_SPAN_PAGE)[FIELD.DAY_END_TIME];
+  const minutes = timeToMinutes(end);
+  if (minutes === null || minutes !== timeToMinutes(dayEnd)) return false;
+  const offset = (value: unknown) => String(value).match(/[+-]\d{2}:\d{2}$/)?.[0];
+  return offset(end) === offset(dayEnd) && pageHasFollowUp(answers, page);
 }
 
 function isNightPage(answers: TudAnswers, page: number, activityDay: ActivityDay): boolean {

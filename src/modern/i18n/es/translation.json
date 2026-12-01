@@ -1,4 +1,6 @@
 {
+  "tud_clock_date_today": "En este diario, «hoy» se refiere al {{date}}.",
+  "tud_clock_date_yesterday": "En este diario, «ayer» se refiere al {{date}}.",
   "questionnaire_pending_day": "Hay un envío anterior sin confirmar. Las respuestas solo se conservan mientras esta página esté abierta. ¿A qué día corresponden estas respuestas?",
   "questionnaire_retry_day": "Registrar una respuesta para el {{day}}",
   "questionnaire_dismiss_day": "Descartar el reintento del {{day}}",
@@ -6,6 +8,11 @@
   "questionnaire_date_changed": "La fecha cambió mientras este formulario estaba abierto. ¿A qué día corresponden estas respuestas?",
   "questionnaire_day_conflict": "Ya hay un envío para el {{day}}. Tus respuestas siguen aquí.",
   "questionnaire_new_day": "Iniciar una respuesta para el {{day}}",
+  "tud_clock_zone": "Zona horaria para el diario. Usa esta zona para todas las horas, incluso cuando viajes.",
+  "tud_clock_first": "Primera (UTC{{offset}})",
+  "tud_clock_second": "Segunda (UTC{{offset}})",
+  "tud_clock_skipped": "Esta hora no existió debido al cambio de hora. Elige una hora válida.",
+  "tud_clock_repeated": "Esta hora ocurrió dos veces. Elige su diferencia con respecto a UTC.",
   "writes": {
     "conflict": "Otra persona modificó este contenido. Su borrador sigue aquí. Cargue la versión más reciente antes de guardar.",
     "reload_discard": "Descartar el borrador y cargar la versión más reciente"

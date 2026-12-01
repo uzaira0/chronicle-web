@@ -29,6 +29,7 @@ describe('TimeUseDiaryForm validation', () => {
         />
       </LanguageProvider>,
     );
+    expect(screen.getByText('For this diary, “yesterday” means 2026-10-01.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
 

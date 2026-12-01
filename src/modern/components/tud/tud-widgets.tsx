@@ -15,6 +15,7 @@ const OTHER_VALUE = 'Other';
 export type FieldValue = string | string[] | undefined;
 
 interface ControlProps {
+  offsets?: string[] | undefined;
   controlId?: string;
   describedBy?: string | undefined;
   field: FieldDef;
@@ -152,7 +153,7 @@ export function TimeControl({ controlId, describedBy, field, invalid, labelledBy
       name={controlId}
       onChange={(event) => onChange(field.code, event.currentTarget.value)}
       type="time"
-      value={current}
+      value={current.slice(0, 5)}
     />
   );
 }
@@ -211,6 +212,7 @@ const CONTROLS = {
 export const tudFieldId = (code: string) => `tud-field-${code}`;
 
 export function FieldControl(props: ControlProps) {
+  const { t } = useTranslator();
   const Control = CONTROLS[props.field.widget];
   const controlId = tudFieldId(props.field.code);
   const labelId = `${controlId}-label`;
@@ -227,7 +229,33 @@ export function FieldControl(props: ControlProps) {
         describedBy={props.invalid ? errorId : undefined}
         labelledBy={labelId}
       />
-      {props.invalid && <ResponseRequired id={errorId} />}
+      {props.offsets && props.offsets.length > 1 && typeof props.value === 'string' && (
+        <label className="block text-sm">
+          {t('tud_clock_repeated')}
+          <select
+            aria-invalid={props.invalid}
+            value={props.value.slice(5)}
+            onChange={(event) =>
+              props.onChange(props.field.code, `${String(props.value).slice(0, 5)}${event.currentTarget.value}`)
+            }
+          >
+            <option value="">—</option>
+            {props.offsets.map((offset, index) => (
+              <option key={offset} value={offset}>
+                {t(index === 0 ? 'tud_clock_first' : 'tud_clock_second', { offset })}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {props.invalid &&
+        (props.offsets?.length === 0 || props.offsets?.length === 2 ? (
+          <p className="text-xs text-destructive" id={errorId}>
+            {t(props.offsets.length === 0 ? 'tud_clock_skipped' : 'tud_clock_repeated')}
+          </p>
+        ) : (
+          <ResponseRequired id={errorId} />
+        ))}
     </div>
   );
 }

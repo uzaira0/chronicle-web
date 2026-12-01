@@ -8,6 +8,7 @@
 //     localized labels), so submit needs no back-translation lookup.
 //   * Times are stored as canonical 24h "HH:MM"; datetimes are formed by projecting
 //     them onto the diary date with an injectable formatter (deterministic in tests).
+import { activityInstant, diaryClockDate } from './tud-clock';
 import { FIELD, INTRO_PAGE, type TudAnswers } from './tud-flow';
 
 export interface TimeUseDiaryResponse {
@@ -67,14 +68,14 @@ export interface BuildSubmissionInput {
 }
 
 /** Local-zone ISO offset datetime for a wall-clock time on a date (default formatter). */
-export function localOffsetDateTime(date: string, time: string): string {
-  const local = new Date(`${date}T${time}:00`);
-  const offsetMin = -local.getTimezoneOffset();
-  const sign = offsetMin >= 0 ? '+' : '-';
-  const abs = Math.abs(offsetMin);
-  const oh = String(Math.floor(abs / 60)).padStart(2, '0');
-  const om = String(abs % 60).padStart(2, '0');
-  return `${date}T${time.length === 5 ? `${time}:00` : time}${sign}${oh}:${om}`;
+export function localOffsetDateTime(
+  date: string,
+  time: string,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  const instant = activityInstant(date, time, timeZone);
+  if (!instant) throw new RangeError('Select an existing local time and its UTC offset.');
+  return instant;
 }
 
 function stringifyValue(value: unknown): string[] {
@@ -105,9 +106,15 @@ function sectionEntries(data: Record<string, unknown>, input: BuildSubmissionInp
   const times = sectionTimes(data, input);
   const rows: TimeUseDiaryResponse[] = [];
   for (const [key, value] of Object.entries(data)) {
-    if (isOmitted(key, hasFollowUp)) continue;
-    if (value === undefined || value === null || value === '') continue;
-    rows.push({ code: key, question: QUESTION_TITLE_LOOKUP[key] ?? key, response: stringifyValue(value), ...times });
+    if (isOmitted(key, hasFollowUp) || value == null || value === '') continue;
+    const date = diaryClockDate(input.activityDate, key, data);
+    if (date && typeof value === 'string') {
+      const instant = (input.formatDateTime ?? localOffsetDateTime)(date, value);
+      const when = key === FIELD.DAY_END_TIME ? { endDateTime: instant } : { startDateTime: instant };
+      rows.push({ code: key, question: QUESTION_TITLE_LOOKUP[key] ?? key, response: [value.slice(0, 5)], ...when });
+    } else {
+      rows.push({ code: key, question: QUESTION_TITLE_LOOKUP[key] ?? key, response: stringifyValue(value), ...times });
+    }
   }
   return rows;
 }

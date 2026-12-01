@@ -1,4 +1,6 @@
 {
+  "tud_clock_date_today": "I den här dagboken avser ”i dag” {{date}}.",
+  "tud_clock_date_yesterday": "I den här dagboken avser ”i går” {{date}}.",
   "questionnaire_pending_day": "En tidigare inlämning är obekräftad. Svaren sparas bara medan sidan är öppen. Vilken dag gäller svaren?",
   "questionnaire_retry_day": "Registrera ett svar för {{day}}",
   "questionnaire_dismiss_day": "Avfärda nytt försök för {{day}}",
@@ -6,6 +8,11 @@
   "questionnaire_date_changed": "Datumet ändrades medan formuläret var öppet. Vilken dag gäller svaren?",
   "questionnaire_day_conflict": "Det finns redan en inlämning för {{day}}. Dina svar finns kvar här.",
   "questionnaire_new_day": "Starta ett svar för {{day}}",
+  "tud_clock_zone": "Tidszon för dagboken. Ange alla tider i den här tidszonen, även på resor.",
+  "tud_clock_first": "Första (UTC{{offset}})",
+  "tud_clock_second": "Andra (UTC{{offset}})",
+  "tud_clock_skipped": "Klockan hoppade över den här tiden. Välj en tid som fanns.",
+  "tud_clock_repeated": "Det här klockslaget inträffade två gånger. Välj rätt UTC-offset.",
   "intro_text": "Tack för att du tar dig tid att fylla i dagboken! Vi kommer först be dig att beskriva allt som barnet gjorde igår, starta med när barnet vaknade och avsluta med när barnet gick och la sig. Sedan kommer vi att fråga hur ditt barn sov i går natt. Försök att svara så bra du kan. I slutet av dagboken kommer du att kunna göra förändringar om du kom på att något blev fel.",
   "intro_text_ctx": {},
   "choose_format": "Innan du startar, välj tidsinställning - antingen 24 timmar (det vanliga i Sverige) eller 12 timmar (vanligt t ex i USA).",

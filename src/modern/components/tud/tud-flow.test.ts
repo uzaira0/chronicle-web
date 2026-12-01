@@ -138,6 +138,16 @@ describe('page flow — YESTERDAY + OSU (adds a wake-up page after night)', () =
 });
 
 describe('loop does not terminate early', () => {
+  test('the first occurrence of day end leaves the repeated hour available', () => {
+    const answers: TudAnswers = {
+      [DAY_SPAN_PAGE]: { dayEndTime: '23:15-04:00' },
+      4: { activityEndTime: '23:15-03:00', followUpCompleted: true },
+      6: { activityEndTime: '23:15-04:00', followUpCompleted: true },
+    };
+    expect(isDayComplete(answers, 4)).toBe(false);
+    expect(isDayComplete(answers, 6)).toBe(true);
+  });
+
   test('an in-progress contextual page (end < day end) is contextual, not summary', () => {
     const answers: TudAnswers = {
       [DAY_SPAN_PAGE]: { dayEndTime: '19:00', dayStartTime: '07:00' },

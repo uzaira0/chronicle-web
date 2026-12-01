@@ -4,18 +4,23 @@ import { ParticipantSessionBanner } from '@/components/participant-session-banne
 import { focusAnswer } from '@/components/response-required';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { isRtlLanguage, resolveLanguageCode } from '@/i18n/language-codes';
 import { LanguageSwitcher } from '@/i18n/language-switcher';
 import { createTranslator } from '@/i18n/translator';
 import { getParticipantSubmissionErrorMessage } from '@/lib/errors';
+import { studyFormatter } from '@/lib/format';
 import { useUnsavedParticipantAnswers } from '@/lib/participant-access-guard';
 import { getMutationRequestState, REQUEST_STATES } from '@/lib/request-state';
 import { useSubmissionKey } from '@/lib/use-submission-key';
 import { useSubmitTimeUseDiaryMutation } from '@/state/study-operations-api';
-import { advancePage, dayEndMinutes, setAnswer, timeErrors } from './tud-engine';
+import { activityInstant, activityOffsets, diaryClockDate } from './tud-clock';
+import { advancePage, setAnswer, timeErrors } from './tud-engine';
 import {
   type ActivityDay,
   carriedActivity,
+  DAY_SPAN_PAGE,
   FIELD,
   getFirstActivityPage,
   type PageAnswers,
@@ -27,6 +32,7 @@ import {
 import { activityLabel, type OptionContext } from './tud-options';
 import { buildLiveSubmission, livePrunedAnswers } from './tud-prune';
 import { buildPage, type FieldDef, type PageParams } from './tud-schema';
+import { localOffsetDateTime } from './tud-submit';
 import { ClockFormatSelect, FieldControl, type FieldValue, tudFieldId } from './tud-widgets';
 
 export interface TimeUseDiaryFormProps {
@@ -46,10 +52,11 @@ function formatTime(value: unknown, is12h: boolean): string {
   const h24 = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
   const mm = String(m).padStart(2, '0');
-  if (!is12h) return `${String(h24).padStart(2, '0')}:${mm}`;
+  const offset = typeof value === 'string' && value.length > 5 ? ` UTC${value.slice(5)}` : '';
+  if (!is12h) return `${String(h24).padStart(2, '0')}:${mm}${offset}`;
   const period = h24 < 12 ? 'AM' : 'PM';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${mm} ${period}`;
+  return `${h12}:${mm} ${period}${offset}`;
 }
 
 function isFieldInvalid(field: FieldDef, value: unknown): boolean {
@@ -58,10 +65,13 @@ function isFieldInvalid(field: FieldDef, value: unknown): boolean {
   return typeof value !== 'string' || value.trim() === '';
 }
 
-function validatePage(fields: FieldDef[], answers: PageAnswers): Set<string> {
+function validatePage(fields: FieldDef[], answers: PageAnswers, activityDate: string, timeZone: string): Set<string> {
   const invalid = new Set<string>();
   for (const field of fields) {
-    if (field.required && isFieldInvalid(field, answers[field.code])) invalid.add(field.code);
+    const value = answers[field.code];
+    const date = diaryClockDate(activityDate, field.code, answers);
+    if ((field.required && isFieldInvalid(field, value)) || (date && !activityInstant(date, value, timeZone)))
+      invalid.add(field.code);
   }
   return invalid;
 }
@@ -81,6 +91,7 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
   const initialClock = settings.clockFormat;
   const [answers, setAnswers] = useState<TudAnswers>({ 0: { clockFormat: initialClock } });
   const [page, setPage] = useState(0);
+  const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [errors, setErrors] = useState<Set<string>>(new Set());
 
   const [submit, submitResult] = useSubmitTimeUseDiaryMutation();
@@ -128,6 +139,12 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
   const onChange = useCallback(
     (code: string, value: FieldValue) => {
       setAnswers((prev) => setAnswer(prev, page, code, value));
+      setErrors((current) => {
+        if (!current.has(code)) return current;
+        const next = new Set(current);
+        next.delete(code);
+        return next;
+      });
     },
     [page],
   );
@@ -136,11 +153,49 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
     setAnswers((prev) => setAnswer(prev, 0, FIELD.CLOCK_FORMAT, format));
   }, []);
 
-  const goNext = useCallback(() => {
+  const changeTimeZone = (zone: string) => {
+    setTimeZone(zone);
+    // Keep the entered civil times. Occurrences were chosen for the previous zone.
+    setAnswers((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).map(([index, section]) => [
+          index,
+          Object.fromEntries(
+            Object.entries(section).map(([field, value]) => [
+              field,
+              typeof value === 'string' && value.length > 5 && diaryClockDate(activityDate, field, section)
+                ? value.slice(0, 5)
+                : value,
+            ]),
+          ),
+        ]),
+      ),
+    );
+  };
+
+  const instantMinutes = (value: unknown) => {
+    const instant = activityInstant(activityDate, value, timeZone);
+    return instant ? Date.parse(instant) / 60_000 : null;
+  };
+  const goNext = () => {
+    if (kind === 'intro') {
+      try {
+        studyFormatter('en', { timeZone }, Date.parse(activityDate));
+      } catch {
+        setErrors(new Set(['timeZone']));
+        focusAnswer('diary-time-zone');
+        return;
+      }
+    }
     if (kind !== 'intro') {
       const invalid = new Set([
-        ...validatePage(view.fields, currentAnswers),
-        ...timeErrors(kind, currentAnswers, dayEndMinutes(answers)),
+        ...validatePage(view.fields, currentAnswers, activityDate, timeZone),
+        ...timeErrors(
+          kind,
+          currentAnswers,
+          instantMinutes(answers[DAY_SPAN_PAGE]?.[FIELD.DAY_END_TIME]),
+          instantMinutes,
+        ),
       ]);
       if (invalid.size > 0) {
         setErrors(invalid);
@@ -153,7 +208,7 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
     const advanced = advancePage(answers, page, activityDay, settings);
     setAnswers(advanced.answers);
     setPage(advanced.page);
-  }, [kind, view, currentAnswers, answers, page, activityDay, settings]);
+  };
 
   const goBack = useCallback(() => {
     setErrors(new Set());
@@ -169,6 +224,7 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
       familyId: props.familyId ?? null,
       settings,
       waveId: props.waveId ?? null,
+      formatDateTime: (date, time) => localOffsetDateTime(date, time, timeZone),
     });
     submit({ data, logicalDate: activityDate, idempotencyKey: currentKey(), participantId, studyId })
       .unwrap()
@@ -185,6 +241,7 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
     activityDate,
     props.familyId,
     props.waveId,
+    timeZone,
     participantId,
     studyId,
     currentKey,
@@ -214,18 +271,29 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
             onSelect={(base) => setEffectiveCode(resolveLanguageCode(base, gender))}
           />
         </div>
+        <CardDescription>
+          {ctx.translator.t('tud_clock_date', { context: activityDay, date: activityDate })}
+        </CardDescription>
         {view.title && <CardDescription>{view.title}</CardDescription>}
       </CardHeader>
       <CardContent spacing={6}>
         <ParticipantSessionBanner onRetry={keepAlive.retry} status={keepAlive.status} translate={ctx.translator.t} />
         {kind === 'intro' && (
-          <IntroStep
-            clockFormat={clockFormat}
-            ctx={ctx}
-            locked={settings.clockFormatLocked}
-            onClockFormat={setClock}
-            activityDay={activityDay}
-          />
+          <>
+            <IntroStep
+              clockFormat={clockFormat}
+              ctx={ctx}
+              locked={settings.clockFormatLocked}
+              onClockFormat={setClock}
+              activityDay={activityDay}
+            />
+            <DiaryTimeZoneField
+              ctx={ctx}
+              timeZone={timeZone}
+              setTimeZone={changeTimeZone}
+              invalid={errors.has('timeZone')}
+            />
+          </>
         )}
         {kind === 'summary' && (
           <SummaryStep
@@ -237,15 +305,24 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
         )}
         {kind !== 'intro' && kind !== 'summary' && (
           <div className="space-y-6">
-            {view.fields.map((field) => (
-              <FieldControl
-                field={field}
-                invalid={errors.has(field.code)}
-                key={field.code}
-                onChange={onChange}
-                value={answers[page]?.[field.code] as FieldValue}
-              />
-            ))}
+            {view.fields.map((field) => {
+              const value = answers[page]?.[field.code] as FieldValue;
+              const date = diaryClockDate(activityDate, field.code, currentAnswers);
+              const offsets =
+                date && typeof value === 'string' && timeToMinutes(value) !== null
+                  ? activityOffsets(date, value, timeZone)
+                  : undefined;
+              return (
+                <FieldControl
+                  field={field}
+                  invalid={errors.has(field.code)}
+                  key={field.code}
+                  onChange={onChange}
+                  offsets={offsets}
+                  value={value}
+                />
+              );
+            })}
           </div>
         )}
 
@@ -271,6 +348,48 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function DiaryTimeZoneField({
+  ctx,
+  timeZone,
+  setTimeZone,
+  invalid,
+}: {
+  ctx: OptionContext;
+  timeZone: string;
+  setTimeZone: (zone: string) => void;
+  invalid: boolean;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="diary-time-zone">{ctx.translator.t('tud_clock_zone')}</Label>
+      <Input
+        id="diary-time-zone"
+        list="diary-time-zones"
+        value={timeZone}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? 'diary-time-zone-error' : undefined}
+        onChange={(event) => setTimeZone(event.currentTarget.value)}
+      />
+      <datalist id="diary-time-zones">
+        {[
+          ...new Set([
+            'UTC',
+            'America/Coyhaique',
+            ...(Reflect.has(Intl, 'supportedValuesOf') ? Intl.supportedValuesOf('timeZone') : []),
+          ]),
+        ].map((zone) => (
+          <option key={zone} value={zone} />
+        ))}
+      </datalist>
+      {invalid && (
+        <p id="diary-time-zone-error" className="text-xs text-destructive">
+          {ctx.translator.t('study_form.time_zone_invalid')}
+        </p>
+      )}
+    </div>
   );
 }
 

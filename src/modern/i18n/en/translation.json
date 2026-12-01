@@ -1,4 +1,6 @@
 {
+  "tud_clock_date_today": "For this diary, “today” means {{date}}.",
+  "tud_clock_date_yesterday": "For this diary, “yesterday” means {{date}}.",
   "questionnaire_pending_day": "An earlier submission is unconfirmed. Answers are only kept while this page is open. Which day are these answers for?",
   "questionnaire_retry_day": "File a response for {{day}}",
   "questionnaire_dismiss_day": "Dismiss retry for {{day}}",
@@ -6,6 +8,11 @@
   "questionnaire_date_changed": "The date changed while this form was open. Which day are these answers for?",
   "questionnaire_day_conflict": "There is already a submission for {{day}}. Your answers are still here.",
   "questionnaire_new_day": "Start a response for {{day}}",
+  "tud_clock_zone": "Time zone for diary answers. Use this zone for all times, including when traveling.",
+  "tud_clock_first": "First (UTC{{offset}})",
+  "tud_clock_second": "Second (UTC{{offset}})",
+  "tud_clock_skipped": "This time was skipped when the clocks changed. Choose a time that occurred.",
+  "tud_clock_repeated": "This time occurred twice. Choose its UTC offset.",
   "writes": {
     "conflict": "Someone changed this content. Your draft is still here. Reload the latest version before saving.",
     "reload_discard": "Discard draft and reload latest"

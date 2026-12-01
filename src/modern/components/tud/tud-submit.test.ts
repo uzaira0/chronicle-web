@@ -80,7 +80,7 @@ describe('buildSubmission', () => {
     expect(caregiver.startDateTime).toBe('2026-06-01T07:00:00+00:00');
   });
 
-  test('non-activity pages emit titled rows without datetimes', () => {
+  test('day-span rows keep their entered clock time and instant', () => {
     const dow = one(rows, 'dayOfWeek');
     expect(dow.question).toBe('Day of week');
     expect(dow.response).toEqual(['Monday']);
@@ -93,7 +93,7 @@ describe('buildSubmission', () => {
     const dayStart = one(rows, 'dayStartTime');
     expect(dayStart.response).toEqual(['07:00']);
     expect(dayStart.question).toBe('dayStartTime'); // not in title lookup -> code
-    expect(dayStart.startDateTime).toBeUndefined();
+    expect(dayStart.startDateTime).toBe('2026-06-01T07:00:00+00:00');
   });
 
   test('omits internal carrier/flag fields entirely', () => {
@@ -120,4 +120,68 @@ describe('localOffsetDateTime', () => {
     const out = localOffsetDateTime('2026-06-01', '08:30');
     expect(out).toMatch(/^2026-06-01T08:30:00[+-]\d{2}:\d{2}$/);
   });
+});
+
+test('a diary requires a real and unambiguous Santiago activity instant', () => {
+  const format = (date: string, time: string) => localOffsetDateTime(date, time, 'America/Santiago');
+  const submission = () =>
+    buildSubmission({
+      activityDate: '2027-09-05',
+      activityDay: 'yesterday',
+      formatDateTime: format,
+      answers: {
+        4: {
+          activityStartTime: '00:30',
+          activityEndTime: '02:00',
+          followUpCompleted: true,
+          primaryActivity: 'Eating/Drinking',
+        },
+      },
+    });
+  expect(submission).toThrow();
+  expect(format('2027-09-04', '23:59')).toBe('2027-09-04T23:59:00-04:00');
+  expect(format('2027-09-05', '01:00')).toBe('2027-09-05T01:00:00-03:00');
+  expect(() => format('2027-04-03', '23:30')).toThrow();
+  expect(format('2027-04-03', '23:30-03:00')).toBe('2027-04-03T23:30:00-03:00');
+  expect(format('2027-04-03', '23:30-04:00')).toBe('2027-04-03T23:30:00-04:00');
+});
+
+test('sleep and wake rows keep adjacent civil dates and selected occurrences for the export', () => {
+  const format = (date: string, time: string) => localOffsetDateTime(date, time, 'America/Santiago');
+  const rows = buildSubmission({
+    activityDate: '2027-04-03',
+    activityDay: 'yesterday',
+    formatDateTime: format,
+    answers: {
+      2: {
+        dayStartTime: '23:45-03:00',
+        dayEndTime: '23:15-04:00',
+        wakeUpTimeAfterActivityDay: '07:00',
+      },
+    },
+  });
+  expect(one(rows, 'dayStartTime')).toMatchObject({ response: ['23:45'], startDateTime: '2027-04-03T23:45:00-03:00' });
+  expect(one(rows, 'dayEndTime')).toMatchObject({ response: ['23:15'], endDateTime: '2027-04-03T23:15:00-04:00' });
+  expect(one(rows, 'wakeUpTimeAfterActivityDay').startDateTime).toBe('2027-04-04T07:00:00-04:00');
+  const today = buildSubmission({
+    activityDate: '2027-04-03',
+    activityDay: 'today',
+    formatDateTime: format,
+    answers: { [DAY_SPAN_PAGE]: { bedTimeBeforeActivityDay: '19:00', dayStartTime: '07:00' } },
+  });
+  expect(one(today, 'bedTimeBeforeActivityDay').startDateTime).toBe('2027-04-02T19:00:00-03:00');
+});
+
+test('bedtime after midnight belongs to the diary date when it precedes waking', () => {
+  const rows = buildSubmission({
+    activityDate: '2027-09-06',
+    activityDay: 'today',
+    answers: { [DAY_SPAN_PAGE]: { bedTimeBeforeActivityDay: '00:30', dayStartTime: '07:00' } },
+    formatDateTime: (date, time) => localOffsetDateTime(date, time, 'America/Santiago'),
+  });
+  expect(one(rows, 'bedTimeBeforeActivityDay').startDateTime).toBe('2027-09-06T00:30:00-03:00');
+});
+
+test('an unambiguous time uses the new zone after a repeated time was selected', () => {
+  expect(localOffsetDateTime('2027-04-03', '23:30-03:00', 'America/Lima')).toBe('2027-04-03T23:30:00-05:00');
 });

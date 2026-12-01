@@ -99,6 +99,16 @@ test.describe('accessibility — participant instruments', () => {
   ];
   function instrumentResponses(frequency: (typeof APP_USAGE_FREQUENCIES)[number]): Record<string, unknown> {
     return {
+      '/participant-access/session': {
+        csrfToken: 'fixture-csrf',
+        expiresAt: '2099-01-01T00:00:00Z',
+        formKind: 'PORTAL',
+        studyId,
+        participantId,
+        resourceId: questionnaireId,
+        studyToday: date,
+        serverTime: `${date}T12:00:00Z`,
+      },
       [`/survey/${studyId}/questionnaire/${questionnaireId}`]: {
         id: questionnaireId,
         title: 'Fixture questionnaire',
@@ -172,6 +182,113 @@ test.describe('accessibility — participant instruments', () => {
       });
     });
   }
+
+  test.describe('Santiago diary clock changes', () => {
+    test.use({ timezoneId: 'Asia/Tokyo' });
+    test('the diary keeps a skipped time editable and asks for the occurrence of a repeated time', async ({
+      page,
+    }, testInfo) => {
+      await seedInstrument(page, APP_USAGE_FREQUENCIES[0]);
+      for (const [day, start, end] of [
+        ['2027-09-05', '00:30', '02:00'],
+        ['2027-04-03', '23:45', '23:15'],
+      ] as const) {
+        await page.goto(`/time-use-diary?studyId=${studyId}&participantId=${participantId}&date=${day}&day=yesterday`);
+        await expect(page.getByText(`For this diary, “yesterday” means ${day}.`)).toBeVisible();
+        const zone = page.getByLabel(/Time zone for diary answers/);
+        await expect(zone).toHaveValue('Asia/Tokyo');
+        await zone.fill('America/Santiago');
+        const next = page.getByRole('button', { name: 'Next', exact: true });
+        await next.click();
+        await page.getByRole('radio', { name: 'Monday' }).check();
+        await page.getByRole('radio', { name: /^Yes,/ }).check();
+        await next.click();
+        const clocks = page.locator('input[type=time]');
+        await clocks.nth(0).fill(start);
+        await clocks.nth(1).fill(end);
+        await next.click();
+        await expect(clocks.nth(0)).toHaveValue(start);
+        if (start === '00:30') {
+          await expect(
+            page.getByText('This time was skipped when the clocks changed. Choose a time that occurred.'),
+          ).toBeVisible();
+          await page.screenshot({ path: testInfo.outputPath('santiago-gap.png') });
+          await clocks.nth(0).fill('01:00');
+        } else {
+          const occurrences = page.getByRole('combobox', { name: /This time occurred twice/ });
+          await occurrences.nth(0).selectOption('-03:00');
+          await occurrences.nth(1).selectOption('-04:00');
+          await expect(clocks.nth(0)).toHaveValue(start);
+          await expect(clocks.nth(1)).toHaveValue(end);
+          await page.screenshot({ path: testInfo.outputPath('santiago-fold.png') });
+        }
+        await next.click();
+        await expect(clocks.nth(1)).toHaveCount(0);
+      }
+    });
+
+    test('bedtime after midnight stays on the diary day after the skipped Santiago hour', async ({
+      page,
+    }, testInfo) => {
+      await seedInstrument(page, APP_USAGE_FREQUENCIES[0]);
+      await page.goto(`/time-use-diary?studyId=${studyId}&participantId=${participantId}&date=2027-09-06&day=today`);
+      await page.getByLabel(/Time zone for diary answers/).fill('America/Santiago');
+      const next = page.getByRole('button', { name: 'Next', exact: true });
+      await next.click();
+      await page.getByRole('radio', { name: 'Monday' }).check();
+      await page.getByRole('radio', { name: /^Yes,/ }).check();
+      await next.click();
+      const bedtime = page.locator('input[type=time]').first();
+      await bedtime.fill('00:30');
+      await page.screenshot({ path: testInfo.outputPath('santiago-after-midnight.png') });
+      await next.click();
+      await expect(bedtime).toHaveCount(0);
+    });
+
+    test('changing the diary zone keeps the entered minute and drops its old occurrence', async ({
+      page,
+    }, testInfo) => {
+      await seedInstrument(page, APP_USAGE_FREQUENCIES[0]);
+      await page.addInitScript(() => {
+        Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
+          construct(target, args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+            if (args[1]?.timeZone === 'America/Coyhaique') throw new RangeError('Unknown timezone');
+            return new target(...args);
+          },
+        });
+      });
+      await page.goto(
+        `/time-use-diary?studyId=${studyId}&participantId=${participantId}&date=2027-04-03&day=yesterday`,
+      );
+      const zone = page.getByLabel(/Time zone for diary answers/);
+      await zone.fill('America/Santiago');
+      const next = page.getByRole('button', { name: 'Next', exact: true });
+      await next.click();
+      await page.getByRole('radio', { name: 'Monday' }).check();
+      await page.getByRole('radio', { name: /^Yes,/ }).check();
+      await next.click();
+      const end = page.locator('input[type=time]').nth(1);
+      await end.fill('23:30');
+      const occurrence = page.getByRole('combobox', { name: /This time occurred twice/ });
+      await occurrence.selectOption('-04:00');
+      const back = page.getByRole('button', { name: 'Back', exact: true });
+      await back.click();
+      await back.click();
+      await zone.fill('America/Coyhaique');
+      await next.click();
+      await next.click();
+      await expect(end).toHaveValue('23:30');
+      await expect(occurrence).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath('coyhaique-corrected-zone.png') });
+      await next.click();
+      await expect(end).toHaveCount(0);
+      for (let step = 0; step < 3; step += 1) await back.click();
+      await zone.fill('America/Santiago');
+      await next.click();
+      await next.click();
+      await expect(occurrence).toHaveValue('');
+    });
+  });
 
   for (const { instrument, frequency } of instruments) {
     test(`${instrument} ${frequency} renders its controls before the WCAG scan`, async ({ page }) => {

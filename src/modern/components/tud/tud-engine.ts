@@ -63,17 +63,22 @@ export function advancePage(
  * time must be after its start, and an activity must not end past the day's end time.
  * Returned codes are flagged invalid and block Next (parity the bare required-check lacked).
  */
-export function timeErrors(kind: PageKind, pageAnswers: PageAnswers, dayEndMinutes: number | null): Set<string> {
+export function timeErrors(
+  kind: PageKind,
+  pageAnswers: PageAnswers,
+  dayEndMinutes: number | null,
+  minutes = timeToMinutes,
+): Set<string> {
   const errors = new Set<string>();
   if (kind === 'dayspan') {
-    const start = timeToMinutes(pageAnswers[FIELD.DAY_START_TIME]);
-    const end = timeToMinutes(pageAnswers[FIELD.DAY_END_TIME]);
+    const start = minutes(pageAnswers[FIELD.DAY_START_TIME]);
+    const end = minutes(pageAnswers[FIELD.DAY_END_TIME]);
     if (start !== null && end !== null && end <= start) errors.add(FIELD.DAY_END_TIME);
     return errors;
   }
   if (kind === 'primary') {
-    const start = timeToMinutes(pageAnswers[FIELD.ACTIVITY_START_TIME]);
-    const end = timeToMinutes(pageAnswers[FIELD.ACTIVITY_END_TIME]);
+    const start = minutes(pageAnswers[FIELD.ACTIVITY_START_TIME]);
+    const end = minutes(pageAnswers[FIELD.ACTIVITY_END_TIME]);
     if (start !== null && end !== null && end <= start) errors.add(FIELD.ACTIVITY_END_TIME);
     if (end !== null && dayEndMinutes !== null && end > dayEndMinutes) errors.add(FIELD.ACTIVITY_END_TIME);
   }
