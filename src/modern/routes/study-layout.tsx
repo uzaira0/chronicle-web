@@ -142,25 +142,27 @@ function useStudySave({ studyId, canEdit }: { studyId: string; canEdit: boolean 
 }
 
 function useStudyLayoutQueries(studyId: string) {
+  // Another researcher can archive the study meanwhile; the lifecycle gating its actions refreshes with the study.
+  const studyRefresh = {
+    skip: !studyId,
+    refetchOnFocus: true,
+    refetchOnMountOrArgChange: true,
+    pollingInterval: 60_000,
+    skipPollingIfUnfocused: true,
+  };
   const {
     data: study,
     error,
     isError,
     isLoading,
     refetch: refetchStudy,
-  } = useGetStudySummaryQuery(studyId, {
-    skip: !studyId,
-    refetchOnFocus: true,
-    refetchOnMountOrArgChange: true,
-    pollingInterval: 60_000,
-    skipPollingIfUnfocused: true,
-  });
+  } = useGetStudySummaryQuery(studyId, studyRefresh);
   const {
     data: lifecycleStatus,
     isError: isLifecycleError,
     isFetching: isLifecycleFetching,
     isSuccess: isLifecycleSuccess,
-  } = useGetStudyLifecycleStatusQuery(studyId, { skip: !studyId });
+  } = useGetStudyLifecycleStatusQuery(studyId, studyRefresh);
 
   const { data: limits } = useGetStudyLimitsQuery(studyId, {
     skip: !studyId,

@@ -593,3 +593,36 @@ test('Cancel deletion needs no study revision', async () => {
   expect(await screen.findByRole('dialog')).toBeTruthy();
   store.dispatch(studyOperationsApi.util.resetApiState());
 });
+
+// Another researcher can archive the study while this page is open; its lifecycle must refresh when the summary does.
+test('the lifecycle status refreshes on the same terms as the study summary', async () => {
+  window.location.href = 'http://localhost/';
+  const requests = { lifecycle: 0, summary: 0 };
+  globalThis.fetch = routeFetch({
+    'GET /chronicle/api/web/study/refresh/lifecycle': () => {
+      requests.lifecycle += 1;
+      return Response.json('ACTIVE');
+    },
+    'GET /chronicle/api/web/study/refresh': () => {
+      requests.summary += 1;
+      return Response.json({ id: 'refresh', modules: {}, title: 'Refreshed study' }, { headers: { etag: '"1"' } });
+    },
+    'GET /chronicle/api/web/limits/study/refresh': () => Response.json(null),
+  });
+  const store = createApiStore();
+  const page = () => (
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/studies/refresh']}>
+        <Routes>
+          <Route element={<StudyLayout />} path="/studies/:studyId" />
+        </Routes>
+      </MemoryRouter>
+    </Provider>
+  );
+  const first = render(page());
+  await screen.findByRole('button', { name: 'Study actions' });
+  first.unmount();
+  render(page());
+  await waitFor(() => expect(requests.summary).toBe(2));
+  await waitFor(() => expect(requests).toEqual({ lifecycle: 2, summary: 2 }));
+});
