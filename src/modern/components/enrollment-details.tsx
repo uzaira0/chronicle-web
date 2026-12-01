@@ -1,7 +1,12 @@
 import { Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTranslator } from '@/i18n';
-import { ANDROID_PLAY_STORE_URL, type EnrollmentPreview, formatEnrollmentExpiry } from '@/lib/enrollment-preview';
+import {
+  ANDROID_PLAY_STORE_URL,
+  type EnrollmentPreview,
+  formatEnrollmentExpiry,
+  isIphoneOrIpad,
+} from '@/lib/enrollment-preview';
 
 export function EnrollmentDetails({
   preview,
@@ -39,14 +44,21 @@ export function EnrollmentDetails({
 
 export function EnrollmentHandoff({
   handoffUrl,
+  iosHandoffUrl,
   continueBody,
   playFallbackNote,
+  afterInstallNote,
 }: {
   handoffUrl: string;
+  iosHandoffUrl?: string;
   continueBody: string;
   playFallbackNote: string;
+  /** What to do once Google Play has installed the app; the reviewer flow has none. */
+  afterInstallNote?: string;
 }) {
   const { t } = useTranslator();
+  const ios =
+    iosHandoffUrl !== undefined && isIphoneOrIpad(navigator.userAgent, navigator.platform, navigator.maxTouchPoints);
   return (
     <section className="space-y-4 rounded-xl border border-border bg-card p-6">
       <div className="flex items-center gap-3">
@@ -54,20 +66,32 @@ export function EnrollmentHandoff({
         <h2 className="text-balance text-xl font-semibold">{t('enrollment.continue_title')}</h2>
       </div>
       <p className="leading-7 text-muted-foreground">{continueBody}</p>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button asChild size="lg">
-          <a href={handoffUrl}>{t('enrollment.open_android')}</a>
-        </Button>
-        <a
-          className="text-sm text-primary underline hover:no-underline"
-          href={ANDROID_PLAY_STORE_URL}
-          rel="noreferrer"
-          target="_blank"
-        >
-          {t('enrollment.get_on_play')}
-        </a>
-      </div>
-      <p className="text-xs leading-5 text-muted-foreground">{playFallbackNote}</p>
+      {ios ? (
+        <>
+          <Button asChild size="lg">
+            <a href={iosHandoffUrl}>{t('enrollment.open_ios')}</a>
+          </Button>
+          <p className="text-xs leading-5 text-muted-foreground">{t('enrollment.ios_install_note')}</p>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button asChild size="lg">
+              <a href={handoffUrl}>{t('enrollment.open_android')}</a>
+            </Button>
+            <a
+              className="text-sm text-primary underline hover:no-underline"
+              href={ANDROID_PLAY_STORE_URL}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {t('enrollment.get_on_play')}
+            </a>
+          </div>
+          {afterInstallNote && <p className="text-sm leading-6">{afterInstallNote}</p>}
+          <p className="text-xs leading-5 text-muted-foreground">{playFallbackNote}</p>
+        </>
+      )}
     </section>
   );
 }

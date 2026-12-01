@@ -9,7 +9,9 @@ import {
   type EnrollmentPreview,
   enrollmentRequestErrorKey,
   enrollmentTranslator,
+  forgetEnrollmentInvitation,
   getAndroidEnrollmentHandoffUrl,
+  getIosEnrollmentHandoffUrl,
   invitationFromAddress,
   validateEnrollmentPreview,
 } from '@/lib/enrollment-preview';
@@ -20,7 +22,7 @@ import { anySignal, timeoutSignal } from '@/lib/request-timeout';
 type PageState =
   | { kind: 'loading' }
   | { kind: 'error'; message: string; retryable?: boolean }
-  | { handoffUrl: string; kind: 'verified'; preview: EnrollmentPreview };
+  | { handoffUrl: string; iosHandoffUrl: string; kind: 'verified'; preview: EnrollmentPreview };
 
 export function PublicEnrollmentPage() {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
@@ -42,7 +44,7 @@ export function PublicEnrollmentPage() {
       return;
     }
 
-    // Retain the credential in memory for the Android handoff, but remove it from the visible
+    // Retain the credential in memory (and the tab's storage) for the app handoff, but remove it from the visible
     // address after parsing. URL fragments are never sent in the page request.
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
 
@@ -78,6 +80,7 @@ export function PublicEnrollmentPage() {
       .then(async (response) => {
         if (!response.ok) {
           retryable = isRetryableHttpStatus(response.status);
+          if (!retryable) forgetEnrollmentInvitation();
           errorKey = enrollmentRequestErrorKey(response.status);
           throw new Error(enrollmentTranslator().t(errorKey));
         }
@@ -90,6 +93,7 @@ export function PublicEnrollmentPage() {
       .then((preview) => {
         setState({
           handoffUrl: getAndroidEnrollmentHandoffUrl(invitation, publicServerUrl),
+          iosHandoffUrl: getIosEnrollmentHandoffUrl(invitation, publicServerUrl),
           kind: 'verified',
           preview,
         });
@@ -251,8 +255,10 @@ export function PublicEnrollmentPage() {
 
             <EnrollmentHandoff
               handoffUrl={state.handoffUrl}
+              iosHandoffUrl={state.iosHandoffUrl}
               continueBody={t('enrollment.continue_body')}
               playFallbackNote={t('enrollment.play_fallback_note')}
+              afterInstallNote={t('enrollment.after_install_note')}
             />
           </>
         )}

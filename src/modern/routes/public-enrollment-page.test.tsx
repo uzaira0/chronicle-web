@@ -82,6 +82,7 @@ describe('PublicEnrollmentPage', () => {
     globalThis.fetch = originalFetch;
     Reflect.deleteProperty(window, '__CHRONICLE_RUNTIME_CONFIG__');
     window.location.href = 'https://public-study.example.org/';
+    window.sessionStorage.clear();
   });
 
   test.each([
@@ -127,6 +128,9 @@ describe('PublicEnrollmentPage', () => {
       expect(text).toContain('sin eliminación automática');
       expect(text).toContain('Las direcciones IP de los participantes no se incluyen en los registros de auditoría');
       expect(text).toContain('copias de seguridad rotativas');
+      expect(text).toContain(
+        'Después de instalar Chronicle, vuelva a esta página y toque “Abrir Chronicle para Android”.',
+      );
       for (const english of ['Withdrawing', 'without automatic purge', 'Server operator', 'Retention and deletion'])
         expect(text).not.toContain(english);
       expect(screen.getByRole('link', { name: /Política de privacidad del estudio/ }).getAttribute('href')).toBe(
@@ -270,6 +274,27 @@ describe('PublicEnrollmentPage', () => {
     }
     const out = process.env.CHRONICLE_ENROLLMENT_HANDOFF_FIXTURE;
     if (out) writeFileSync(out, `${JSON.stringify(produced, null, 2)}\n`);
+  });
+
+  // The same invitation opened on an iPhone continues in the iOS app with the same study, server and credential.
+  test('an iPhone is offered the iOS app with the invitation unchanged', async () => {
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+    });
+    globalThis.fetch = mock(() => Promise.resolve(Response.json(previewResponse()))) as unknown as typeof fetch;
+    try {
+      render(<PublicEnrollmentPage />);
+      const openApp = await screen.findByRole('link', { name: 'Open Chronicle for iPhone or iPad' });
+      expect(openApp.getAttribute('href')).toBe(
+        `chronicle-test://enroll?studyId=${STUDY_ID}&participantId=participant-7` +
+          `&serverUrl=https%3A%2F%2Fpublic-study.example.org#accessCode=${ACCESS_CODE}`,
+      );
+      expect(screen.queryByRole('link', { name: 'Open Chronicle for Android' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Get Chronicle on Google Play' })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, 'userAgent');
+    }
   });
 
   test('hands the local trial CA root from the invitation to the app unchanged', async () => {
@@ -450,5 +475,116 @@ describe('PublicEnrollmentPage', () => {
     render(<PublicEnrollmentPage />);
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByText(/ask.*new link/i)).toBeNull();
+  });
+
+  test('tells the participant to return here after installing from Google Play', async () => {
+    globalThis.fetch = mock(() => Promise.resolve(Response.json(previewResponse()))) as unknown as typeof fetch;
+    render(<PublicEnrollmentPage />);
+    expect(
+      await screen.findByText('After installing Chronicle, return to this page and tap “Open Chronicle for Android”.'),
+    ).toBeTruthy();
+  });
+
+  // A reload, a tab Android discarded while the participant was in Google Play, or a return through history arrives
+  // without the access code the first load removed from the address. The tab keeps the invitation for that.
+  describe('returning to the invitation in the same tab', () => {
+    const PREVIEW_PATH = `/chronicle/v4/study/${STUDY_ID}/participant/participant-7/enrollment-preview`;
+    const STRIPPED = `https://public-study.example.org/chronicle/enroll?studyId=${STUDY_ID}&participantId=participant-7`;
+
+    function server(...statuses: number[]) {
+      const codes: (string | null)[] = [];
+      globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
+        expect(input instanceof Request ? input.url : input.toString()).toEndWith(PREVIEW_PATH);
+        codes.push(new Headers(init?.headers).get('X-Chronicle-Enrollment-Code'));
+        const status = statuses[codes.length - 1] ?? 200;
+        return Promise.resolve(status === 200 ? Response.json(previewResponse()) : new Response('', { status }));
+      }) as unknown as typeof fetch;
+      return codes;
+    }
+
+    async function load(expected: string | RegExp) {
+      const view = render(<PublicEnrollmentPage />);
+      expect(await screen.findByText(expected)).toBeTruthy();
+      view.unmount();
+    }
+
+    test('a reload of the stripped address restores the invitation and sends the same code', async () => {
+      const codes = server();
+      await load('Daily Technology Study');
+      expect(window.location.href).toBe(STRIPPED);
+      await load('Daily Technology Study');
+      expect(codes).toEqual([ACCESS_CODE, ACCESS_CODE]);
+      expect(window.location.hash).toBe('');
+    });
+
+    test('the kept code is offered only to the study and participant it was issued for', async () => {
+      const codes = server();
+      await load('Daily Technology Study');
+      window.location.href = STRIPPED.replace('participant-7', 'participant-8');
+      await load(/incomplete or invalid/i);
+      window.location.href = STRIPPED.replace(STUDY_ID, '11111111-1111-4111-8111-111111111111');
+      await load(/incomplete or invalid/i);
+      window.location.href = STRIPPED;
+      await load('Daily Technology Study');
+      expect(codes).toEqual([ACCESS_CODE, ACCESS_CODE]);
+    });
+
+    test('an address that carries a code replaces the kept invitation', async () => {
+      const codes = server();
+      await load('Daily Technology Study');
+      const newer = 'Newer_12'.repeat(8);
+      window.location.href = `${STRIPPED}#accessCode=${newer}`;
+      await load('Daily Technology Study');
+      window.location.href = STRIPPED;
+      await load('Daily Technology Study');
+      expect(codes).toEqual([ACCESS_CODE, newer, newer]);
+    });
+
+    test('a kept invitation that fails the address rules is forgotten', async () => {
+      const codes = server();
+      await load('Daily Technology Study');
+      const key = window.sessionStorage.key(0) ?? '';
+      const kept = JSON.parse(window.sessionStorage.getItem(key) ?? '{}') as Record<string, unknown>;
+      window.sessionStorage.setItem(key, JSON.stringify({ ...kept, accessCode: 'short' }));
+      window.location.href = STRIPPED;
+      await load(/incomplete or invalid/i);
+      expect(window.sessionStorage.getItem(key)).toBeNull();
+      expect(codes).toEqual([ACCESS_CODE]);
+    });
+
+    test.each([401, 410])('a %s answer forgets the invitation', async (status) => {
+      const codes = server(200, status);
+      await load('Daily Technology Study');
+      await load(/invitation is invalid, expired, or already used/);
+      await load(/incomplete or invalid/i);
+      expect(codes).toEqual([ACCESS_CODE, ACCESS_CODE]);
+    });
+
+    test('a retryable answer keeps the invitation for the next load', async () => {
+      const codes = server(503);
+      await load('The study server is temporarily busy or unavailable. Try again shortly.');
+      window.location.href = STRIPPED;
+      await load('Daily Technology Study');
+      expect(codes).toEqual([ACCESS_CODE, ACCESS_CODE]);
+    });
+
+    test('storage that throws leaves the first load working', async () => {
+      const codes = server();
+      const descriptor = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
+      Object.defineProperty(window, 'sessionStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Storage is disabled', 'SecurityError');
+        },
+      });
+      try {
+        await load('Daily Technology Study');
+        expect(codes).toEqual([ACCESS_CODE]);
+        expect(window.location.hash).toBe('');
+      } finally {
+        if (descriptor) Object.defineProperty(window, 'sessionStorage', descriptor);
+        else Reflect.deleteProperty(window, 'sessionStorage');
+      }
+    });
   });
 });
