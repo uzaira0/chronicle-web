@@ -236,3 +236,62 @@ describe('initializeBootstrapSession()', () => {
     expect(signedIn.tokenSource).toBe('dashboard-login');
   });
 });
+
+// The Credential Management API is the explicit way to offer saving a password after a sign-in sent with fetch
+// (web.dev "Save credentials from forms"). Saving is a convenience: no outcome of it may fail or delay the sign-in.
+describe('rememberDashboardCredential()', () => {
+  class FakePasswordCredential {
+    readonly data: { id: string; password: string };
+    constructor(data: { id: string; password: string }) {
+      this.data = data;
+    }
+  }
+
+  function installCredentials(store: (credential: unknown) => Promise<void>, withConstructor = true) {
+    if (withConstructor) Reflect.set(globalThis, 'PasswordCredential', FakePasswordCredential);
+    const stored: unknown[] = [];
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: {
+        store: (credential: unknown) => {
+          stored.push(credential);
+          return store(credential);
+        },
+      },
+    });
+    return stored;
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'PasswordCredential');
+    Reflect.deleteProperty(navigator, 'credentials');
+  });
+
+  it('stores the password under the dashboard account name', () => {
+    const stored = installCredentials(() => Promise.resolve());
+    auth.rememberDashboardCredential('dashboard-secret');
+    expect(auth.DASHBOARD_CREDENTIAL_ACCOUNT).toBe('chronicle-dashboard');
+    expect(stored).toHaveLength(1);
+    expect((stored[0] as FakePasswordCredential).data).toEqual({
+      id: 'chronicle-dashboard',
+      password: 'dashboard-secret',
+    });
+  });
+
+  it('does nothing in a browser without PasswordCredential', () => {
+    const stored = installCredentials(() => Promise.resolve(), false);
+    expect(() => auth.rememberDashboardCredential('dashboard-secret')).not.toThrow();
+    expect(stored).toEqual([]);
+  });
+
+  it('ignores a store the browser refuses or that throws', async () => {
+    installCredentials(() => Promise.reject(new DOMException('Not allowed', 'NotAllowedError')));
+    expect(() => auth.rememberDashboardCredential('dashboard-secret')).not.toThrow();
+    installCredentials(() => {
+      throw new TypeError('store unavailable');
+    });
+    expect(() => auth.rememberDashboardCredential('dashboard-secret')).not.toThrow();
+    // A rejection left unhandled would fail the test run here.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});

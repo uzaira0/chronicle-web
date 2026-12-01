@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { chromium } from '@playwright/test';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -167,5 +167,124 @@ describe('LoginPage', () => {
     expect(store.getState().session.status).toBe('authenticated');
     expect(store.getState().session.tokenSource).toBe('dashboard-login');
     expect(store.getState().session.user?.email).toBe('admin@example.com');
+  });
+
+  // Vendor guidance for a sign-in sent with fetch: the form names the account and success leaves a History entry
+  // change behind (Chromium "Create amazing password forms"; web.dev "Sign-in form best practices").
+  describe('saving the password in the browser', () => {
+    class FakePasswordCredential {
+      readonly data: { id: string; password: string };
+      constructor(data: { id: string; password: string }) {
+        this.data = data;
+      }
+    }
+
+    function installCredentials(store: () => Promise<void>, withConstructor = true) {
+      if (withConstructor) Reflect.set(globalThis, 'PasswordCredential', FakePasswordCredential);
+      const stored: unknown[] = [];
+      Object.defineProperty(navigator, 'credentials', {
+        configurable: true,
+        value: {
+          store: (credential: unknown) => {
+            stored.push(credential);
+            return store();
+          },
+        },
+      });
+      return stored;
+    }
+
+    afterEach(() => {
+      Reflect.deleteProperty(globalThis, 'PasswordCredential');
+      Reflect.deleteProperty(navigator, 'credentials');
+    });
+
+    function renderInPlace() {
+      return render(
+        <Provider store={store}>
+          <MemoryRouter>
+            <LoginPage />
+          </MemoryRouter>
+        </Provider>,
+      );
+    }
+
+    test('the form names the dashboard account in a hidden read-only field before the password', () => {
+      renderLogin();
+      const password = screen.getByLabelText(/dashboard password/i);
+      const form = password.closest('form');
+      const username = form?.querySelector<HTMLInputElement>('input[name="username"]');
+      expect(username?.getAttribute('autocomplete')).toBe('username');
+      expect(username?.value).toBe('chronicle-dashboard');
+      expect(username?.readOnly).toBe(true);
+      expect(username?.hidden).toBe(true);
+      expect(username?.compareDocumentPosition(password)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(password.getAttribute('name')).toBe('password');
+    });
+
+    test('a sign-in in place stores the password, then replaces the History entry with the same address', async () => {
+      stubFetch(() => Promise.resolve(new Response(AUTHENTICATED_BODY, { status: 200 })));
+      const stored = installCredentials(() => Promise.resolve());
+      const replaceState = spyOn(window.history, 'replaceState');
+      const state = window.history.state as unknown;
+      try {
+        renderInPlace();
+        submitPassword('correct-password');
+        await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
+        expect(replaceState.mock.calls[0]).toEqual([state, '']);
+        expect(stored.map((credential) => (credential as FakePasswordCredential).data)).toEqual([
+          { id: 'chronicle-dashboard', password: 'correct-password' },
+        ]);
+      } finally {
+        replaceState.mockRestore();
+      }
+    });
+
+    test.each([
+      ['a browser that refuses to store it', () => Promise.reject(new DOMException('Denied', 'NotAllowedError')), true],
+      ['a browser without PasswordCredential', () => Promise.resolve(), false],
+    ])('%s still signs in and replaces the History entry', async (_name, storeResult, withConstructor) => {
+      stubFetch(() => Promise.resolve(new Response(AUTHENTICATED_BODY, { status: 200 })));
+      const stored = installCredentials(storeResult, withConstructor);
+      const replaceState = spyOn(window.history, 'replaceState');
+      try {
+        renderInPlace();
+        submitPassword('correct-password');
+        await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(stored).toHaveLength(withConstructor ? 1 : 0);
+      } finally {
+        replaceState.mockRestore();
+      }
+    });
+
+    test('a rejected password neither stores it nor touches History; the next accepted one does both once', async () => {
+      let accepted = false;
+      stubFetch(() =>
+        Promise.resolve(
+          accepted
+            ? new Response(AUTHENTICATED_BODY, { status: 200 })
+            : Response.json({ authenticated: false }, { status: 401 }),
+        ),
+      );
+      const stored = installCredentials(() => Promise.resolve());
+      const replaceState = spyOn(window.history, 'replaceState');
+      try {
+        renderInPlace();
+        submitPassword('wrong-password');
+        await screen.findByRole('alert');
+        expect(stored).toEqual([]);
+        expect(replaceState).not.toHaveBeenCalled();
+
+        accepted = true;
+        submitPassword('correct-password');
+        await waitFor(() => expect(replaceState).toHaveBeenCalledTimes(1));
+        expect(stored.map((credential) => (credential as FakePasswordCredential).data.password)).toEqual([
+          'correct-password',
+        ]);
+      } finally {
+        replaceState.mockRestore();
+      }
+    });
   });
 });

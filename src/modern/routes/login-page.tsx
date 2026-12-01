@@ -8,9 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTranslator } from '@/i18n';
 import {
+  DASHBOARD_CREDENTIAL_ACCOUNT,
   DASHBOARD_LOGIN_RATE_LIMITED_MESSAGE,
   DASHBOARD_LOGIN_REJECTED_MESSAGE,
   DASHBOARD_LOGIN_UNAVAILABLE_MESSAGE,
+  rememberDashboardCredential,
 } from '@/lib/bootstrap-auth';
 import { DASHBOARD_SIGN_IN_FAILED_MESSAGE, loginWithPassword } from '@/state/session-slice';
 import { useAppDispatch } from '@/state/store';
@@ -64,9 +66,13 @@ export function LoginPage({ loginUrl = null, providerLabel, redirectTo }: LoginP
 
     try {
       await dispatch(loginWithPassword(password)).unwrap();
+      rememberDashboardCredential(password);
       setPassword('');
       setIsSubmitting(false);
+      // Chromium's guidance for a sign-in sent with fetch pairs removing the form with a History change. In place, the
+      // address and state stay as they are, so the requested route and any draft kept behind this screen are untouched.
       if (redirectTo) void navigate(redirectTo, { replace: true });
+      else window.history.replaceState(window.history.state, '');
     } catch (cause) {
       setIsSubmitting(false);
       setErrorMessage(
@@ -95,6 +101,15 @@ export function LoginPage({ loginUrl = null, providerLabel, redirectTo }: LoginP
               void handleSubmit(event);
             }}
           >
+            {/* Password managers file the password under this account name; the dashboard has no user field. */}
+            <input
+              autoComplete="username"
+              hidden
+              name="username"
+              readOnly
+              type="text"
+              value={DASHBOARD_CREDENTIAL_ACCOUNT}
+            />
             <div className="flex flex-col gap-2">
               <Label htmlFor="dashboard-password" required>
                 {t('login.password_label')}

@@ -146,6 +146,27 @@ function browserSessionDeadline(value: number | null | undefined, headers: Heade
   return Number.isFinite(serverNow) ? Date.now() + (value - serverNow) : value;
 }
 
+/** The account name password managers file the dashboard password under. A stable identifier, never translated. */
+export const DASHBOARD_CREDENTIAL_ACCOUNT = 'chronicle-dashboard';
+
+// Chromium only, secure contexts only; TypeScript's DOM library does not declare it.
+type PasswordCredentialConstructor = new (data: { id: string; password: string }) => Credential;
+
+/** Asks the browser to save the dashboard password after a sign-in made with fetch, where it has the API. */
+export function rememberDashboardCredential(password: string): void {
+  const PasswordCredential = (globalThis as { PasswordCredential?: PasswordCredentialConstructor }).PasswordCredential;
+  // A browser that lacks the API, or a user who declines, only loses the offer to save: the sign-in already succeeded
+  // and must not fail or wait on it, so every refusal and error is ignored.
+  if (!PasswordCredential || !('credentials' in navigator)) return;
+  try {
+    navigator.credentials
+      .store(new PasswordCredential({ id: DASHBOARD_CREDENTIAL_ACCOUNT, password }))
+      .catch(() => undefined);
+  } catch {
+    // A synchronous refusal is the same declined offer.
+  }
+}
+
 /**
  * Exchanges the dashboard password for a session cookie. The backend sets `chronicle_auth`
  * and `ol_csrf_token` on the response. Read the CSRF token from the response body or cookie.
