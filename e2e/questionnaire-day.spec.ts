@@ -170,9 +170,12 @@ test('a dated questionnaire link keeps its bound date through study midnight', a
   await expect(page.getByText(`Responses will be filed for ${firstDay}.`)).toBeVisible();
   clock = clocks(secondDay);
   await page.reload();
+  await expect(page.getByText(`Responses will be filed for ${firstDay}.`)).toBeVisible();
+  // The reload reuses the tab's bound session instead of asking for the study's current day. Later reads are the
+  // keep-alive for unsaved answers, which renews the session without replacing the stored context.
+  expect(sessionReads).toBe(1);
   await page.getByRole('checkbox', { name: 'Daily' }).check();
   await page.getByRole('button', { name: 'Submit responses' }).click();
   await expect(page.getByText('Thank you', { exact: false })).toBeVisible();
   expect(postedDays).toEqual([firstDay]);
-  expect(sessionReads).toBe(1);
 });

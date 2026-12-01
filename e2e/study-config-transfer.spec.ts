@@ -9,6 +9,7 @@
 
 import { readFile } from 'node:fs/promises';
 import type { Browser, Locator, Page } from '@playwright/test';
+import english from '../src/modern/i18n/en/translation.json' with { type: 'json' };
 import { COLLECTION_MODULES } from '../src/modern/lib/study-constants';
 import { PROXY_BASE_URL_DEFAULT } from './dsl/constants';
 import { apiPost } from './dsl/di/api-client';
@@ -204,7 +205,9 @@ async function verifyPilotParticipantControls(
   await expect(row).toContainText('1 reported local day');
   await row.getByRole('button', { name: `Expand row for ${participant}` }).click();
   const consent = page.getByRole('table', { name: 'Participant consent decisions' });
-  for (const id of pilot) await expect(consent).toContainText(id);
+  // The table names each module as the dashboard catalog does (the id when the catalog has no name).
+  const modules: Record<string, string> = english.catalog.module;
+  for (const id of pilot) await expect(consent).toContainText(modules[id] ?? id);
   await row.getByRole('button', { name: `Collapse row for ${participant}` }).click();
   for (const [action, status] of [
     ['Pause enrollment', 'Paused'],
