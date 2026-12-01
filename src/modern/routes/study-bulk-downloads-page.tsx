@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
-import { isReversedDateRange, localDay } from '@/lib/format';
+import { isReversedDateRange, studyDay, studyNow } from '@/lib/format';
 import {
   TIME_USE_DIARY_DATA_TYPES,
   type TimeUseDiaryDataType,
@@ -23,17 +23,7 @@ import {
 } from '@/state/study-operations-api';
 import { useStudyTimeZone } from '@/state/study-time-zone';
 
-function defaultRangeEnd() {
-  return localDay(new Date());
-}
-
-function defaultRangeStart() {
-  const date = new Date();
-  date.setDate(date.getDate() - 14);
-  return localDay(date);
-}
-
-type DownloadScope = { studyId: string; timeZone: string };
+type DownloadScope = { studyId: string; timeZone: string; clockOriginMs?: number | undefined };
 type Notice = { message?: string; error?: string };
 
 function DownloadNotice({ notice, onClear }: { notice: Notice; onClear: () => void }) {
@@ -70,12 +60,15 @@ function OptionsFailure({ query }: { query: { isError?: boolean; error?: unknown
   );
 }
 
-function DiaryDownloads({ studyId, timeZone }: DownloadScope) {
+function DiaryDownloads({ studyId, timeZone, clockOriginMs }: DownloadScope) {
   const { t } = useTranslator();
   const availability = useGetStudyExportAvailabilityQuery(studyId);
   const [download, { isLoading }] = useDownloadStudyTudDataMutation();
-  const [start, setStart] = useState(defaultRangeStart);
-  const [end, setEnd] = useState(defaultRangeEnd);
+  const [selectedStart, setStart] = useState<string | null>(null);
+  const [selectedEnd, setEnd] = useState<string | null>(null);
+  const now = studyNow(clockOriginMs);
+  const start = selectedStart ?? studyDay(now, timeZone, -14);
+  const end = selectedEnd ?? studyDay(now, timeZone);
   const [notice, setNotice] = useState<Notice>({});
   const reversed = isReversedDateRange(start, end);
   const submit = async (dataType: TimeUseDiaryDataType) => {
@@ -226,7 +219,7 @@ export function StudyBulkDownloadsPage() {
       />
     );
   if (!timeZone) return <TableSkeleton label={t('bulk_downloads.loading_title')} />;
-  const scope = { studyId, timeZone };
+  const scope = { studyId, timeZone, clockOriginMs: query.currentData?.clockOriginMs };
   return (
     <div className="space-y-6" key={studyId}>
       <SectionHeader

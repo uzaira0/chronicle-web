@@ -7,13 +7,14 @@ import { Label } from '@/components/ui/label';
 import { ANDROID_UPLOAD_ISSUE_CATEGORIES } from '@/generated/chronicle-contracts';
 import { translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
-import { formatDisplayDateTime, localDay } from '@/lib/format';
+import { formatDisplayDateTime, shiftCalendarDay, studyDay, studyNow } from '@/lib/format';
 import { ANDROID_DIAGNOSTIC_FAMILIES } from '@/lib/study-constants';
 import { toSyncExportSelection } from '@/lib/sync-export-selection';
 import { useSearchParamsUpdate } from '@/lib/use-list-search-params';
 import {
   type AndroidDiagnosticCodeSummary,
   type AndroidDiagnosticsHistoryRow,
+  toExportDateTime,
   useDownloadParticipantDataMutation,
   useGetAndroidDiagnosticsQuery,
 } from '@/state/study-operations-api';
@@ -155,11 +156,28 @@ function HistoryContent({
 }
 
 /** History and download share independently optional bounds, defaulting only an entirely blank range. */
-function diagnosticsDays(fromDay: string, toDay: string, today: Date): { fromDay?: string; toDay?: string } {
+function diagnosticsDays(
+  fromDay: string,
+  toDay: string,
+  today: string | undefined,
+): { fromDay?: string; toDay?: string } {
   if (fromDay || toDay) return { ...(fromDay ? { fromDay } : {}), ...(toDay ? { toDay } : {}) };
-  const monthAgo = new Date(today);
-  monthAgo.setDate(today.getDate() - 29);
-  return { fromDay: localDay(monthAgo), toDay: localDay(today) };
+  return today ? { fromDay: shiftCalendarDay(today, -29), toDay: today } : {};
+}
+
+function useStudyCalendarDay(timeZone: string | undefined, clockOriginMs: number | undefined): string | undefined {
+  const [, setDayVersion] = useState(0);
+  const today = timeZone ? studyDay(studyNow(clockOriginMs), timeZone) : undefined;
+  useEffect(() => {
+    if (!today || !timeZone) return;
+    const nextDay = Date.parse(toExportDateTime(today, true, timeZone));
+    const timeout = window.setTimeout(
+      () => setDayVersion((value) => value + 1),
+      nextDay - studyNow(clockOriginMs).getTime(),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [today, timeZone, clockOriginMs]);
+  return today;
 }
 
 function diagnosticsFilters(params: URLSearchParams, prefix: string) {
@@ -182,15 +200,11 @@ export function AndroidDiagnosticsPanel({ participantId, studyId }: { participan
   const [settledIssueCode, setSettledIssueCode] = useState(issueCode.trim());
   const pageCursors = new URLSearchParams(params.get(`${prefix}pages`) ?? '').getAll('cursor');
   const cursor = pageCursors.at(-1);
-  const [today, setToday] = useState(() => new Date());
-  const days = diagnosticsDays(fromDay, toDay, new Date());
+  const { query: studyQuery, timeZone } = useStudyTimeZone(studyId);
+  const today = useStudyCalendarDay(timeZone, studyQuery.currentData?.clockOriginMs);
+  const days = diagnosticsDays(fromDay, toDay, today);
+  const waitingForDefaultRange = !today && !fromDay && !toDay;
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  useEffect(() => {
-    const tomorrow = new Date(today);
-    tomorrow.setHours(24, 0, 0, 0);
-    const timeout = window.setTimeout(() => setToday(new Date()), tomorrow.getTime() - Date.now());
-    return () => window.clearTimeout(timeout);
-  }, [today]);
   useEffect(() => {
     if (randomDeviceId.trim() === settledRandomDeviceId && issueCode.trim() === settledIssueCode) return;
     const timeout = window.setTimeout(() => {
@@ -200,19 +214,21 @@ export function AndroidDiagnosticsPanel({ participantId, studyId }: { participan
     return () => window.clearTimeout(timeout);
   }, [randomDeviceId, issueCode, settledRandomDeviceId, settledIssueCode]);
 
-  const query = useGetAndroidDiagnosticsQuery({
-    studyId,
-    participantId,
-    ...days,
-    ...(settledRandomDeviceId ? { randomDeviceId: settledRandomDeviceId } : {}),
-    ...(moduleFamily ? { moduleFamily } : {}),
-    ...(settledIssueCode ? { issueCode: settledIssueCode } : {}),
-    ...(cursor ? { cursor } : {}),
-    limit: 25,
-  });
+  const query = useGetAndroidDiagnosticsQuery(
+    {
+      studyId,
+      participantId,
+      ...days,
+      ...(settledRandomDeviceId ? { randomDeviceId: settledRandomDeviceId } : {}),
+      ...(moduleFamily ? { moduleFamily } : {}),
+      ...(settledIssueCode ? { issueCode: settledIssueCode } : {}),
+      ...(cursor ? { cursor } : {}),
+      limit: 25,
+    },
+    { skip: waitingForDefaultRange },
+  );
   const nextCursor = query.data?.nextCursor;
   const [downloadData, { isLoading: isDownloading }] = useDownloadParticipantDataMutation();
-  const { query: studyQuery, timeZone } = useStudyTimeZone(studyId);
   const rows = useMemo(() => query.data?.items ?? [], [query.data?.items]);
 
   const updateFilter = (name: string, value: string) =>
@@ -223,7 +239,6 @@ export function AndroidDiagnosticsPanel({ participantId, studyId }: { participan
   const handleDownload = async () => {
     if (!timeZone) return;
     setDownloadError(null);
-    const days = diagnosticsDays(fromDay, toDay, new Date());
     try {
       const selection = toSyncExportSelection([participantId]);
       if (!selection) throw new Error(t('participants.diagnostics_download_failed'));
@@ -340,7 +355,14 @@ export function AndroidDiagnosticsPanel({ participantId, studyId }: { participan
           </Button>
         </div>
       )}
-      <HistoryContent isError={query.isError} isLoading={query.isLoading} rows={rows} onRetry={() => query.refetch()} />
+      {(!waitingForDefaultRange || !studyQuery.isError) && (
+        <HistoryContent
+          isError={query.isError}
+          isLoading={waitingForDefaultRange || query.isLoading}
+          rows={rows}
+          onRetry={() => query.refetch()}
+        />
+      )}
 
       <div className="flex items-center justify-between border-t border-border pt-3">
         <Button

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -20,6 +20,7 @@ import {
 const savedFetch = globalThis.fetch;
 
 afterEach(() => {
+  setSystemTime();
   cleanup();
   Object.defineProperty(globalThis, 'fetch', {
     configurable: true,
@@ -146,15 +147,21 @@ test.each([false, true])(
 describe('study lifecycle action visibility', () => {
   test.each([
     ['2020-01-01T00:00:00Z', true],
-    ['2099-01-01T00:00:00Z', false],
+    ['2027-02-01T00:00:00Z', false],
     [null, false],
   ])('shows the retention banner only after expiry: %s', async (studyDataExpires, expired) => {
+    setSystemTime(new Date('2031-01-01T00:00:00Z'));
     window.location.href = 'http://localhost/';
     globalThis.fetch = routeFetch({
       'GET /chronicle/api/web/limits/study/retention': () => Response.json({ studyDataExpires }),
       'GET /chronicle/api/web/study/retention/lifecycle': () => Response.json('ACTIVE'),
       'GET /chronicle/api/web/study/retention': () =>
-        Response.json({ id: 'retention', title: 'Retention study', modules: {} }),
+        Response.json(
+          { id: 'retention', title: 'Retention study', modules: {} },
+          {
+            headers: { Date: 'Fri, 1 Jan 2027 00:00:00 GMT' },
+          },
+        ),
     });
     const store = createApiStore();
     render(

@@ -148,7 +148,13 @@ function useStudyLayoutQueries(studyId: string) {
     isError,
     isLoading,
     refetch: refetchStudy,
-  } = useGetStudySummaryQuery(studyId, { skip: !studyId });
+  } = useGetStudySummaryQuery(studyId, {
+    skip: !studyId,
+    refetchOnFocus: true,
+    refetchOnMountOrArgChange: true,
+    pollingInterval: 60_000,
+    skipPollingIfUnfocused: true,
+  });
   const {
     data: lifecycleStatus,
     isError: isLifecycleError,
@@ -323,6 +329,7 @@ export function StudyLayout() {
         isLifecycleFetching={isLifecycleFetching}
         status={status}
         studyDataExpires={limits?.studyDataExpires ?? undefined}
+        clockOriginMs={study?.clockOriginMs}
         actionError={actionError}
         createFailedSteps={createFailedSteps}
       />

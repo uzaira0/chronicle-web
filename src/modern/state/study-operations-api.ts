@@ -108,6 +108,7 @@ type AppUsageFrequencyResponse = components['schemas']['AppUsageFrequencyRespons
 export type StudySummary = Omit<components['schemas']['Study'], 'settings'> & {
   settings?: StudySettings;
   settingsRevision?: string | undefined;
+  clockOriginMs?: number | undefined;
 };
 
 type StudyUpdatePayload = components['schemas']['StudyUpdate'];
@@ -544,7 +545,6 @@ export function toExportDateTime(value: string, exclusiveEnd: boolean, timeZone:
   if (!isCalendarDay(value)) return value;
   const wall = new Date(`${value}T00:00:00Z`);
   if (exclusiveEnd) wall.setUTCDate(wall.getUTCDate() + 1);
-  const formatter = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' });
   const formatter = studyFormatter('en', { timeZone, timeZoneName: 'longOffset' }, wall.getTime());
   const offsetAt = (instant: number) => {
     const offset = formatter.formatToParts(instant).find((part) => part.type === 'timeZoneName')?.value;
@@ -1132,10 +1132,14 @@ export const studyOperationsApi = createApi({
     getStudySummary: builder.query<StudySummary, string>({
       providesTags: (_result, _error, studyId) => [{ id: studyId, type: 'Study' }],
       query: (studyId) => `/study/${encodeURIComponent(studyId)}`,
-      transformResponse: (body: StudySummary, meta) => ({
-        ...body,
-        settingsRevision: meta?.response?.headers.get('etag') ?? undefined,
-      }),
+      transformResponse: (body: StudySummary, meta) => {
+        const serverTime = Date.parse(meta?.response?.headers.get('Date') ?? '');
+        return {
+          ...body,
+          settingsRevision: meta?.response?.headers.get('etag') ?? undefined,
+          clockOriginMs: Number.isFinite(serverTime) ? serverTime - performance.now() : undefined,
+        };
+      },
     }),
     getAllStudies: builder.query<StudySummary[], void>({
       providesTags: (result) =>

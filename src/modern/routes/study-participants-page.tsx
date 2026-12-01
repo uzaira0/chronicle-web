@@ -675,7 +675,7 @@ ParticipantRow.displayName = 'ParticipantRow';
 export function StudyParticipantsPage() {
   const { studyId = '' } = useParams<{ studyId: string }>();
   const { t } = useTranslator();
-  const { data: study } = useGetStudySummaryQuery(studyId, { skip: !studyId });
+  const { data: study, refetch: refetchStudy } = useGetStudySummaryQuery(studyId, { skip: !studyId });
   const {
     data: participants = [],
     error: participantsError,
@@ -1161,8 +1161,9 @@ export function StudyParticipantsPage() {
         />
       )}
 
-      {modal.type === 'info' && (
+      {modal.type === 'info' && study && (
         <ParticipantInfoModal
+          refreshStudy={() => refetchStudy().unwrap()}
           modules={modules}
           onClose={() => setModal({ type: 'none' })}
           participant={modal.participant}

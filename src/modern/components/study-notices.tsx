@@ -1,6 +1,7 @@
 import { AlertTriangle, Archive, CircleAlert } from 'lucide-react';
 import { STUDY_LIFECYCLE_STATUS } from '@/generated/chronicle-contracts';
 import { useTranslator } from '@/i18n';
+import { studyNow } from '@/lib/format';
 import { PARTIAL_STUDY_CONFIGURATION_ERROR } from '@/lib/study-navigation';
 import { type StudySaveStep, studySaveStepList } from '@/lib/study-save';
 import type { StudyLifecycleStatus } from '@/state/study-operations-api';
@@ -44,12 +45,14 @@ export function StudyNotices({
   isLifecycleFetching,
   status,
   studyDataExpires,
+  clockOriginMs,
   actionError,
   createFailedSteps,
 }: {
   isLifecycleFetching: boolean;
   status: StudyLifecycleStatus | undefined;
   studyDataExpires: string | undefined;
+  clockOriginMs?: number | undefined;
   actionError: string | null;
   createFailedSteps: StudySaveStep[];
 }) {
@@ -58,11 +61,16 @@ export function StudyNotices({
     <>
       {/* Lifecycle banner */}
       <LifecycleBanner isPending={isLifecycleFetching} status={status} />
-      {studyDataExpires && Date.parse(studyDataExpires) <= Date.now() && (
-        <div role="alert" className="rounded-lg border border-warning/50 bg-warning-bg px-4 py-3 text-sm text-warning">
-          {t('study_layout.banner_retention_ended')}
-        </div>
-      )}
+      {studyDataExpires &&
+        clockOriginMs !== undefined &&
+        Date.parse(studyDataExpires) <= studyNow(clockOriginMs).getTime() && (
+          <div
+            role="alert"
+            className="rounded-lg border border-warning/50 bg-warning-bg px-4 py-3 text-sm text-warning"
+          >
+            {t('study_layout.banner_retention_ended')}
+          </div>
+        )}
 
       {actionError && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">

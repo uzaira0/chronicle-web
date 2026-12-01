@@ -1032,6 +1032,7 @@
     "invalid_field": "Study configuration field “{{field}}” has the wrong type."
   },
   "participant_info": {
+    "study_clock_unavailable": "The study server could not provide the current date. Try again before issuing diary links.",
     "issue_failed": "Unable to issue participant link ({{status}}).",
     "malformed": "Participant access-code response was malformed.",
     "links_failed": "Unable to issue participant links.",

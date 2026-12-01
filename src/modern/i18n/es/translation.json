@@ -1036,6 +1036,7 @@
     "invalid_field": "El campo de configuración «{{field}}» del estudio tiene un tipo de dato incorrecto."
   },
   "participant_info": {
+    "study_clock_unavailable": "El servidor del estudio no pudo proporcionar la fecha actual. Vuelva a intentarlo antes de emitir enlaces del diario.",
     "issue_failed": "No se pudo emitir el enlace del participante ({{status}}).",
     "malformed": "La respuesta del código de acceso del participante tiene un formato incorrecto.",
     "links_failed": "No se pudieron emitir los enlaces de los participantes.",

@@ -6,9 +6,9 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
-import { localDay } from '@/lib/format';
+import { localDay, shiftCalendarDay, studyDay, studyNow } from '@/lib/format';
 import { getAppUsageLink, getTimeUseDiaryLink } from '@/lib/participant-links';
-import type { Participant } from '@/state/study-operations-api';
+import type { Participant, StudySummary } from '@/state/study-operations-api';
 import { useGetTimeUseDiarySettingsQuery, useIssueParticipantAccessCodeMutation } from '@/state/study-operations-api';
 
 type ParticipantInfoModalProps = {
@@ -16,6 +16,7 @@ type ParticipantInfoModalProps = {
   onClose: () => void;
   participant: Participant;
   studyId: string;
+  refreshStudy: () => Promise<Pick<StudySummary, 'clockOriginMs' | 'settings'>>;
 };
 
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -33,7 +34,13 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ParticipantInfoModal({ modules, onClose, participant, studyId }: ParticipantInfoModalProps) {
+export function ParticipantInfoModal({
+  modules,
+  onClose,
+  participant,
+  studyId,
+  refreshStudy,
+}: ParticipantInfoModalProps) {
   const [issueAccessCode] = useIssueParticipantAccessCodeMutation();
   const hasDataCollection = modules.includes('CHRONICLE_DATA_COLLECTION');
   const hasTud = modules.includes('TIME_USE_DIARY');
@@ -49,12 +56,34 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
   }>({});
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [showFormLinks, setShowFormLinks] = useState(false);
+  const [studyDayForLinks, setStudyDayForLinks] = useState<string>();
+  const [refreshingStudy, setRefreshingStudy] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const issuedLinks = useRef(new Set<string>());
   // The Today diary code depends on the study language, which loads separately; it is issued
   // at most once per modal so settings refetches never mint duplicate codes.
   const tudTodayIssuedFor = useRef<string | null>(null);
+
+  const beginIssuance = async () => {
+    setLinkError(null);
+    setRefreshingStudy(true);
+    try {
+      if (hasTud) {
+        const { clockOriginMs, settings } = await refreshStudy();
+        if (clockOriginMs === undefined) throw new Error(t('participant_info.study_clock_unavailable'));
+        // Without a study zone the diary day is the researcher's own day, as upstream did; never the UTC day.
+        const zone = settings?.TimeUseDiary?.timeZone;
+        const now = studyNow(clockOriginMs);
+        setStudyDayForLinks(zone ? studyDay(now, zone) : localDay(now));
+      }
+      setShowFormLinks(true);
+    } catch (error) {
+      setLinkError(getErrorMessage(error, t('participant_info.study_clock_unavailable')));
+    } finally {
+      setRefreshingStudy(false);
+    }
+  };
 
   const issue = useCallback(
     async (formKind: 'APP_USAGE' | 'TIME_USE_DIARY', logicalDate?: string): Promise<string> => {
@@ -74,16 +103,13 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
     if (!showFormLinks) return;
     let cancelled = false;
     if (retryAttempt > 0) setLinkError(null);
-    // The diary day is the researcher's local calendar day, not the UTC one.
-    const today = new Date();
-    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-    const yesterdayDate = localDay(yesterday);
+    const yesterdayDate = studyDayForLinks ? shiftCalendarDay(studyDayForLinks, -1) : undefined;
 
     const issueMissing = (kind: 'APP_USAGE' | 'TIME_USE_DIARY', date?: string) =>
       issuedLinks.current.has(`${kind}/${date ?? ''}`) ? Promise.resolve(null) : issue(kind, date);
     Promise.allSettled([
       hasDataCollection ? issueMissing('APP_USAGE') : Promise.resolve(null),
-      hasTud ? issueMissing('TIME_USE_DIARY', yesterdayDate) : Promise.resolve(null),
+      yesterdayDate ? issueMissing('TIME_USE_DIARY', yesterdayDate) : Promise.resolve(null),
     ])
       .then((results) => {
         if (cancelled) return;
@@ -95,7 +121,7 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
           issuedLinks.current.add('APP_USAGE/');
           links.appUsage = getAppUsageLink(studyId, participant.participantId, appAccessCode);
         }
-        if (yesterdayAccessCode) {
+        if (yesterdayAccessCode && yesterdayDate) {
           issuedLinks.current.add(`TIME_USE_DIARY/${yesterdayDate}`);
           links.tudYesterday = getTimeUseDiaryLink(
             studyId,
@@ -116,15 +142,15 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
     return () => {
       cancelled = true;
     };
-  }, [hasDataCollection, hasTud, issue, participant.participantId, studyId, t, retryAttempt, showFormLinks]);
+  }, [hasDataCollection, issue, participant.participantId, studyId, t, retryAttempt, showFormLinks, studyDayForLinks]);
 
   useEffect(() => {
-    if (!showFormLinks) return;
+    if (!showFormLinks || !studyDayForLinks) return;
     if (retryAttempt > 0) setLinkError(null);
     const target = `${studyId}/${participant.participantId}`;
     if (!hasTudToday || tudTodayIssuedFor.current === target) return;
     tudTodayIssuedFor.current = target;
-    const todayDate = localDay(new Date());
+    const todayDate = studyDayForLinks;
     issue('TIME_USE_DIARY', todayDate)
       .then((accessCode) => {
         const tudToday = getTimeUseDiaryLink(studyId, participant.participantId, 'today', todayDate, accessCode);
@@ -134,7 +160,7 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
         tudTodayIssuedFor.current = null;
         setLinkError(getErrorMessage(error, t('participant_info.links_failed')));
       });
-  }, [hasTudToday, issue, participant.participantId, studyId, t, retryAttempt, showFormLinks]);
+  }, [hasTudToday, issue, participant.participantId, studyId, t, retryAttempt, showFormLinks, studyDayForLinks]);
 
   if (showEnrollment) {
     return <QrEnrollmentModal onClose={onClose} participantId={participant.participantId} studyId={studyId} />;
@@ -156,7 +182,7 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
           <CopyField label={t('participant_info.study_id')} value={studyId} />
           <Button onClick={() => setShowEnrollment(true)}>{t('qr_modal.issue')}</Button>
           {!showFormLinks && (hasDataCollection || hasTud) && (
-            <Button onClick={() => setShowFormLinks(true)} variant="outline">
+            <Button disabled={refreshingStudy} onClick={() => void beginIssuance()} variant="outline">
               {t('participant_info.issue_links')}
             </Button>
           )}
@@ -168,10 +194,7 @@ export function ParticipantInfoModal({ modules, onClose, participant, studyId }:
               </p>
               <Button
                 variant="outline"
-                onClick={() => {
-                  setLinkError(null);
-                  setRetryAttempt((attempt) => attempt + 1);
-                }}
+                onClick={() => void (showFormLinks ? setRetryAttempt((attempt) => attempt + 1) : beginIssuance())}
               >
                 {t('common.retry')}
               </Button>

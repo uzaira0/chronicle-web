@@ -448,7 +448,7 @@ test.each([
   ['2027-01-01', '2026-12-03'],
   ['2026-09-06', '2026-08-08'],
 ])('diagnostics ranges preserve all optional bounds at %s', async (today, monthAgo) => {
-  setSystemTime(new Date(`${today}T12:00:00`));
+  setSystemTime(new Date(`${today}T15:00:00Z`));
   for (const fromDay of ['', '2026-01-10'])
     for (const toDay of ['', '2026-01-20']) {
       const view = render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
@@ -470,8 +470,22 @@ test.each([
     }
 });
 
-test('a panel left open across local midnight updates its history and download range', async () => {
-  setSystemTime(new Date('2026-12-31T23:59:59'));
+test('default diagnostics history and exports use the current Santiago day from the server clock', async () => {
+  setSystemTime(new Date('2027-09-04T18:30:00Z'));
+  studySummary = {
+    currentData: { ...LOADED_STUDY.currentData, clockOriginMs: Date.parse('2027-09-05T04:30:00Z') - performance.now() },
+  };
+  render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
+  expect(queryCalls.at(-1)).toMatchObject({ fromDay: '2027-08-07', toDay: '2027-09-05' });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+    await Promise.resolve();
+  });
+  expect(downloadCalls.at(-1)).toMatchObject({ startDate: '2027-08-07', endDate: '2027-09-05' });
+});
+
+test('a panel left open across study midnight updates its history and download range', async () => {
+  setSystemTime(new Date('2027-01-01T02:59:59Z'));
   const timer = jest.spyOn(window, 'setTimeout');
   try {
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
@@ -479,7 +493,7 @@ test('a panel left open across local midnight updates its history and download r
     const midnight = timer.mock.calls.find(([, delay]) => delay === 1000)?.[0];
     expect(typeof midnight).toBe('function');
     await act(async () => {
-      setSystemTime(new Date('2027-01-01T00:00:00'));
+      setSystemTime(new Date('2027-01-01T03:00:00Z'));
       if (typeof midnight === 'function') midnight();
       await Promise.resolve();
     });

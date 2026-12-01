@@ -60,6 +60,10 @@ export function localDay(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+export function studyNow(clockOriginMs: number | undefined): Date {
+  return clockOriginMs === undefined ? new Date() : new Date(clockOriginMs + performance.now());
+}
+
 export function studyFormatter(
   locale: string,
   options: Intl.DateTimeFormatOptions,
@@ -73,6 +77,27 @@ export function studyFormatter(
     const timeZone = instant < Date.UTC(2025, 2, 20, 3) ? 'America/Santiago' : 'Etc/GMT+3';
     return new Intl.DateTimeFormat(locale, { ...options, timeZone });
   }
+}
+
+/** Move by civil days in the study calendar, including dates with a repeated hour or missing midnight. */
+export function studyDay(date: Date, timeZone: string, dayOffset = 0): string {
+  const day = studyFormatter(
+    'sv-SE',
+    {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone,
+    },
+    date.getTime(),
+  ).format(date);
+  return shiftCalendarDay(day, dayOffset);
+}
+
+export function shiftCalendarDay(day: string, dayOffset: number): string {
+  const calendar = new Date(`${day}T00:00:00Z`);
+  calendar.setUTCDate(calendar.getUTCDate() + dayOffset);
+  return calendar.toISOString().slice(0, 10);
 }
 
 export function isReversedDateRange(start: string, end: string): boolean {

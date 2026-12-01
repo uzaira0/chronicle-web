@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, test } from 'bun:test';
+import { afterEach, expect, mock, setSystemTime, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -29,12 +29,13 @@ const santiagoStudy = () =>
 // Santiago skips 2026-09-06 00:00; the study day starts at 01:00 -03:00 and ends at the next midnight.
 const SANTIAGO_DAY = { startDate: '2026-09-06T01:00:00.000-03:00', endDate: '2026-09-07T00:00:00.000-03:00' };
 
+const originalTz = process.env.TZ;
 const savedFetch = globalThis.fetch;
 let restoreRequest: () => void = () => undefined;
 let store = createApiStore();
 const searches: URLSearchParams[] = [];
 
-function renderPage(studyRoute: () => Response | Promise<Response>) {
+function renderPage(studyRoute: () => Response | Promise<Response>, search = '?from=2026-09-06&to=2026-09-06') {
   restoreRequest = installRelativeRequest();
   store = createApiStore();
   globalThis.fetch = routeFetch({
@@ -46,7 +47,7 @@ function renderPage(studyRoute: () => Response | Promise<Response>) {
   });
   render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={[`/studies/${studyId}/tud?from=2026-09-06&to=2026-09-06`]}>
+      <MemoryRouter initialEntries={[`/studies/${studyId}/tud${search}`]}>
         <Routes>
           <Route path="/studies/:studyId/tud" element={<StudyTimeUseDiaryPage />} />
         </Routes>
@@ -69,6 +70,9 @@ async function searchAndDownloadInStudyZone() {
 
 afterEach(() => {
   cleanup();
+  setSystemTime();
+  if (originalTz === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTz;
   store.dispatch(studyOperationsApi.util.resetApiState());
   globalThis.fetch = savedFetch;
   restoreRequest();
@@ -97,4 +101,27 @@ test('a failed study load shows the error with retry, and the retried study zone
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await searchAndDownloadInStudyZone();
   expect(attempts).toBe(2);
+});
+
+test('default diary search includes the current Santiago day for a traveling researcher', async () => {
+  process.env.TZ = 'Pacific/Honolulu';
+  // A browser in Honolulu is still on September 4 when Santiago has skipped to September 5.
+  setSystemTime(new Date('2027-09-05T04:30:00Z'));
+  renderPage(santiagoStudy, '');
+  fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(searches).toHaveLength(1));
+  expect(searches[0]?.get('startDate')).toBe('2027-08-22T00:00:00.000-04:00');
+  expect(searches[0]?.get('endDate')).toBe('2027-09-06T00:00:00.000-03:00');
+});
+
+test('the study response corrects the export defaults when the browser clock is a year ahead', async () => {
+  setSystemTime(new Date('2028-09-05T04:30:00Z'));
+  renderPage(() => {
+    const response = santiagoStudy();
+    response.headers.set('Date', 'Sun, 05 Sep 2027 04:30:00 GMT');
+    return response;
+  }, '');
+  fireEvent.click(await screen.findByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(searches).toHaveLength(1));
+  expect(searches[0]?.get('endDate')).toBe('2027-09-06T00:00:00.000-03:00');
 });

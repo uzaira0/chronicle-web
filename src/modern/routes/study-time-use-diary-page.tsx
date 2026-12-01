@@ -11,7 +11,7 @@ import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
 import { useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
-import { formatDisplayDate, localDay } from '@/lib/format';
+import { formatDisplayDate, studyDay, studyNow } from '@/lib/format';
 import { useSearchParamValue } from '@/lib/use-list-search-params';
 import {
   isCalendarDay,
@@ -28,23 +28,17 @@ const DATA_TYPES = {
   SUMMARIZED: 'Summarized',
 } as const;
 
-function getToday() {
-  return localDay(new Date());
-}
-
-function getTwoWeeksAgo() {
-  const date = new Date();
-  date.setDate(date.getDate() - 14);
-  return localDay(date);
-}
-
 export function StudyTimeUseDiaryPage() {
   const { studyId = '' } = useParams<{ studyId: string }>();
   const { t } = useTranslator();
   const { query: studyQuery, timeZone } = useStudyTimeZone(studyId);
   const study = studyQuery.currentData;
-  const [selectedStartDate, setSelectedStartDate] = useSearchParamValue('from', getTwoWeeksAgo());
-  const [selectedEndDate, setSelectedEndDate] = useSearchParamValue('to', getToday());
+  const now = studyNow(study?.clockOriginMs);
+  const [selectedStartDate, setSelectedStartDate] = useSearchParamValue(
+    'from',
+    timeZone ? studyDay(now, timeZone, -14) : '',
+  );
+  const [selectedEndDate, setSelectedEndDate] = useSearchParamValue('to', timeZone ? studyDay(now, timeZone) : '');
   const [fetchSubmissions, submissionsState] = useLazyGetStudyTudSubmissionGroupsQuery();
   const [downloadError, setDownloadError] = useState<string | null>(null);
   // Shares the whole-study TUD mutation with the Bulk Downloads tab rather than keeping

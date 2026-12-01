@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import english from '@/i18n/en/translation.json';
-import { localDay } from '@/lib/format';
 import { type Participant, studyOperationsApi } from '@/state/study-operations-api';
 import { routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
@@ -17,6 +16,13 @@ const participant: Participant = {
   participationStatus: 'ENROLLED',
 };
 
+const refreshStudy = () =>
+  Promise.resolve({
+    clockOriginMs: Date.now() - performance.now(),
+    settings: { TimeUseDiary: { timeZone: 'America/Santiago' } },
+  });
+
+const originalTz = process.env.TZ;
 const originalFetch = globalThis.fetch;
 const originalRuntimeConfig: unknown = Reflect.get(window, '__CHRONICLE_RUNTIME_CONFIG__');
 const originalUrl = window.location.href;
@@ -28,6 +34,9 @@ afterEach(() => {
   happyDom.setURL(originalUrl);
   Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', originalRuntimeConfig);
   mock.restore();
+  setSystemTime();
+  if (originalTz === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTz;
 });
 
 describe('ParticipantInfoModal transport errors', () => {
@@ -40,6 +49,7 @@ describe('ParticipantInfoModal transport errors', () => {
     render(
       <Provider store={store}>
         <ParticipantInfoModal
+          refreshStudy={refreshStudy}
           modules={['CHRONICLE_DATA_COLLECTION']}
           onClose={() => undefined}
           participant={participant}
@@ -57,11 +67,13 @@ describe('ParticipantInfoModal transport errors', () => {
     expect(screen.queryByText('PARTICIPANT_NETWORK_SENTINEL')).toBeNull();
   });
 
-  test('issues Today diary links only for a today-capable study language', async () => {
+  test('issues Today and Yesterday for the study day when the researcher is traveling', async () => {
     Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://chronicle.example.com' });
-    const today = new Date();
-    const todayDate = localDay(today);
-    const yesterdayDate = localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1));
+    process.env.TZ = 'Asia/Tokyo';
+    // Tokyo is on April 4. Santiago is in the second occurrence of April 3 at 23:30.
+    setSystemTime(new Date('2027-04-04T03:30:00Z'));
+    const todayDate = '2027-04-03';
+    const yesterdayDate = '2027-04-02';
 
     for (const language of ['es', 'sv', 'en']) {
       const issued: IssuedForm[] = [];
@@ -84,6 +96,7 @@ describe('ParticipantInfoModal transport errors', () => {
       render(
         <Provider store={store}>
           <ParticipantInfoModal
+            refreshStudy={refreshStudy}
             modules={['TIME_USE_DIARY']}
             onClose={() => undefined}
             participant={participant}
@@ -111,6 +124,45 @@ describe('ParticipantInfoModal transport errors', () => {
       cleanup();
       store.dispatch(studyOperationsApi.util.resetApiState());
     }
+  });
+
+  test('a study without a zone issues Yesterday for the researcher own day, not the UTC day', async () => {
+    Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://chronicle.example.com' });
+    process.env.TZ = 'America/Chicago';
+    // Chicago is on April 3 at 22:30; UTC is already on April 4.
+    setSystemTime(new Date('2027-04-04T03:30:00Z'));
+    const issued: IssuedForm[] = [];
+    globalThis.fetch = routeFetch({
+      'POST /chronicle/api/web/study/study-7/participant/participant-7/form-access-codes': async (request) => {
+        issued.push((await request.json()) as IssuedForm);
+        return Response.json({ accessCode: 'a'.repeat(32) });
+      },
+    });
+    const store = createApiStore();
+    await store.dispatch(
+      studyOperationsApi.util.upsertQueryData('getTimeUseDiarySettings', 'study-7', {
+        clockFormat: 24,
+        clockFormatLocked: false,
+        enableChangesForOhioStateUniversity: false,
+        enableChangesForSherbrookeUniversity: false,
+        language: 'es',
+      }),
+    );
+    render(
+      <Provider store={store}>
+        <ParticipantInfoModal
+          refreshStudy={() => Promise.resolve({ clockOriginMs: Date.now() - performance.now(), settings: {} })}
+          modules={['TIME_USE_DIARY']}
+          onClose={() => undefined}
+          participant={participant}
+          studyId="study-7"
+        />
+      </Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+    expect(await screen.findByText('TUD — Yesterday')).toBeDefined();
+    expect(issued.map((request) => request.logicalDate)).toEqual(['2027-04-02']);
   });
 
   test('issues each code once when diary settings fail first and load on refetch', async () => {
@@ -141,6 +193,7 @@ describe('ParticipantInfoModal transport errors', () => {
     render(
       <Provider store={store}>
         <ParticipantInfoModal
+          refreshStudy={refreshStudy}
           modules={['TIME_USE_DIARY']}
           onClose={() => undefined}
           participant={participant}
@@ -190,6 +243,7 @@ test('a failed diary issuance preserves other links and retries only the failed 
   render(
     <Provider store={store}>
       <ParticipantInfoModal
+        refreshStudy={refreshStudy}
         modules={['CHRONICLE_DATA_COLLECTION', 'TIME_USE_DIARY']}
         onClose={() => undefined}
         participant={participant}
@@ -229,6 +283,7 @@ test('opening and reopening Info issues form and enrollment codes only after an 
   const modal = (
     <Provider store={store}>
       <ParticipantInfoModal
+        refreshStudy={refreshStudy}
         modules={['CHRONICLE_DATA_COLLECTION', 'TIME_USE_DIARY']}
         onClose={() => undefined}
         participant={participant}
@@ -276,6 +331,7 @@ test('a deployment without a public server URL reports why no survey link can be
   render(
     <Provider store={store}>
       <ParticipantInfoModal
+        refreshStudy={refreshStudy}
         modules={['CHRONICLE_DATA_COLLECTION']}
         onClose={() => {
           closed++;
