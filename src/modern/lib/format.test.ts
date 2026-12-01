@@ -1,6 +1,31 @@
 import { describe, expect, it } from 'bun:test';
+import { cleanup, render } from '@testing-library/react';
+import { createElement } from 'react';
+import { LanguageProvider } from '@/i18n';
 
-import { formatDisplayDate, formatDisplayDateTime } from './format';
+import { formatDisplayDate, formatDisplayDateTime, parseDisplayDate } from './format';
+
+describe('display dates follow the language on screen', () => {
+  it('formats in the picked language rather than the browser locale, and again after a switch', () => {
+    // Noon UTC is 5 March in every zone within 11 hours of UTC. The formatters are cached per language and keep the
+    // zone they were built in, which an earlier test file in this process may have set, so only the calendar day and
+    // the language are compared here; format.timezone.test.ts pins the zone in a child process.
+    const instant = '2026-03-05T12:00:00Z';
+    const day = (language: string) =>
+      new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(parseDisplayDate(instant));
+    try {
+      // English last, so later files start from the default language.
+      for (const language of ['es', 'en']) {
+        render(createElement(LanguageProvider, { initialSearch: `?lang=${language}` }));
+        expect(formatDisplayDate(instant)).toBe(day(language));
+        expect(formatDisplayDateTime(instant).startsWith(`${day(language)}, `)).toBe(true);
+        cleanup();
+      }
+    } finally {
+      cleanup();
+    }
+  });
+});
 
 describe('formatDisplayDate()', () => {
   it('formats a valid ISO date string', () => {

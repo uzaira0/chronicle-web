@@ -1,8 +1,24 @@
-const mediumDateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-const mediumDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
+import { getBaseLanguageCode, getCurrentLanguage } from '@/i18n';
+
+/** One formatter per language and style: a long table formats many values, and building one per value is slow. */
+const displayFormatters = new Map<string, Intl.DateTimeFormat>();
+function displayFormatter(language: string, withTime: boolean): Intl.DateTimeFormat {
+  const key = `${language}|${withTime}`;
+  let formatter = displayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(
+      language,
+      withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' },
+    );
+    displayFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+/** Dates read in the language on screen, not the browser's locale. */
+function displayLanguage(): string {
+  return getBaseLanguageCode(getCurrentLanguage());
+}
 
 const MAX_CACHE_SIZE = 1000;
 const dateCache = new Map<string, string>();
@@ -31,25 +47,26 @@ export function parseDisplayDate(value: string): Date {
   return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
 }
 
-/** A medium date in the browser's locale, or in [locale] when a page renders in the picked language. */
+/** A medium date in the language on screen, or in [locale] when a page renders in its own language. */
 export function formatDisplayDate(value: string, locale?: string) {
+  const language = locale ?? displayLanguage();
   return memoize(
-    `${locale ?? ''}|${value}`,
+    `${language}|${value}`,
     () => {
       const parsed = parseDisplayDate(value);
-      if (Number.isNaN(parsed.getTime())) return value;
-      return (locale ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }) : mediumDateFormatter).format(parsed);
+      return Number.isNaN(parsed.getTime()) ? value : displayFormatter(language, false).format(parsed);
     },
     dateCache,
   );
 }
 
 export function formatDisplayDateTime(value: string) {
+  const language = displayLanguage();
   return memoize(
-    value,
-    (v) => {
-      const parsed = parseDisplayDate(v);
-      return Number.isNaN(parsed.getTime()) ? v : mediumDateTimeFormatter.format(parsed);
+    `${language}|${value}`,
+    () => {
+      const parsed = parseDisplayDate(value);
+      return Number.isNaN(parsed.getTime()) ? value : displayFormatter(language, true).format(parsed);
     },
     dateTimeCache,
   );
