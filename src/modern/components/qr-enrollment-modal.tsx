@@ -7,16 +7,18 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTranslator } from '@/i18n';
-import { getErrorMessage } from '@/lib/errors';
+import { getErrorMessage, isAlreadyRegisteredError } from '@/lib/errors';
 import {
   getDefaultEnrollmentServerUrl,
   getHttpsEnrollmentLink,
   isValidParticipantAccessCode,
   loadInvitationServerCa,
+  PARTICIPANT_ID_RULE,
 } from '@/lib/participant-links';
 import {
   useIssueParticipantAccessCodeMutation,
   useLookupLiveEnrollmentCodeMutation,
+  useRegisterParticipantMutation,
 } from '@/state/study-operations-api';
 
 // Version 40 at L correction holds at most 2,953 bytes. Invitation URLs are ASCII-escaped.
@@ -25,8 +27,12 @@ export const MAX_QR_BYTE_LENGTH = 2_953;
 type QrEnrollmentModalProps = {
   onClose: () => void;
   participantId?: string | undefined;
+  /** Typed-id mode: the ids already registered. Any other valid id is registered before a link names it. */
+  registeredParticipantIds?: ReadonlySet<string>;
   studyId: string;
 };
+
+const NO_PARTICIPANT_IDS: ReadonlySet<string> = new Set();
 
 function readPublicServerConfiguration(fallback: string): { error: string | null; serverUrl: string | null } {
   try {
@@ -85,12 +91,75 @@ function EnrollmentQrPlaceholder({ pending, error }: { pending: boolean; error: 
   );
 }
 
-export function QrEnrollmentModal({ onClose, participantId: initialPid, studyId }: QrEnrollmentModalProps) {
+function typedIdKind(id: string, registered: boolean): 'empty' | 'invalid' | 'new' | 'registered' {
+  if (!id) return 'empty';
+  if (!PARTICIPANT_ID_RULE.test(id)) return 'invalid';
+  return registered ? 'registered' : 'new';
+}
+
+function actionLabelKey(issuing: boolean, issued: boolean, needsRegistration: boolean): string {
+  if (issuing) return 'qr_modal.issuing';
+  if (issued) return 'qr_modal.replace';
+  return needsRegistration ? 'qr_modal.register_and_issue' : 'qr_modal.issue';
+}
+
+function TypedParticipantIdField({
+  disabled,
+  invalid,
+  onChange,
+  registeredParticipantIds,
+  value,
+}: {
+  disabled: boolean;
+  invalid: boolean;
+  onChange: (value: string) => void;
+  registeredParticipantIds: ReadonlySet<string>;
+  value: string;
+}) {
+  const { t } = useTranslator();
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="qr-pid">{t('common.participant_id')}</Label>
+      <Input
+        aria-describedby={invalid ? 'qr-pid-error' : undefined}
+        aria-invalid={invalid}
+        disabled={disabled}
+        id="qr-pid"
+        list="qr-pid-registered"
+        name="participant-id"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t('qr_modal.pid_placeholder')}
+        value={value}
+      />
+      <datalist id="qr-pid-registered">
+        {[...registeredParticipantIds].map((id) => (
+          <option key={id} value={id} />
+        ))}
+      </datalist>
+      {invalid && (
+        <p className="text-xs text-destructive" id="qr-pid-error" role="alert">
+          {t('participants.new_id_invalid')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function QrEnrollmentModal({
+  onClose,
+  participantId: initialPid,
+  registeredParticipantIds = NO_PARTICIPANT_IDS,
+  studyId,
+}: QrEnrollmentModalProps) {
   const [issueAccessCode, { isLoading: issuingCode }] = useIssueParticipantAccessCodeMutation();
   const [lookupLiveCode, { isLoading: lookingUp }] = useLookupLiveEnrollmentCodeMutation();
-  const issuing = issuingCode || lookingUp;
+  const [registerParticipant, { isLoading: registering }] = useRegisterParticipantMutation();
+  const issuing = issuingCode || lookingUp || registering;
   const [participantId, setParticipantId] = useState(initialPid ?? '');
   const [issued, setIssued] = useState<IssuedCode | null>(null);
+  // The page's list refetches after a registration; until then this remembers the id registered here.
+  const [registeredHere, setRegisteredHere] = useState<ReadonlySet<string>>(() => new Set());
   const currentParticipantId = useRef(participantId);
   const [linkError, setLinkError] = useState<string | null>(null);
   const autoIssued = useRef(false);
@@ -115,6 +184,12 @@ export function QrEnrollmentModal({ onClose, participantId: initialPid, studyId 
   }, [t]);
   const serverReady = publicServerUrl !== null && serverCa !== undefined;
   const link = buildQrLink(issued, participantId, publicServerUrl, studyId, serverCa);
+  const typedId = participantId.trim();
+  const idKind =
+    initialPid && typedId
+      ? 'registered'
+      : typedIdKind(typedId, registeredParticipantIds.has(typedId) || registeredHere.has(typedId));
+  const needsRegistration = idKind === 'new';
 
   // A response for an id that has since changed is stale.
   const isCurrent = useCallback(
@@ -176,6 +251,30 @@ export function QrEnrollmentModal({ onClose, participantId: initialPid, studyId 
     if (sent) setIssued({ accessCode: sent, participantId: normalizedParticipantId });
     else await issueEnrollmentLink();
   }, [participantId, lookupSentLink, t, isCurrent, issueEnrollmentLink]);
+  // The server answers 404 to a link request for an id it does not know, so a new id is registered first. The
+  // already-registered answer means someone registered the id after the page's list loaded. Either way the id is
+  // registered now and another dashboard may already have sent its link, so the registered flow follows: a live link
+  // is kept, never replaced.
+  const registerAndIssue = useCallback(async () => {
+    const normalizedParticipantId = participantId.trim();
+    if (!normalizedParticipantId || inFlight.current) return;
+    inFlight.current = true;
+    setLinkError(null);
+    try {
+      await registerParticipant({ participantId: normalizedParticipantId, studyId }).unwrap();
+    } catch (error: unknown) {
+      if (!isAlreadyRegisteredError(error)) {
+        setLinkError(getErrorMessage(error, t('participants.register_failed')));
+        return;
+      }
+    } finally {
+      // The link step below takes the guard again for itself.
+      inFlight.current = false;
+    }
+    setRegisteredHere((ids) => new Set(ids).add(normalizedParticipantId));
+    await showEnrollmentLink();
+  }, [participantId, registerParticipant, studyId, t, showEnrollmentLink]);
+
   useEffect(() => {
     if (!initialPid || !serverReady || autoIssued.current) return;
     autoIssued.current = true;
@@ -195,22 +294,17 @@ export function QrEnrollmentModal({ onClose, participantId: initialPid, studyId 
 
         <div className="mt-4 space-y-4">
           {!initialPid && (
-            <div className="space-y-1.5">
-              <Label htmlFor="qr-pid">{t('common.participant_id')}</Label>
-              <Input
-                disabled={issuing}
-                id="qr-pid"
-                name="participant-id"
-                spellCheck={false}
-                onChange={(e) => {
-                  currentParticipantId.current = e.target.value;
-                  setParticipantId(e.target.value);
-                  setIssued(null);
-                }}
-                placeholder={t('qr_modal.pid_placeholder')}
-                value={participantId}
-              />
-            </div>
+            <TypedParticipantIdField
+              disabled={issuing}
+              invalid={idKind === 'invalid'}
+              onChange={(value) => {
+                currentParticipantId.current = value;
+                setParticipantId(value);
+                setIssued(null);
+              }}
+              registeredParticipantIds={registeredParticipantIds}
+              value={participantId}
+            />
           )}
 
           <div className="space-y-1.5">
@@ -232,12 +326,12 @@ export function QrEnrollmentModal({ onClose, participantId: initialPid, studyId 
           </div>
 
           <Button
-            disabled={!participantId.trim() || !serverReady || issuing}
+            disabled={idKind === 'empty' || idKind === 'invalid' || !serverReady || issuing}
             onClick={() => {
-              void (issued ? issueEnrollmentLink() : showEnrollmentLink());
+              void (issued ? issueEnrollmentLink() : needsRegistration ? registerAndIssue() : showEnrollmentLink());
             }}
           >
-            {issuing ? t('qr_modal.issuing') : issued ? t('qr_modal.replace') : t('qr_modal.issue')}
+            {t(actionLabelKey(issuing, Boolean(issued), needsRegistration))}
           </Button>
           {issued && !issuing && <p className="text-xs text-muted-foreground">{t('qr_modal.replace_note')}</p>}
           {linkError && (

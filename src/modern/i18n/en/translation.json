@@ -740,6 +740,7 @@
     "change_enrollment": "Change enrollment",
     "download_data": "Download data",
     "register_failed": "Failed to register participant",
+    "already_registered": "This participant ID is already registered in this study.",
     "queued_partial": "Queued {{queued}} of {{requested}} deletion requests. Some could not be queued.",
     "delete_failed": "Failed to delete participants. Reload the list to see which were deleted, then try again.",
     "refresh_deletion_failed": "Failed to refresh deletion status",
@@ -1097,6 +1098,7 @@
     "replace_note": "Replacing it issues a new link and stops the one already sent.",
     "lookup_failed": "Unable to load the enrollment link already sent.",
     "issue": "Issue one-time enrollment link",
+    "register_and_issue": "Register participant and issue link",
     "qr_aria": "Enrollment QR code for participant {{id}}",
     "copy_link": "Copy enrollment link",
     "enter_pid": "Enter a participant ID to generate a QR code."

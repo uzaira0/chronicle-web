@@ -3,6 +3,8 @@ import { setupListeners } from '@reduxjs/toolkit/query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { PARTICIPANT_ALREADY_REGISTERED_CODE } from '@/generated/chronicle-contracts';
+import { LanguageProvider } from '@/i18n';
 import { studyOperationsApi } from '@/state/study-operations-api';
 import participant from '@/test/golden/backend-participant.json';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
@@ -113,7 +115,8 @@ describe('registering a participant', () => {
   let restoreRequest: () => void;
   let registered: { participantId: string; participationStatus: string }[];
   let registerStatus: number;
-  let accessCodeRequests: string[];
+  let registerCode: string | undefined;
+  let requests: string[];
 
   beforeEach(() => {
     savedFetch = globalThis.fetch;
@@ -121,7 +124,8 @@ describe('registering a participant', () => {
     Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://pilot-study.example.org' });
     registered = [];
     registerStatus = 200;
-    accessCodeRequests = [];
+    registerCode = undefined;
+    requests = [];
     globalThis.fetch = routeFetch({
       [`GET ${studyPath}`]: () => Response.json({ id: studyId, title: 'Register study', modules: {} }),
       [`GET ${studyPath}/participants`]: () =>
@@ -131,17 +135,21 @@ describe('registering a participant', () => {
       [`GET ${studyPath}/pending-enrollments`]: () => Response.json([]),
       [`GET ${studyPath}/deletions`]: () => Response.json([]),
       [`POST ${studyPath}/participant`]: async (request) => {
+        requests.push('POST participant');
         if (registerStatus !== 200)
-          return Response.json({ message: 'Participant pilot-007 already exists.' }, { status: registerStatus });
+          return Response.json(
+            { code: registerCode, message: 'Participant pilot-007 already exists.' },
+            { status: registerStatus },
+          );
         registered.push((await request.json()) as { participantId: string; participationStatus: string });
         return new Response(null, { status: 200 });
       },
       [`GET ${studyPath}/participant/pilot-007/enrollment-code`]: (request) => {
-        accessCodeRequests.push(`${request.method} enrollment-code`);
+        requests.push(`${request.method} enrollment-code`);
         return new Response(null, { status: 404 });
       },
       [`POST ${studyPath}/participant/pilot-007/form-access-codes`]: (request) => {
-        accessCodeRequests.push(`${request.method} form-access-codes`);
+        requests.push(`${request.method} form-access-codes`);
         return Response.json({ accessCode });
       },
     });
@@ -153,16 +161,18 @@ describe('registering a participant', () => {
     restoreRequest();
   });
 
-  function renderPage() {
+  function renderPage(languageSearch = '?lang=en') {
     const store = createApiStore();
     const view = render(
-      <Provider store={store}>
-        <MemoryRouter initialEntries={[`/studies/${studyId}/participants`]}>
-          <Routes>
-            <Route path="/studies/:studyId/participants" element={<StudyParticipantsPage />} />
-          </Routes>
-        </MemoryRouter>
-      </Provider>,
+      <LanguageProvider initialSearch={languageSearch}>
+        <Provider store={store}>
+          <MemoryRouter initialEntries={[`/studies/${studyId}/participants`]}>
+            <Routes>
+              <Route path="/studies/:studyId/participants" element={<StudyParticipantsPage />} />
+            </Routes>
+          </MemoryRouter>
+        </Provider>
+      </LanguageProvider>,
     );
     return () => {
       view.unmount();
@@ -184,7 +194,7 @@ describe('registering a participant', () => {
       expect(url.searchParams.get('participantId')).toBe('pilot-007');
       expect(url.searchParams.get('studyId')).toBe(studyId);
       expect(new URLSearchParams(url.hash.slice(1)).get('accessCode')).toBe(accessCode);
-      expect(accessCodeRequests).toEqual(['GET enrollment-code', 'POST form-access-codes']);
+      expect(requests).toEqual(['POST participant', 'GET enrollment-code', 'POST form-access-codes']);
       expect(
         registered.map(({ participantId, participationStatus }) => ({ participantId, participationStatus })),
       ).toEqual([{ participantId: 'pilot-007', participationStatus: 'ENROLLED' }]);
@@ -209,7 +219,68 @@ describe('registering a participant', () => {
       expect(input.value).toBe('pilot-007');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(registered).toEqual([]);
-      expect(accessCodeRequests).toEqual([]);
+      expect(requests).toEqual(['POST participant']);
+    } finally {
+      unmount();
+    }
+  });
+
+  // The server marks a duplicate with its code; the page says so in the researcher's language, not the server's.
+  test.each([
+    ['?lang=en', 'New participant ID', 'Register', 'This participant ID is already registered in this study.'],
+    ['?lang=es', 'Nuevo ID de participante', 'Agregar', 'Este ID de participante ya fue agregado a este estudio.'],
+  ])('a duplicate id says it is already registered (%s)', async (language, field, register, message) => {
+    registerStatus = 409;
+    registerCode = PARTICIPANT_ALREADY_REGISTERED_CODE;
+    const unmount = renderPage(language);
+    try {
+      const input = await screen.findByRole<HTMLInputElement>('textbox', { name: field });
+      fireEvent.change(input, { target: { value: 'pilot-007' } });
+      fireEvent.click(screen.getByRole('button', { name: register }));
+
+      const alert = (await screen.findByRole('alert')).textContent;
+      expect(alert).toContain(message);
+      expect(alert).not.toContain('Participant pilot-007 already exists.');
+      expect(input.value).toBe('pilot-007');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(requests).toEqual(['POST participant']);
+    } finally {
+      unmount();
+      render(<LanguageProvider initialSearch="?lang=en">{null}</LanguageProvider>).unmount();
+    }
+  });
+
+  // The operator's report: "QR enrollment" with a new id answered 404 because no link request may name an
+  // unregistered participant. One click registers the id, then issues its link.
+  test('QR enrollment registers a typed new id before requesting its link', async () => {
+    const unmount = renderPage();
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'QR enrollment' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Participant ID'), { target: { value: 'pilot-007' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Register participant and issue link' }));
+
+      const link = await within(dialog).findByText((text) => text.startsWith('https://pilot-study.example.org/'));
+      expect(new URLSearchParams(new URL(link.textContent ?? '').hash.slice(1)).get('accessCode')).toBe(accessCode);
+      expect(requests).toEqual(['POST participant', 'GET enrollment-code', 'POST form-access-codes']);
+      expect(registered.map(({ participantId }) => participantId)).toEqual(['pilot-007']);
+    } finally {
+      unmount();
+    }
+  });
+
+  test('QR enrollment for a listed participant issues its link without registering', async () => {
+    registered = [{ participantId: 'pilot-007', participationStatus: 'ENROLLED' }];
+    const unmount = renderPage();
+    try {
+      await screen.findByText('pilot-007');
+      fireEvent.click(screen.getByRole('button', { name: 'QR enrollment' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Participant ID'), { target: { value: 'pilot-007' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Issue one-time enrollment link' }));
+
+      await within(dialog).findByText((text) => text.startsWith('https://pilot-study.example.org/'));
+      expect(requests).toEqual(['GET enrollment-code', 'POST form-access-codes']);
     } finally {
       unmount();
     }

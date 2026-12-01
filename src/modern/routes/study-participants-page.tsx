@@ -43,10 +43,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { PARTICIPANT_ID_PATTERN, PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
+import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import { statusLabel, type Translator, translateCatalog, useTranslator } from '@/i18n';
-import { getErrorMessage } from '@/lib/errors';
+import { getErrorMessage, isAlreadyRegisteredError } from '@/lib/errors';
 import { formatDisplayDateTime, parseDisplayDate } from '@/lib/format';
+import { PARTICIPANT_ID_RULE } from '@/lib/participant-links';
 import { canChangeEnrollment, getStatusVariant } from '@/lib/participant-status';
 import { ANDROID_SENSOR_TYPES, COLLECTION_MODULES } from '@/lib/study-constants';
 import { useListSearchParams, useSearchParamsUpdate } from '@/lib/use-list-search-params';
@@ -75,8 +76,6 @@ import {
 } from '@/state/study-operations-api';
 
 const PARTICIPANT_PAGE_SIZE = 100;
-// The server's whole-string participant-id rule, for enrollment codes, form links and uploads.
-const PARTICIPANT_ID_RULE = new RegExp(`^(?:${PARTICIPANT_ID_PATTERN})$`);
 
 type ModalState =
   | { type: 'none' }
@@ -758,6 +757,7 @@ export function StudyParticipantsPage() {
   const modules = useMemo(() => (study?.modules ? Object.keys(study.modules) : []), [study?.modules]);
   const hasTud = modules.includes('TIME_USE_DIARY');
   const pendingEnrollmentIds = useMemo(() => new Set(pendingEnrollments), [pendingEnrollments]);
+  const registeredParticipantIds = useMemo(() => new Set(participants.map((p) => p.participantId)), [participants]);
   const selectedAndroidSensors = useMemo(
     () =>
       dataCollectionSetting
@@ -880,7 +880,11 @@ export function StudyParticipantsPage() {
       // reopen the QR dialog and type it a second time.
       setModal({ type: 'qr', participantId: registered });
     } catch (err: unknown) {
-      setActionError(getErrorMessage(err, t('participants.register_failed')));
+      setActionError(
+        isAlreadyRegisteredError(err)
+          ? t('participants.already_registered')
+          : getErrorMessage(err, t('participants.register_failed')),
+      );
     }
   };
 
@@ -1159,6 +1163,7 @@ export function StudyParticipantsPage() {
         <QrEnrollmentModal
           onClose={() => setModal({ type: 'none' })}
           participantId={modal.participantId}
+          registeredParticipantIds={registeredParticipantIds}
           studyId={studyId}
         />
       )}

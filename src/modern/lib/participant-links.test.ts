@@ -228,3 +228,12 @@ describe('invitation CA root (local HTTPS trial)', () => {
     expect(new URL(withoutRoot).searchParams.has('serverCa')).toBe(false);
   });
 });
+
+// The server's whole-string participant-id rule: the register form and the QR dialog both check it before sending.
+it('PARTICIPANT_ID_RULE accepts a normal id and rejects empty, space, dot segments and over-long ids', async () => {
+  const { PARTICIPANT_ID_RULE } = await import('./participant-links');
+  expect(PARTICIPANT_ID_RULE.test('CL-001.a_b')).toBe(true);
+  expect(PARTICIPANT_ID_RULE.test('a'.repeat(255))).toBe(true);
+  for (const rejected of ['', 'new 9', '.', '..', 'a'.repeat(256)])
+    expect(PARTICIPANT_ID_RULE.test(rejected)).toBe(false);
+});

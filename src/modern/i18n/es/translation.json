@@ -744,6 +744,7 @@
     "change_enrollment": "Cambiar registro en el estudio",
     "download_data": "Descargar datos",
     "register_failed": "No se pudo agregar al participante",
+    "already_registered": "Este ID de participante ya fue agregado a este estudio.",
     "queued_partial": "Se pusieron en cola {{queued}} de {{requested}} solicitudes de eliminación. Algunas no pudieron agregarse.",
     "delete_failed": "No se pudieron eliminar los participantes. Vuelva a cargar la lista para ver cuáles se eliminaron e inténtelo nuevamente.",
     "refresh_deletion_failed": "No se pudo actualizar el estado de eliminación",
@@ -1101,6 +1102,7 @@
     "replace_note": "Al reemplazarlo se emite un nuevo enlace y se desactiva el que ya se envió.",
     "lookup_failed": "No se pudo cargar el enlace de registro ya enviado.",
     "issue": "Generar enlace de registro de un solo uso",
+    "register_and_issue": "Agregar participante y generar enlace",
     "qr_aria": "Código QR de registro del participante {{id}}",
     "copy_link": "Copiar enlace de registro",
     "enter_pid": "Ingrese un ID de participante para generar un código QR."

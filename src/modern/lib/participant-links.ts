@@ -1,3 +1,4 @@
+import { PARTICIPANT_ID_PATTERN } from '@/generated/chronicle-contracts';
 import { getCurrentLanguage } from '@/i18n/language-context';
 import { createTranslator } from '@/i18n/translator';
 import { timeoutSignal } from '@/lib/request-timeout';
@@ -118,6 +119,10 @@ export function normalizePublicServerUrl(
     return null;
   }
 }
+
+// The server's whole-string participant-id rule, for enrollment codes, form links and uploads. The generated
+// contract holds only the unanchored pattern and is not edited by hand, so the anchored form lives here.
+export const PARTICIPANT_ID_RULE = new RegExp(`^(?:${PARTICIPANT_ID_PATTERN})$`);
 
 export function isValidParticipantAccessCode(value: unknown): value is string {
   return (

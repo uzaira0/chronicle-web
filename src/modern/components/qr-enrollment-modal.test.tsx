@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import type { ComponentProps } from 'react';
 import { Provider } from 'react-redux';
+import { PARTICIPANT_ALREADY_REGISTERED_CODE } from '@/generated/chronicle-contracts';
 import english from '@/i18n/en/translation.json';
 import { createApiStore } from '@/test/study-operations-store';
 import { LARGE_TRIAL_CA_PEM, TRIAL_CA_PARAMETER, TRIAL_CA_PEM } from '@/test/trial-ca';
@@ -90,6 +91,229 @@ describe('QrEnrollmentModal keeps the link already sent', () => {
       'POST /participant/participant-7/form-access-codes',
     ]);
   });
+
+  test('a supplied whitespace-only id stays disabled and sends nothing', async () => {
+    Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://public-study.example.org' });
+    renderModal({ onClose: () => undefined, participantId: '   ', studyId: STUDY });
+    await screen.findByText(english.qr_modal.enter_pid);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' }).disabled).toBe(
+      true,
+    );
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+// The researcher types an id into the dialog opened from the participant list. A new id is registered before any
+// link request names it; the server answers 404 for a participant it does not know.
+describe('QrEnrollmentModal with a typed participant id', () => {
+  const ERASED_MESSAGE = 'This participant identifier has been erased and cannot be reused; choose a new identifier';
+
+  // The duplicate carries the server's code; an erased id is a 409 with its own reason and no code.
+  function registrationResponse(status: number | 'erased'): Response {
+    if (status === 'erased') return Response.json({ message: ERASED_MESSAGE }, { status: 409 });
+    return status === 409
+      ? Response.json(
+          { code: PARTICIPANT_ALREADY_REGISTERED_CODE, message: 'Participant is already registered for this study' },
+          { status },
+        )
+      : new Response(null, { status });
+  }
+
+  function studyServer({
+    registerStatus = 200,
+    live = null,
+  }: {
+    registerStatus?: number | 'erased';
+    live?: string | null;
+  } = {}) {
+    const requests: string[] = [];
+    const studyPath = `/study/${STUDY}`;
+    globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input instanceof Request ? input : new URL(String(input), 'http://localhost'), init);
+      const path = request.url.slice(request.url.indexOf(studyPath) + studyPath.length);
+      requests.push(`${request.method} ${path}`);
+      if (request.method === 'POST' && path === '/participant')
+        return Promise.resolve(registrationResponse(registerStatus));
+      if (path.endsWith('/enrollment-code'))
+        return Promise.resolve(live ? Response.json({ accessCode: live }) : new Response('', { status: 404 }));
+      return Promise.resolve(Response.json({ accessCode: ACCESS_CODE }));
+    }) as unknown as typeof fetch;
+    return requests;
+  }
+
+  beforeEach(() => {
+    Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://public-study.example.org' });
+  });
+
+  function typeId(value: string) {
+    fireEvent.change(screen.getByLabelText('Participant ID'), { target: { value } });
+  }
+
+  test('one click registers a new id and then issues its link', async () => {
+    const requests = studyServer();
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(['participant-7']), studyId: STUDY });
+    typeId(' new-9 ');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
+    expect(requests).toEqual([
+      'POST /participant',
+      'GET /participant/new-9/enrollment-code',
+      'POST /participant/new-9/form-access-codes',
+    ]);
+    expect(screen.getByRole('button', { name: 'Replace the sent link' })).toBeDefined();
+  });
+
+  // Two dashboards register the same new id; the slower one's registration still succeeds on the server's first
+  // answer. By the time it continues, the other dashboard may have sent a link, which must not be replaced.
+  test('a new id whose link another dashboard already sent keeps that link', async () => {
+    const requests = studyServer({ live: LIVE_CODE });
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new-9');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    await waitFor(() => expect(shownCode()).toBe(LIVE_CODE));
+    expect(requests).toEqual(['POST /participant', 'GET /participant/new-9/enrollment-code']);
+  });
+
+  test('a failed registration says so and requests no link', async () => {
+    const requests = studyServer({ registerStatus: 500 });
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new-9');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    expect((await screen.findByRole('alert')).textContent).toContain(english.participants.register_failed);
+    expect(requests).toEqual(['POST /participant']);
+    expect(shownCode()).toBeNull();
+  });
+
+  test('a registered id keeps the sent-link flow and registers nothing', async () => {
+    const requests = studyServer();
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(['participant-7']), studyId: STUDY });
+    typeId('participant-7');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue one-time enrollment link' }));
+    await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
+    expect(requests).toEqual([
+      'GET /participant/participant-7/enrollment-code',
+      'POST /participant/participant-7/form-access-codes',
+    ]);
+  });
+
+  test('an id outside the participant-id rule says so and sends nothing', () => {
+    const requests = studyServer();
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new 9');
+
+    expect(screen.getByText(english.participants.new_id_invalid)).toBeDefined();
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(requests).toEqual([]);
+  });
+
+  test('an invalid typed id sends nothing even when it is in the registered list', () => {
+    const requests = studyServer();
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(['new 9']), studyId: STUDY });
+    typeId('new 9');
+
+    expect(screen.getByRole('alert').textContent).toContain(english.participants.new_id_invalid);
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(requests).toEqual([]);
+  });
+
+  test('remembers every id registered here while the page list is stale', async () => {
+    const requests = studyServer();
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    for (const id of ['new-9', 'new-10']) {
+      typeId(id);
+      fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+      await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
+    }
+    typeId('new-9');
+    fireEvent.click(screen.getByRole('button', { name: 'Issue one-time enrollment link' }));
+    await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
+    expect(requests).toEqual([
+      'POST /participant',
+      'GET /participant/new-9/enrollment-code',
+      'POST /participant/new-9/form-access-codes',
+      'POST /participant',
+      'GET /participant/new-10/enrollment-code',
+      'POST /participant/new-10/form-access-codes',
+      'GET /participant/new-9/enrollment-code',
+      'POST /participant/new-9/form-access-codes',
+    ]);
+  });
+
+  // Registered after the page's list loaded (a colleague's dashboard, or the list still loading): the server answers
+  // 409, and the dialog continues as for any registered participant, keeping a link a colleague already sent.
+  test('an id already registered elsewhere shows the link already sent and issues none', async () => {
+    const requests = studyServer({ registerStatus: 409, live: LIVE_CODE });
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new-9');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    await waitFor(() => expect(shownCode()).toBe(LIVE_CODE));
+    expect(requests).toEqual(['POST /participant', 'GET /participant/new-9/enrollment-code']);
+    expect(screen.queryAllByRole('alert').length).toBe(0);
+
+    typeId('new-10');
+    typeId('new-9');
+    expect(screen.getByRole('button', { name: 'Issue one-time enrollment link' })).toBeDefined();
+    expect(screen.queryAllByRole('button', { name: english.qr_modal.register_and_issue }).length).toBe(0);
+  });
+
+  test('an id already registered elsewhere without a live link gets exactly one', async () => {
+    const requests = studyServer({ registerStatus: 409 });
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new-9');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
+    expect(requests).toEqual([
+      'POST /participant',
+      'GET /participant/new-9/enrollment-code',
+      'POST /participant/new-9/form-access-codes',
+    ]);
+    expect(screen.queryAllByRole('alert').length).toBe(0);
+  });
+
+  test('only a 409 counts as registered: a 500 stops with the error, a later 409 continues', async () => {
+    const requests = studyServer({ registerStatus: 500, live: LIVE_CODE });
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new-9');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    expect((await screen.findByRole('alert')).textContent).toContain(english.participants.register_failed);
+    expect(requests).toEqual(['POST /participant']);
+
+    studyServer({ registerStatus: 409, live: LIVE_CODE });
+    fireEvent.click(screen.getByRole('button', { name: english.qr_modal.register_and_issue }));
+    await waitFor(() => expect(shownCode()).toBe(LIVE_CODE));
+    expect(screen.queryAllByRole('alert').length).toBe(0);
+  });
+
+  // Registration also answers 409 for an erased id. That is not "registered": no link exists to ask for, so the
+  // dialog says why and still offers registration under a new id.
+  test('a 409 without the already-registered code shows its reason and requests no link', async () => {
+    const requests = studyServer({ registerStatus: 'erased', live: LIVE_CODE });
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(), studyId: STUDY });
+    typeId('new-9');
+
+    fireEvent.click(await screen.findByRole('button', { name: english.qr_modal.register_and_issue }));
+    expect((await screen.findByRole('alert')).textContent).toContain(ERASED_MESSAGE);
+    expect(requests).toEqual(['POST /participant']);
+    expect(shownCode()).toBeNull();
+    expect(screen.getByRole('button', { name: english.qr_modal.register_and_issue })).toBeDefined();
+  });
+
+  test('offers the registered ids as suggestions on the input', () => {
+    renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(['p-1', 'p-2']), studyId: STUDY });
+    const list = document.getElementById(screen.getByLabelText('Participant ID').getAttribute('list') ?? '');
+    expect([...(list?.querySelectorAll('option') ?? [])].map((option) => option.value)).toEqual(['p-1', 'p-2']);
+  });
 });
 
 describe('QrEnrollmentModal public enrollment link', () => {
@@ -150,7 +374,11 @@ describe('QrEnrollmentModal public enrollment link', () => {
           respond = resolve;
         }),
     ) as unknown as typeof fetch;
-    renderModal({ onClose: () => undefined, studyId: '28d661b8-a45a-41b6-aec4-ed9988fa28dc' });
+    renderModal({
+      onClose: () => undefined,
+      registeredParticipantIds: new Set(['participant-a', 'participant-b']),
+      studyId: '28d661b8-a45a-41b6-aec4-ed9988fa28dc',
+    });
     const input = screen.getByLabelText<HTMLInputElement>('Participant ID');
 
     fireEvent.change(input, { target: { value: 'participant-a' } });
