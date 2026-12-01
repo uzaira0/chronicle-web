@@ -2916,6 +2916,11 @@ export interface components {
             tudLastDate?: string | null;
             tudUniqueDates?: string[];
         };
+        /**
+         * @description Closed reason captures were withheld at the diagnostic observation time.
+         * @enum {string|null}
+         */
+        AndroidCaptureHoldReason: "ORIGINAL_AUTHORIZATION_MISSING" | "CAPTURE_CLOCK_DISPUTED" | "SERVER_REFUSED_CAPTURE" | null;
         AndroidDiagnosticCodeSummary: {
             eventId: string;
             moduleFamily: string;
@@ -2928,6 +2933,7 @@ export interface components {
             lastOccurredAt: string;
             httpStatus?: number | null;
             errorType?: string | null;
+            captureHoldReason?: components["schemas"]["AndroidCaptureHoldReason"];
         };
         AndroidDiagnosticsHistoryRow: {
             participantId: string;
@@ -3514,6 +3520,7 @@ export interface components {
             lastOccurredAt: string;
             httpStatus?: number | null;
             errorType?: string | null;
+            captureHoldReason?: components["schemas"]["AndroidCaptureHoldReason"];
         };
         /**
          * @description One content-free device-settings snapshot produced by the Android
@@ -3645,10 +3652,20 @@ export interface components {
             generatedAt: string;
             records: components["schemas"]["ScreenTimeUsageRecord"][];
         };
-        /** @description One DeviceActivity App & Web Usage total of one app or web domain over one observation window. An `application` record names the app (`appName` or `bundleIdentifier`) and no `webDomain`; a `webDomain` record has a non-null `webDomain` (including an empty string supplied by Apple) and neither app label. Category labels are independent of row kind. The server refuses any other record as a row defect. */
+        /** @description One DeviceActivity App & Web Usage total of one app or web domain over one observation window. An `application` record names the app (`appName` or `bundleIdentifier`) and no `webDomain`; a `webDomain` record has a non-null `webDomain` (including an empty string supplied by Apple) and neither app label. Category labels are independent of row kind. The server refuses any other record as a row defect. Send both capture sequence fields together only when the enrolled server advertises support in the X-Chronicle-Screen-Time-Capture-Sequence header on the v4 device status response. */
         ScreenTimeUsageRecord: {
             /** Format: uuid */
             id: string;
+            /**
+             * Format: uuid
+             * @description Identifies the durable capture counter. Generate a new UUID if the counter is reset.
+             */
+            captureSequenceGeneration?: string;
+            /**
+             * Format: int64
+             * @description Increases for each capture in the same generation. Reuse the sequence on retries.
+             */
+            captureSequence?: number;
             /** @enum {string} */
             rowKind: "application" | "webDomain";
             /** Format: date-time */
@@ -4061,6 +4078,18 @@ export interface components {
             resourceId?: string | null;
             /** Format: date */
             logicalDate?: string | null;
+            /**
+             * Format: date
+             * @description Current calendar date in the study time zone.
+             */
+            studyToday?: string | null;
+            /** @description IANA time zone configured for the study, or null when the study has no configured zone. */
+            studyTimeZone?: string | null;
+            /**
+             * Format: date-time
+             * @description Server instant used to compute studyToday.
+             */
+            serverTime?: string | null;
             /** Format: date-time */
             expiresAt: string;
             privacyPolicyUrl?: string | null;
@@ -4326,6 +4355,15 @@ export interface components {
             headers: {
                 /** @description Seconds until another request may be attempted. */
                 "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+            };
+        };
+        /** @description The service cannot verify collection timing. Retain unsent records and retry after clocks agree and any disputed collection boundary has been reviewed. */
+        CollectionClockUnavailable: {
+            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -5284,6 +5322,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Present for an active bound device when the server supports Screen Time capture sequences. */
+                    "X-Chronicle-Screen-Time-Capture-Sequence"?: "1";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5304,6 +5344,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     reportCollectionAcknowledgmentV4: {
@@ -5340,6 +5381,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAndroidUsageEventDataV4: {
@@ -5382,6 +5424,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAndroidSensorDataV4: {
@@ -5419,6 +5462,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAndroidSensorDataReceiptV4: {
@@ -5460,6 +5504,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadBatteryTelemetryV4: {
@@ -5502,6 +5547,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadInteractionEvents: {
@@ -5540,6 +5586,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAudioActivityEvents: {
@@ -5578,6 +5625,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAudioContentEvents: {
@@ -5616,6 +5664,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadNotificationActivityEvents: {
@@ -5654,6 +5703,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadSleepEvents: {
@@ -5692,6 +5742,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadActivityRecognitionEvents: {
@@ -5730,6 +5781,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadHealthMetrics: {
@@ -5768,6 +5820,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadConnectivityStateEvents: {
@@ -5806,6 +5859,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAppNetworkUsage: {
@@ -5844,6 +5898,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadDeviceSettings: {
@@ -5882,6 +5937,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadAndroidUploadDiagnostics: {
@@ -5920,6 +5976,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadScreenTimeDataV4: {
@@ -5946,6 +6003,8 @@ export interface operations {
             /** @description Number of records uploaded */
             200: {
                 headers: {
+                    /** @description The count covers every record committed by this batch or accepted as a retry. */
+                    "X-Chronicle-Screen-Time-Receipt"?: "atomic-count-v1";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5957,6 +6016,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     reportCollectionAcknowledgmentIosV4: {
@@ -5993,6 +6053,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadIosBatteryTelemetry: {
@@ -6031,6 +6092,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadIosConnectivityStateEvents: {
@@ -6069,6 +6131,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     uploadIosHealthMetrics: {
@@ -6107,6 +6170,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     getStudySettings: {
@@ -8209,7 +8273,10 @@ export interface operations {
     recoverParticipantFormSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description When supplied, recover only the form session matched by this token and the session cookie. */
+                "X-Chronicle-Form-CSRF"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9158,6 +9225,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     executeParticipantPurge: {
@@ -9399,6 +9467,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     getMobileReminderSchedule: {
@@ -9432,6 +9501,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
     reportAndroidSensorAvailability: {
@@ -9469,6 +9539,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
         };
     };
 }
