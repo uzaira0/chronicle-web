@@ -39,7 +39,7 @@ function categoryFor(code: string): DiagnosticCategory {
 function groupedCodes(codes: AndroidDiagnosticCodeSummary[]) {
   const groups = new Map<string, AndroidDiagnosticCodeSummary & { count: number }>();
   for (const code of codes) {
-    const key = `${categoryFor(code.issueCode)}:${code.issueCode}`;
+    const key = `${code.issueCode}:${code.captureHoldReason ?? ''}`;
     const existing = groups.get(key);
     if (existing) {
       existing.count += code.occurrenceCount;
@@ -94,6 +94,9 @@ function HistoryRow({ row }: { row: AndroidDiagnosticsHistoryRow }) {
           })}
         </p>
       </div>
+      {codes.some((code) => code.captureHoldReason) && (
+        <p className="mt-3 text-xs text-muted-foreground">{t('participants.capture_hold_review')}</p>
+      )}
       <div className="mt-3 space-y-2">
         {categories.map((category) => (
           <section key={category}>
@@ -106,11 +109,13 @@ function HistoryRow({ row }: { row: AndroidDiagnosticsHistoryRow }) {
                 .map((code) => (
                   <li
                     className="rounded bg-muted px-2 py-1 text-xs"
-                    key={`${code.moduleFamily}:${code.issueCode}`}
+                    key={`${code.issueCode}:${code.captureHoldReason ?? ''}`}
                     title={code.issueCode}
                   >
-                    {translateCatalog(t, 'upload_issue', code.issueCode, code.issueCode)} ·{' '}
-                    {code.count.toLocaleString()}
+                    {code.captureHoldReason
+                      ? t(`participants.capture_hold_${code.captureHoldReason.toLowerCase()}`)
+                      : translateCatalog(t, 'upload_issue', code.issueCode, code.issueCode)}{' '}
+                    · {code.count.toLocaleString()}
                   </li>
                 ))}
             </ul>

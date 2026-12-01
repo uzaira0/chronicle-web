@@ -128,6 +128,31 @@ await mock.module('@/state/study-operations-api', () => ({
 const { AndroidDiagnosticsPanel } = await import('./android-diagnostics-panel');
 const { formatDisplayDateTime } = await import('@/lib/format');
 
+test('distinguishes held-record reasons from generic quarantine history', () => {
+  const point = {
+    moduleFamily: 'LOCAL_STORE',
+    issueCode: 'SAMPLE_QUARANTINED',
+    firstOccurredAt: '2026-09-25T09:00:00Z',
+    lastOccurredAt: '2026-09-25T09:00:00Z',
+  };
+  historyItems = [
+    {
+      participantId: 'participant-1',
+      day: '2026-09-25',
+      codes: [
+        { ...point, eventId: 'generic', occurrenceCount: 1 },
+        { ...point, eventId: 'clock', captureHoldReason: 'CAPTURE_CLOCK_DISPUTED', occurrenceCount: 2 },
+        { ...point, eventId: 'consent', captureHoldReason: 'ORIGINAL_AUTHORIZATION_MISSING', occurrenceCount: 3 },
+      ],
+    },
+  ];
+  render(<AndroidDiagnosticsPanel studyId="study-1" participantId="participant-1" />);
+  expect(screen.getByText('Sample quarantined · 1')).toBeTruthy();
+  expect(screen.getByText('Capture time uncertain · 2')).toBeTruthy();
+  expect(screen.getByText('Original sharing permission unavailable · 3')).toBeTruthy();
+  expect(screen.getByText(/Counts show records held when reported/)).toBeTruthy();
+});
+
 afterEach(() => {
   jest.useRealTimers();
   setSystemTime();
