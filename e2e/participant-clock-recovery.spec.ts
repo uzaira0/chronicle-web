@@ -38,3 +38,94 @@ for (const [formKind, path, resource] of [
   });
 }
 
+test('diary retains answers after storage failure and reuses the durable submission key', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/participant-access/session', (route) =>
+    route.fulfill({ json: { ...baseSession, formKind: 'TIME_USE_DIARY', logicalDate } }),
+  );
+  await page.route(`**/time-use-diary/${studyId}/settings`, (route) =>
+    route.fulfill({
+      json: {
+        language: 'en',
+        clockFormat: 24,
+        clockFormatLocked: true,
+        enableChangesForOhioStateUniversity: true,
+        enableChangesForSherbrookeUniversity: true,
+      },
+    }),
+  );
+  const posts: Array<{ body: unknown; key: string | undefined; day: string | undefined }> = [];
+  await page.route(`**/time-use-diary/${studyId}/participant/${participantId}`, (route) => {
+    const request = route.request();
+    const headers = request.headers();
+    posts.push({
+      body: request.postDataJSON() as unknown,
+      key: headers['idempotency-key'],
+      day: headers['x-chronicle-form-date'],
+    });
+    return route.fulfill({ status: posts.length === 1 ? 503 : 200, json: {} });
+  });
+
+  await page.goto(`/time-use-diary?${formQuery}&date=${logicalDate}&day=yesterday`);
+  await page.getByLabel(/Time zone for diary answers/).fill('UTC');
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await page.getByRole('radio', { name: 'Monday' }).check();
+  await page.getByRole('radio', { name: /^Yes,/ }).check();
+  await next.click();
+  const clocks = page.locator('input[type=time]');
+  await clocks.nth(0).fill('07:00');
+  await clocks.nth(1).fill('19:00');
+  await next.click();
+  await page.getByRole('radio', { name: 'Attending school/childcare' }).check();
+  await clocks.fill('19:00');
+  await next.click();
+  await next.click();
+  await page.getByRole('radio', { name: 'Yes', exact: true }).check();
+  await page.getByRole('radio', { name: "Didn't wake up" }).check();
+  await next.click();
+  await clocks.fill('07:00');
+  await next.click();
+
+  const submit = page.getByRole('button', { name: 'Submit', exact: true });
+  await expect(submit).toBeVisible();
+  const summary = page.getByText(/Attending school\/childcare/);
+  await expect(summary).toBeVisible();
+  await page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(Storage.prototype, 'setItem');
+    if (!descriptor) throw new Error('The fixture could not replace Storage.setItem');
+    const setItem = descriptor.value as Storage['setItem'];
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('chronicle.participant.submission.'))
+        throw new DOMException('Fixture storage failure', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+    document.addEventListener(
+      'restore-fixture-storage',
+      () => {
+        Object.defineProperty(Storage.prototype, 'setItem', descriptor);
+      },
+      { once: true },
+    );
+  });
+  await submit.click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Enable session storage in this browser, then select Submit again.');
+  await expect(summary).toBeVisible();
+  expect(posts).toHaveLength(0);
+  await page.screenshot({ path: testInfo.outputPath('diary-storage-failure.png'), fullPage: true });
+
+  await page.evaluate(() => document.dispatchEvent(new Event('restore-fixture-storage')));
+  await submit.click();
+  await expect(alert).toContainText(/server is temporarily busy or unavailable/);
+  await expect(summary).toBeVisible();
+  expect(posts).toHaveLength(1);
+  await submit.click();
+  await expect(page.getByText('Submission successful!')).toBeVisible();
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.key).toBeTruthy();
+  expect(posts[0]?.day).toBe(logicalDate);
+  expect(posts[1]).toEqual(posts[0]);
+});
+

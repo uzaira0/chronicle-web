@@ -8,11 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { isRtlLanguage, resolveLanguageCode } from '@/i18n/language-codes';
 import { LanguageSwitcher } from '@/i18n/language-switcher';
-import { createTranslator } from '@/i18n/translator';
+import { createTranslator, type Translator } from '@/i18n/translator';
 import { getParticipantSubmissionErrorMessage } from '@/lib/errors';
 import { studyFormatter } from '@/lib/format';
 import { useUnsavedParticipantAnswers } from '@/lib/participant-access-guard';
-import { getMutationRequestState, REQUEST_STATES } from '@/lib/request-state';
+import { getMutationRequestState, REQUEST_STATES, type RequestState } from '@/lib/request-state';
 import { useSubmissionKey } from '@/lib/use-submission-key';
 import { useSubmitTimeUseDiaryMutation } from '@/state/study-operations-api';
 import { activityInstant, activityOffsets, diaryClockDate } from './tud-clock';
@@ -76,6 +76,11 @@ function validatePage(fields: FieldDef[], answers: PageAnswers, activityDate: st
   return invalid;
 }
 
+function diarySubmissionError(state: RequestState, error: unknown, storageFailed: boolean, t: Translator['t']) {
+  if (storageFailed) return t('tud_route.submission_storage_failed');
+  return state === REQUEST_STATES.FAILURE ? getParticipantSubmissionErrorMessage(error, t) : null;
+}
+
 export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
   const { activityDate, activityDay, participantId, settings, studyId } = props;
   // Language is local state so the participant can switch mid-form. Because answers are
@@ -93,10 +98,12 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
   const [page, setPage] = useState(0);
   const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [errors, setErrors] = useState<Set<string>>(new Set());
+  const [storageFailed, setStorageFailed] = useState(false);
 
   const [submit, submitResult] = useSubmitTimeUseDiaryMutation();
   const { currentKey, rotateKey } = useSubmissionKey([studyId, participantId, 'TIME_USE_DIARY', activityDate]);
   const submitState = getMutationRequestState(submitResult);
+  const submissionError = diarySubmissionError(submitState, submitResult.error, storageFailed, ctx.translator.t);
 
   // Answers live only in memory (no PHI in browser storage): once the diary has started, confirm
   // a reload (a mobile pull-to-refresh otherwise wipes it) and keep the session from idling out.
@@ -216,6 +223,14 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
   }, []);
 
   const handleSubmit = useCallback(() => {
+    let idempotencyKey: string;
+    try {
+      idempotencyKey = currentKey();
+      setStorageFailed(false);
+    } catch {
+      setStorageFailed(true);
+      return;
+    }
     const data = buildLiveSubmission({
       activityDate,
       activityDay,
@@ -226,7 +241,7 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
       waveId: props.waveId ?? null,
       formatDateTime: (date, time) => localOffsetDateTime(date, time, timeZone),
     });
-    submit({ data, logicalDate: activityDate, idempotencyKey: currentKey(), participantId, studyId })
+    submit({ data, logicalDate: activityDate, idempotencyKey, participantId, studyId })
       .unwrap()
       .then(rotateKey)
       .catch(() => {
@@ -326,9 +341,9 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
           </div>
         )}
 
-        {submitState === REQUEST_STATES.FAILURE && (
+        {submissionError && (
           <p className="text-sm text-destructive" role="alert">
-            {getParticipantSubmissionErrorMessage(submitResult.error, ctx.translator.t)}
+            {submissionError}
           </p>
         )}
 
