@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router';
 import { CollectionModulesPanel } from '@/components/collection-modules-panel';
 import { StatCard } from '@/components/stat-card';
 import { StatePanel } from '@/components/state-panel';
+import { QuarantinedRowsNotice } from '@/components/study-notices';
 import { StudySensorsCard } from '@/components/study-sensors-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -125,6 +126,8 @@ export function StudyDetailsPage() {
           value={statValue(isDataCollectionLoading, isDataCollectionError, enabledCollectionModuleCount)}
         />
       </div>
+
+      <QuarantinedRowsNotice studyId={studyId} />
 
       {isParticipantsError && (
         <StatePanel

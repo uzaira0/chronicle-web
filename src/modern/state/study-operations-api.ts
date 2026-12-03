@@ -168,6 +168,8 @@ export type AndroidDiagnosticsHistoryRow = components['schemas']['AndroidDiagnos
 
 type AndroidDiagnosticsPage = components['schemas']['AndroidDiagnosticsPage'];
 
+export type AndroidQuarantineSummary = components['schemas']['AndroidQuarantineSummary'];
+
 function androidDiagnosticsUrl(filters: {
   studyId: string;
   participantId?: string;
@@ -1097,6 +1099,11 @@ export const studyOperationsApi = createApi({
       ],
       query: androidDiagnosticsUrl,
     }),
+    // The study dashboard's alert: each device and reason with rows the phone set aside instead of uploading.
+    getAndroidQuarantinedRows: builder.query<AndroidQuarantineSummary, string>({
+      providesTags: (_result, _error, studyId) => [{ id: `${studyId}:quarantined`, type: 'ParticipantStats' }],
+      query: (studyId) => `/study/${encodeURIComponent(studyId)}/participants/android/diagnostics/quarantined`,
+    }),
     getStudyDevices: builder.query<StudyDeviceInstancesMap, string>({
       ...PARTICIPANT_MAP_QUERY_OPTIONS,
       providesTags: (_result, _error, studyId) => [{ id: studyId, type: 'Devices' }],
@@ -1593,6 +1600,7 @@ export const {
   useGetAllStudiesQuery,
   useGetComplianceViolationsQuery,
   useGetAndroidDiagnosticsQuery,
+  useGetAndroidQuarantinedRowsQuery,
   useGetIosUploadStatusQuery,
   useGetParticipantStatsQuery,
   useGetStudyDevicesQuery,

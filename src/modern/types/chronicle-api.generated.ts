@@ -1014,6 +1014,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chronicle/v3/study/{studyId}/participants/android/diagnostics/quarantined": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the study's Android devices that set rows aside
+         * @description Sums the retained upload diagnostics of the quarantined issue-code category (for example SAMPLE_QUARANTINED, reported for a sample the server refused as UPLOAD_ROW_REJECTED) per device and reason, the most recent first.
+         */
+        get: operations["getAndroidQuarantinedRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chronicle/v3/study/{studyId}/participants/data": {
         parameters: {
             query?: never;
@@ -2947,6 +2967,24 @@ export interface components {
             httpStatus?: number | null;
             errorType?: string | null;
             captureHoldReason?: components["schemas"]["AndroidCaptureHoldReason"];
+        };
+        /** @description The rows one device set aside for one reason, summed over the study's retained upload diagnostics. */
+        AndroidQuarantinedRows: {
+            participantId: string;
+            /** Format: uuid */
+            randomDeviceId: string;
+            issueCode: string;
+            captureHoldReason?: components["schemas"]["AndroidCaptureHoldReason"] | null;
+            /** Format: int64 */
+            occurrenceCount: number;
+            /** Format: date-time */
+            lastOccurredAt: string;
+        };
+        AndroidQuarantineSummary: {
+            /** @description One entry per device and reason, the most recently reported first. */
+            entries: components["schemas"]["AndroidQuarantinedRows"][];
+            /** @description Devices with set-aside rows, counting those past the listed entries. */
+            deviceCount: number;
         };
         AndroidDiagnosticsHistoryRow: {
             participantId: string;
@@ -6565,6 +6603,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AndroidDiagnosticsPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAndroidQuarantinedRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studyId: components["parameters"]["studyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Devices with set-aside rows; at most 100 entries, with the total number of devices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AndroidQuarantineSummary"];
                 };
             };
             400: components["responses"]["BadRequest"];

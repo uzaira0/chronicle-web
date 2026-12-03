@@ -314,6 +314,10 @@ function idleStudyFetch(studyId: string, idleDeadline: number, requests: string[
             ],
           ],
           [`/chronicle/api/web/study/${studyId}/participants/stats`, {}],
+          [
+            `/chronicle/api/web/study/${studyId}/participants/android/diagnostics/quarantined`,
+            { entries: [], deviceCount: 0 },
+          ],
         ] as const
       ).map(([path, body]) => [
         `GET ${path}`,

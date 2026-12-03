@@ -26,6 +26,7 @@ function renderPage(page: ReactNode, responses: FetchRoutes) {
     [`GET ${STUDY_PATH}`]: () =>
       json({ id: STUDY_ID, title: 'Current Study', modules: { CHRONICLE_DATA_COLLECTION: {} } }),
     [`GET ${STUDY_PATH}/participants`]: () => json([]),
+    [`GET ${STUDY_PATH}/participants/android/diagnostics/quarantined`]: () => json({ entries: [], deviceCount: 0 }),
     [`GET ${STUDY_PATH}/settings/type/DataCollection`]: () => json({ modules: {} }),
     [`GET ${STUDY_PATH}/settings/audit`]: () => json([]),
     [`GET ${STUDY_PATH}/settings/acknowledgments`]: () => json([]),

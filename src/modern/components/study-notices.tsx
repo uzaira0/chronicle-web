@@ -1,10 +1,14 @@
 import { AlertTriangle, Archive, CircleAlert } from 'lucide-react';
+import { useId } from 'react';
+import { Link } from 'react-router';
+import { diagnosticReasonLabel } from '@/components/android-diagnostics-panel';
+import { Button } from '@/components/ui/button';
 import { STUDY_LIFECYCLE_STATUS } from '@/generated/chronicle-contracts';
 import { useTranslator } from '@/i18n';
-import { studyNow } from '@/lib/format';
+import { formatDisplayDateTime, studyNow } from '@/lib/format';
 import { PARTIAL_STUDY_CONFIGURATION_ERROR } from '@/lib/study-navigation';
 import { type StudySaveStep, studySaveStepList } from '@/lib/study-save';
-import type { StudyLifecycleStatus } from '@/state/study-operations-api';
+import { type StudyLifecycleStatus, useGetAndroidQuarantinedRowsQuery } from '@/state/study-operations-api';
 
 function LifecycleBanner({ isPending, status }: { isPending: boolean; status: StudyLifecycleStatus | undefined }) {
   const { t } = useTranslator();
@@ -82,5 +86,62 @@ export function StudyNotices({
         </div>
       )}
     </>
+  );
+}
+
+/** Device and reason entries the dashboard alert lists; the rest are in each participant's Android diagnostics. */
+const QUARANTINE_ENTRIES_SHOWN = 5;
+
+/**
+ * Devices whose phone set rows aside instead of uploading them (the quarantined diagnostics, such as a sample the
+ * server refused), so a refusal shows on the study dashboard without opening each participant's diagnostics.
+ */
+export function QuarantinedRowsNotice({ studyId }: { studyId: string }) {
+  const { t } = useTranslator();
+  const titleId = useId();
+  const { data } = useGetAndroidQuarantinedRowsQuery(studyId, { skip: !studyId });
+  if (!data || data.deviceCount === 0) return null;
+  const shown = data.entries.slice(0, QUARANTINE_ENTRIES_SHOWN);
+  const listedDevices = new Set(shown.map((entry) => entry.randomDeviceId)).size;
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="rounded-lg border border-warning/50 bg-warning-bg px-4 py-3 text-sm text-warning"
+      role="alert"
+    >
+      <h2 className="flex items-center gap-2 font-semibold" id={titleId}>
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+        {t('study_layout.quarantine_title', { count: data.deviceCount })}
+      </h2>
+      <p className="mt-1">{t('study_layout.quarantine_body')}</p>
+      <ul className="mt-3 space-y-2">
+        {shown.map((entry) => (
+          <li
+            className="rounded-md border border-warning/30 bg-background px-3 py-2 text-foreground"
+            key={`${entry.participantId}:${entry.randomDeviceId}:${entry.issueCode}:${entry.captureHoldReason ?? ''}`}
+          >
+            <p className="font-medium">
+              {t('study_layout.quarantine_entry', {
+                count: entry.occurrenceCount,
+                reason: diagnosticReasonLabel(t, entry),
+              })}
+            </p>
+            <p className="break-all text-muted-foreground">
+              {t('study_layout.quarantine_entry_source', {
+                device: entry.randomDeviceId,
+                latest: formatDisplayDateTime(entry.lastOccurredAt),
+                participant: entry.participantId,
+              })}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {(data.entries.length > shown.length || data.deviceCount > listedDevices) && (
+        <p className="mt-2">{t('study_layout.quarantine_more')}</p>
+      )}
+      <Button asChild className="mt-3" size="sm" variant="outline">
+        <Link to={`/studies/${encodeURIComponent(studyId)}/participants`}>{t('study_layout.quarantine_open')}</Link>
+      </Button>
+    </section>
   );
 }

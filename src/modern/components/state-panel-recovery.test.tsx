@@ -152,6 +152,8 @@ describe('query error recovery', () => {
       'GET /chronicle/api/web/limits/study/recovery': () => Response.json(null),
       [`GET ${studyPath}/settings/type/DataCollection`]: () => Response.json({ modules: {} }),
       [`GET ${studyPath}/participants/stats`]: () => Response.json({}),
+      [`GET ${studyPath}/participants/android/diagnostics/quarantined`]: () =>
+        Response.json({ entries: [], deviceCount: 0 }),
       [`GET ${studyPath}/participants`]: () => Response.json(participants),
       [`GET ${studyPath}/pending-enrollments`]: () => Response.json([]),
       [`GET ${studyPath}/settings/audit`]: () => Response.json([]),
