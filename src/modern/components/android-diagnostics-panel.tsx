@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ANDROID_UPLOAD_ISSUE_CATEGORIES } from '@/generated/chronicle-contracts';
-import { translateCatalog, useTranslator } from '@/i18n';
+import { type Translator, translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDisplayDateTime, shiftCalendarDay, studyDay, studyNow } from '@/lib/format';
 import { ANDROID_DIAGNOSTIC_FAMILIES } from '@/lib/study-constants';
@@ -34,6 +34,16 @@ function categoryFor(code: string): DiagnosticCategory {
   return Object.hasOwn(ANDROID_UPLOAD_ISSUE_CATEGORIES, code)
     ? ANDROID_UPLOAD_ISSUE_CATEGORIES[code as keyof typeof ANDROID_UPLOAD_ISSUE_CATEGORIES]
     : 'data_loss';
+}
+
+/** Why rows were reported: the hold reason when the phone held them for review, otherwise the issue code. */
+export function diagnosticReasonLabel(
+  t: Translator['t'],
+  code: Pick<AndroidDiagnosticCodeSummary, 'issueCode' | 'captureHoldReason'>,
+): string {
+  return code.captureHoldReason
+    ? t(`participants.capture_hold_${code.captureHoldReason.toLowerCase()}`)
+    : translateCatalog(t, 'upload_issue', code.issueCode, code.issueCode);
 }
 
 function groupedCodes(codes: AndroidDiagnosticCodeSummary[]) {
@@ -112,10 +122,7 @@ function HistoryRow({ row }: { row: AndroidDiagnosticsHistoryRow }) {
                     key={`${code.issueCode}:${code.captureHoldReason ?? ''}`}
                     title={code.issueCode}
                   >
-                    {code.captureHoldReason
-                      ? t(`participants.capture_hold_${code.captureHoldReason.toLowerCase()}`)
-                      : translateCatalog(t, 'upload_issue', code.issueCode, code.issueCode)}{' '}
-                    · {code.count.toLocaleString()}
+                    {diagnosticReasonLabel(t, code)} · {code.count.toLocaleString()}
                   </li>
                 ))}
             </ul>
