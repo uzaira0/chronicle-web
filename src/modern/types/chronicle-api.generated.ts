@@ -4372,6 +4372,7 @@ export interface components {
         /** @description Invalid request parameters, headers or body. Malformed URI encodings may be rejected by the HTTP container before servlet dispatch. */
         BadRequest: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4382,6 +4383,7 @@ export interface components {
         /** @description Invalid request parameters, headers or body; or a batch the stored rows do not confirm. Then nothing was committed, `code` is UPLOAD_ROW_REJECTED and `rejectedRows` names the rows it was refused for; resend the others without them. */
         ExactReceiptBadRequest: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4392,6 +4394,7 @@ export interface components {
         /** @description Authentication is missing, invalid or expired. */
         Unauthorized: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4401,6 +4404,7 @@ export interface components {
         /** @description The caller is not permitted to access this resource. */
         Forbidden: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4410,6 +4414,7 @@ export interface components {
         /** @description The requested resource does not exist or is unavailable. */
         NotFound: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4419,6 +4424,7 @@ export interface components {
         /** @description The requested response media type is not supported. */
         NotAcceptable: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4428,6 +4434,7 @@ export interface components {
         /** @description The request conflicts with the current resource state. */
         Conflict: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4437,6 +4444,7 @@ export interface components {
         /** @description The request exceeded a rate limit; retry after the indicated delay. */
         TooManyRequests: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 /** @description Seconds until another request may be attempted. */
                 "Retry-After"?: number;
                 [name: string]: unknown;
@@ -4448,6 +4456,7 @@ export interface components {
         /** @description The service cannot verify collection timing. Retain unsent records and retry after clocks agree and any disputed collection boundary has been reviewed. */
         CollectionClockUnavailable: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4457,6 +4466,7 @@ export interface components {
         /** @description Settings changes conflict with active enrollment disclosure; pending attempts identify participants who can finish enrollment or have it cancelled. */
         StudyDisclosureConflict: {
             headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                 [name: string]: unknown;
             };
             content: {
@@ -4503,7 +4513,10 @@ export interface components {
         ifMatchSettingsRevision: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The release this server was bundled for: the self-host release's RELEASE_VERSION, which the release writes into docker-compose.yml. The backend sends it on every response. It is absent, never empty, when the deployment names no release. A phone sends the rows a server refused by name (UPLOAD_ROW_REJECTED) once more the first time it sees a release it has not seen. */
+        ServerRelease: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -5228,6 +5241,7 @@ export interface operations {
             /** @description The study-controlled disclosure and exact collection revision to review. */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5301,6 +5315,7 @@ export interface operations {
              */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5316,6 +5331,7 @@ export interface operations {
              */
             401: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5332,6 +5348,7 @@ export interface operations {
              */
             409: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5344,6 +5361,7 @@ export interface operations {
              */
             410: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5376,6 +5394,7 @@ export interface operations {
              */
             202: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5390,6 +5409,7 @@ export interface operations {
             /** @description The key is unknown or the attempt was never bound; the refusal is final. */
             410: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5419,6 +5439,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     /** @description Present for an active bound device when the server supports Screen Time capture sequences. */
                     "X-Chronicle-Screen-Time-Capture-Sequence"?: "1";
                     [name: string]: unknown;
@@ -5434,6 +5455,7 @@ export interface operations {
             /** @description The pending enrollment was cancelled; request a new invitation. */
             410: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5468,6 +5490,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -5509,6 +5532,7 @@ export interface operations {
             /** @description Accepted and deliberately discarded client event IDs */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5548,6 +5572,7 @@ export interface operations {
             /** @description Number of records uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5590,6 +5615,7 @@ export interface operations {
             /** @description Accepted and deliberately discarded sample IDs */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5632,6 +5658,7 @@ export interface operations {
             /** @description Accepted and deliberately discarded sample IDs */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5671,6 +5698,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5710,6 +5738,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5749,6 +5778,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5788,6 +5818,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5827,6 +5858,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5866,6 +5898,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5905,6 +5938,7 @@ export interface operations {
             /** @description Number of records uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5944,6 +5978,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -5983,6 +6018,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6022,6 +6058,7 @@ export interface operations {
             /** @description Number of snapshots uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6061,6 +6098,7 @@ export interface operations {
             /** @description Stored (accepted) and refused (discarded) diagnostic event IDs */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6100,6 +6138,7 @@ export interface operations {
             /** @description Number of records uploaded. The `X-Chronicle-Screen-Time-Schema` header names the highest record schema this server stores; a reply without it comes from a server that stores record schema 1 only. */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     /** @description The count covers every record committed by this batch or accepted as a retry. */
                     "X-Chronicle-Screen-Time-Receipt"?: "atomic-count-v1";
                     /** @description Highest `ScreenTimeUsageEnvelope.schemaVersion` this server stores. Schema 2 adds `deviceHour` and `categoryHour` records and the `firstPickupAt`, `longestActivityStart`, `longestActivityEnd`, `pickupsWithoutAppCount`, `screenTimeUpdatedAt` and `deviceModel` fields. */
@@ -6142,6 +6181,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -6179,6 +6219,7 @@ export interface operations {
             /** @description Number of samples uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6218,6 +6259,7 @@ export interface operations {
             /** @description Number of events uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6257,6 +6299,7 @@ export interface operations {
             /** @description Number of records uploaded */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -6322,6 +6365,7 @@ export interface operations {
             /** @description The study setting */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     /** @description The study's current settings revision, quoted (e.g. `"7"`). */
                     ETag?: string;
                     [name: string]: unknown;
@@ -6364,6 +6408,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     /** @description The study's settings revision after this write, quoted (e.g. `"8"`). */
                     ETag?: string;
                     [name: string]: unknown;
@@ -6381,6 +6426,7 @@ export interface operations {
              */
             412: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     /** @description The study's current settings revision, quoted. */
                     ETag?: string;
                     [name: string]: unknown;
@@ -8851,6 +8897,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9582,6 +9629,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9616,6 +9664,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9654,6 +9703,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
