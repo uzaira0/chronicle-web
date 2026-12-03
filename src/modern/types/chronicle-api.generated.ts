@@ -2334,8 +2334,10 @@ export interface components {
             timestamp?: string;
             path?: string;
             details?: string[];
-            /** @description Machine-readable refusal the client acts on, for example UPLOAD_ROW_REJECTED (a 400 caused by a row's own content), ENROLLMENT_CANCELLED or ENROLLMENT_STUDY_CHANGED. */
+            /** @description Machine-readable refusal the client acts on, for example UPLOAD_ROW_REJECTED (a 400 caused by a row's own content), ENROLLMENT_CANCELLED, ENROLLMENT_CODE_ALREADY_USED or ENROLLMENT_STUDY_CHANGED. */
             code?: string;
+            /** @description Only on an UPLOAD_ROW_REJECTED 400 of an exact-receipt upload whose stored rows did not confirm some rows. Names each such row once; the batch was rolled back because of them, so the client sets them aside and resends the others. The erasure-cutoff check runs before the insert, so a batch with BEFORE_ERASURE_CUTOFF rows lists only those. Absent on every other error, including UPLOAD_ROW_REJECTED refusals that name no single row. */
+            rejectedRows?: components["schemas"]["RejectedUploadRow"][];
             blockingParticipantIds?: string[];
             /**
              * Format: int64
@@ -2364,6 +2366,17 @@ export interface components {
             discardedIds: components["schemas"]["UploadReceiptIds"];
             /** @description Settings revision the rows were judged at; 0 from an endpoint that does not judge by revision. */
             settingsVersion: number;
+        };
+        RejectedUploadRow: {
+            /** @description The row's ID exactly as the client sent it (a sensor sample UUID, a battery sample ID). */
+            id: string;
+            /**
+             * @description ID_STORED_ELSEWHERE - a row with this ID exists for another study, participant or device, or where this device cannot read it, and this upload did not write it; a resend can never succeed. MISSING_AFTER_INSERT - the insert reported the row written but reading it back found nothing (a server fault). CONTENT_DIFFERS - the ID is stored for this study, participant and device with other content. BEFORE_ERASURE_CUTOFF - the row's capture time is missing or before the participant's data-erasure cutoff, so the server will not store it; keep the local original, but a resend never succeeds.
+             * @enum {string}
+             */
+            reason: "ID_STORED_ELSEWHERE" | "MISSING_AFTER_INSERT" | "CONTENT_DIFFERS" | "BEFORE_ERASURE_CUTOFF";
+            /** @description For CONTENT_DIFFERS, the first differing field by its upload JSON name. Sensor samples are compared in the order sensor, timestamp, timezone, x, y, z, w, accuracy, values; battery samples in the order timestamp, timezone, levelPercent, chargingState, plugType, health, temperatureDeciC, voltageMillivolts, producerVersion. Floats compare numerically (-0.0 equals 0.0). */
+            field?: string;
         };
         UploadReceiptIds: string[];
         /**
@@ -3633,6 +3646,16 @@ export interface components {
             /** @description Display rotation as a Surface.ROTATION_* ordinal (0..3); null if unavailable. */
             displayRotation?: number | null;
             /**
+             * Format: float
+             * @description Exact physical pixels per inch along the screen's X axis (DisplayMetrics.xdpi), unlike the screenDensityDpi bucket; screenWidthPixels / screenXdpi is the physical width in inches. Null if unavailable or sent by an app that predates it.
+             */
+            screenXdpi?: number | null;
+            /**
+             * Format: float
+             * @description Exact physical pixels per inch along the screen's Y axis (DisplayMetrics.ydpi); screenHeightPixels / screenYdpi is the physical height in inches. Null if unavailable.
+             */
+            screenYdpi?: number | null;
+            /**
              * @description Device/API-specific reason exact finger coordinates are unavailable to Chronicle's non-interfering collector; null on legacy clients.
              * @enum {string|null}
              */
@@ -3642,6 +3665,7 @@ export interface components {
             /** Format: date-time */
             reportedAt?: string | null;
         };
+        /** @description One upload of DeviceActivity records. `schemaVersion` names the record shape: 1 allows `application` and `webDomain` records without the schema 2 fields; 2 also allows `deviceHour` and `categoryHour` records and the schema 2 fields. A record that needs schema 2 in a schema-1 envelope is a row defect. */
         ScreenTimeUsageEnvelope: {
             /** @default 1 */
             schemaVersion: number;
@@ -3652,7 +3676,7 @@ export interface components {
             generatedAt: string;
             records: components["schemas"]["ScreenTimeUsageRecord"][];
         };
-        /** @description One DeviceActivity App & Web Usage total of one app or web domain over one observation window. An `application` record names the app (`appName` or `bundleIdentifier`) and no `webDomain`; a `webDomain` record has a non-null `webDomain` (including an empty string supplied by Apple) and neither app label. Category labels are independent of row kind. The server refuses any other record as a row defect. Send both capture sequence fields together only when the enrolled server advertises support in the X-Chronicle-Screen-Time-Capture-Sequence header on the v4 device status response. */
+        /** @description One DeviceActivity App & Web Usage total over one observation window. An `application` record names the app (`appName` or `bundleIdentifier`) and no `webDomain`; a `webDomain` record has a non-null `webDomain` (including an empty string supplied by Apple) and neither app label; for both, category labels are independent of row kind. Record schema 2 adds a `deviceHour` record (the whole phone's hour: no labels, and the only record that may carry `firstPickupAt`, `longestActivityStart`/`longestActivityEnd` (both or neither, end after start) and `pickupsWithoutAppCount`) and a `categoryHour` record (only `categoryName`, non-blank). `screenTimeUpdatedAt` and `deviceModel` may appear on any schema 2 record. The server refuses any other record as a row defect. Send both capture sequence fields together only when the enrolled server advertises support in the X-Chronicle-Screen-Time-Capture-Sequence header on the v4 device status response. */
         ScreenTimeUsageRecord: {
             /** Format: uuid */
             id: string;
@@ -3667,7 +3691,7 @@ export interface components {
              */
             captureSequence?: number;
             /** @enum {string} */
-            rowKind: "application" | "webDomain";
+            rowKind: "application" | "webDomain" | "deviceHour" | "categoryHour";
             /** Format: date-time */
             capturedAt: string;
             /** Format: date-time */
@@ -3682,6 +3706,16 @@ export interface components {
             durationSeconds: number;
             notificationCount?: number;
             pickupCount?: number;
+            /** Format: date-time */
+            firstPickupAt?: string;
+            /** Format: date-time */
+            longestActivityStart?: string;
+            /** Format: date-time */
+            longestActivityEnd?: string;
+            pickupsWithoutAppCount?: number;
+            /** Format: date-time */
+            screenTimeUpdatedAt?: string;
+            deviceModel?: string;
         };
         Candidate: {
             /** Format: uuid */
@@ -4299,6 +4333,16 @@ export interface components {
     responses: {
         /** @description Invalid request parameters, headers or body. Malformed URI encodings may be rejected by the HTTP container before servlet dispatch. */
         BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+                "text/html": string;
+            };
+        };
+        /** @description Invalid request parameters, headers or body; or a batch the stored rows do not confirm. Then nothing was committed, `code` is UPLOAD_ROW_REJECTED and `rejectedRows` names the rows it was refused for; resend the others without them. */
+        ExactReceiptBadRequest: {
             headers: {
                 [name: string]: unknown;
             };
@@ -5226,7 +5270,20 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
+            /**
+             * @description The invitation does not admit this attempt. With code ENROLLMENT_CODE_ALREADY_USED,
+             *     another enrollment attempt already used this invitation code: the participant needs a
+             *     new invitation. Without a code, the invitation credential is missing, invalid, revoked
+             *     or expired.
+             */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
@@ -5501,7 +5558,7 @@ export interface operations {
                     "application/json": components["schemas"]["UploadReceipt"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ExactReceiptBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
@@ -5543,7 +5600,7 @@ export interface operations {
                     "application/json": components["schemas"]["UploadReceipt"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ExactReceiptBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -6002,11 +6059,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Number of records uploaded */
+            /** @description Number of records uploaded. The `X-Chronicle-Screen-Time-Schema` header names the highest record schema this server stores; a reply without it comes from a server that stores record schema 1 only. */
             200: {
                 headers: {
                     /** @description The count covers every record committed by this batch or accepted as a retry. */
                     "X-Chronicle-Screen-Time-Receipt"?: "atomic-count-v1";
+                    /** @description Highest `ScreenTimeUsageEnvelope.schemaVersion` this server stores. Schema 2 adds `deviceHour` and `categoryHour` records and the `firstPickupAt`, `longestActivityStart`, `longestActivityEnd`, `pickupsWithoutAppCount`, `screenTimeUpdatedAt` and `deviceModel` fields. */
+                    "X-Chronicle-Screen-Time-Schema"?: number;
                     [name: string]: unknown;
                 };
                 content: {

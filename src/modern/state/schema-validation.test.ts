@@ -140,6 +140,8 @@ const AndroidDeviceSensorAvailabilitySchema = z.object({
   screenDensityDpi: z.number().nullable().optional(),
   screenHeightPixels: z.number().nullable().optional(),
   screenWidthPixels: z.number().nullable().optional(),
+  screenXdpi: z.number().nullable().optional(),
+  screenYdpi: z.number().nullable().optional(),
 });
 
 const StudyDurationSchema = z.object({
