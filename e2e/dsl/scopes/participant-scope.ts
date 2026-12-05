@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { type BrowserContext, request } from '@playwright/test';
-import { COLLECTION_MODULES } from '../../../src/modern/lib/study-constants';
+import { OFFERED_ANDROID_SOURCES } from '../../../src/modern/lib/study-constants';
 import type { components } from '../../../src/modern/types/chronicle-api.generated';
 import type { ApiClient } from '../di/api-client.js';
 import { apiGet, apiPost } from '../di/api-client.js';
@@ -57,7 +57,7 @@ export class ParticipantScope {
     };
     const preview = await apiGet<components['schemas']['EnrollmentPreviewResponse']>(
       mobileClient,
-      `${mobile}/enrollment-preview`,
+      `${mobile}/enrollment-preview?platform=android`,
       headers,
     );
     const secret = randomBytes(16).toString('hex');
@@ -91,8 +91,10 @@ export class ParticipantScope {
       mobileClient,
       `${mobile}/android/collection-ack`,
       {
-        acknowledgedModules: COLLECTION_MODULES.filter(
-          ({ value }) => preview.manifest.collectionSettings.modules?.[value]?.enabled,
+        // The research flavour collects every Android source, so it accepts every enabled one.
+        flavour: 'research',
+        acknowledgedSources: OFFERED_ANDROID_SOURCES.filter(
+          ({ value }) => preview.manifest.collectionSettings.sources[value]?.enabled,
         ).map(({ value }) => value),
         acknowledgedAt: new Date().toISOString(),
         settingsVersion: preview.manifest.settingsVersion,

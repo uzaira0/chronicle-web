@@ -7,6 +7,7 @@ const cardVariants = cva('eq-card rounded-lg border border-border bg-card shadow
   variants: {
     variant: {
       default: '',
+      table: 'max-lg:p-0',
       destructive: 'border-destructive/40',
       subtle: 'border-border/80',
       loading: 'animate-pulse',

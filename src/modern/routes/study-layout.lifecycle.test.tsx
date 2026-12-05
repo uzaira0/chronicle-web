@@ -59,10 +59,14 @@ test.each([false, true])(
           modules: { CHRONICLE_DATA_COLLECTION: {} },
           settings: {
             DataCollection: {
-              modules: {
-                usage_events: { enabled: true, required: true },
-                in_app_activity_class: { enabled: true, required: false },
+              version: 3,
+              android: {
+                sources: {
+                  android_usage_events: { enabled: true, required: true },
+                  android_usage_events_activity_class: { enabled: true, required: false },
+                },
               },
+              ios: { sources: {} },
             },
           },
         });
@@ -94,7 +98,7 @@ test.each([false, true])(
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit study' }));
     const dialog = await screen.findByRole('dialog');
-    let module = await within(dialog).findByRole('group', { name: 'In-App Activity collection mode' });
+    let module = await within(dialog).findByRole('group', { name: 'In-app screen names (Android) collection mode' });
     fireEvent.click(within(module).getByRole('radio', { name: 'Required' }));
     let save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
     await waitFor(() => expect(save.disabled).toBe(false));
@@ -120,7 +124,7 @@ test.each([false, true])(
         await refetch;
         refetch.unsubscribe();
       });
-      module = await within(dialog).findByRole('group', { name: 'In-App Activity collection mode' });
+      module = await within(dialog).findByRole('group', { name: 'In-app screen names (Android) collection mode' });
       save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
     }
     expect(save.disabled).toBe(true);
@@ -136,7 +140,9 @@ test.each([false, true])(
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const dataCollection = writes.find(({ setting }) => setting === 'DataCollection');
     if (!dataCollection) throw new Error('Save did not include the DataCollection settings');
-    expect((dataCollection.body.modules as Record<string, unknown>).in_app_activity_class).toMatchObject({
+    expect(
+      (dataCollection.body.android as { sources: Record<string, unknown> }).sources.android_usage_events_activity_class,
+    ).toMatchObject({
       enabled: true,
       required: true,
     });

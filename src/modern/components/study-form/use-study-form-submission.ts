@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { useRef, useState } from 'react';
+import { ANDROID_COLLECTION_SOURCE } from '@/generated/chronicle-contracts';
 import { type Translator, useTranslator } from '@/i18n';
 import { collectionNumberValidationProblems } from '@/lib/collection-numbers';
 import { isValidEmail } from '@/lib/data-validation';
@@ -9,7 +10,7 @@ import { DEFAULT_STUDY_TIME_ZONE, HEALTH_CONNECT_RECORD_TYPES, STUDY_FEATURES } 
 import {
   healthConnectScopeMissing,
   invalidStudyLimitFields,
-  playStoreUnsupportedModules,
+  requiredSourcesMissingFromPublicBuilds,
 } from '@/lib/study-form-helpers';
 import { type StudyFormData, studyFieldName } from '@/lib/study-form-model';
 import type { StudyFormDialogProps, StudyValidationProblem } from './types';
@@ -17,7 +18,7 @@ import type { StudyFormDialogProps, StudyValidationProblem } from './types';
 export type SubmitOutcome =
   | { type: 'ignored' }
   | { type: 'invalid'; fields: StudyValidationProblem[] }
-  | { type: 'needsPlayStoreConfirm' }
+  | { type: 'needsPublicBuildConfirm' }
   | { type: 'saved' }
   | { type: 'failed'; error: unknown };
 
@@ -57,10 +58,10 @@ function validateStudyForm(form: StudyFormData, t: Translator['t']) {
       fieldId: studyFieldName.policy(field),
       message,
     })),
-    ...(healthConnectScopeMissing(form.modules.health_connect)
+    ...(healthConnectScopeMissing(form.sources.android[ANDROID_COLLECTION_SOURCE.HEALTH_CONNECT])
       ? [
           {
-            fieldId: studyFieldName.healthConnect(HEALTH_CONNECT_RECORD_TYPES[0].value),
+            fieldId: studyFieldName.healthConnect(HEALTH_CONNECT_RECORD_TYPES[0]?.value ?? ''),
             message: t('study_form.hc_select_one'),
           },
         ]
@@ -90,11 +91,12 @@ export function useStudyFormSubmission({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submissionInFlight = useRef(false);
   const { contactError, validationProblems } = validateStudyForm(form, t);
-  const unsupportedPlayStoreModules = playStoreUnsupportedModules(form);
-  const submit = async (playStoreConfirmed = false): Promise<SubmitOutcome> => {
+  const requiredMissingFromPublicBuilds = requiredSourcesMissingFromPublicBuilds(form);
+  const submit = async (publicBuildsConfirmed = false): Promise<SubmitOutcome> => {
     if (!canAttemptSave || submissionInFlight.current) return { type: 'ignored' };
     if (validationProblems.length > 0) return { type: 'invalid', fields: validationProblems };
-    if (!playStoreConfirmed && unsupportedPlayStoreModules.length > 0) return { type: 'needsPlayStoreConfirm' };
+    if (!publicBuildsConfirmed && requiredMissingFromPublicBuilds.length > 0)
+      return { type: 'needsPublicBuildConfirm' };
     // Acquire the fence before awaiting: React state cannot stop same-turn double clicks.
     submissionInFlight.current = true;
     setIsSubmitting(true);
@@ -114,5 +116,5 @@ export function useStudyFormSubmission({
       setIsSubmitting(false);
     }
   };
-  return { submit, isSubmitting, contactError, validationProblems, unsupportedPlayStoreModules };
+  return { submit, isSubmitting, contactError, validationProblems, requiredMissingFromPublicBuilds };
 }

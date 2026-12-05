@@ -1,5 +1,5 @@
 import { buildStudyParticipantPolicy } from '../../../src/modern/lib/participant-policy';
-import { COLLECTION_MODULES, STUDY_SETTING_CLASSES } from '../../../src/modern/lib/study-constants';
+import { OFFERED_ANDROID_SOURCES, OFFERED_IOS_SOURCES, STUDY_SETTING_CLASSES } from '../../../src/modern/lib/study-constants';
 import { participantPolicyFixture } from '../../fixtures/study-form.js';
 import { e2eTitle } from '../util/scenario-ids.js';
 
@@ -47,9 +47,17 @@ export class DefaultTestDataProvider implements TestDataProvider {
       settings: {
         DataCollection: {
           '@class': STUDY_SETTING_CLASSES.DataCollection,
-          modules: Object.fromEntries(
-            COLLECTION_MODULES.map(({ value, defaultEnabled }) => [value, { enabled: defaultEnabled }]),
-          ),
+          version: 3,
+          android: {
+            sources: Object.fromEntries(
+              OFFERED_ANDROID_SOURCES.map(({ value, defaultEnabled }) => [value, { enabled: defaultEnabled }]),
+            ),
+          },
+          ios: {
+            sources: Object.fromEntries(
+              OFFERED_IOS_SOURCES.map(({ value, defaultEnabled }) => [value, { enabled: defaultEnabled }]),
+            ),
+          },
         },
         ParticipantPolicy: buildStudyParticipantPolicy(participantPolicyFixture(tag)),
       },

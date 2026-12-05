@@ -96,9 +96,8 @@ export function StudyParticipantPolicyFields({
     <details open={mode === 'create' || (showErrors && Object.keys(errors).length > 0)}>
       <summary className="cursor-pointer text-sm font-semibold">{t('policy_fields.legend')}</summary>
       <fieldset className="space-y-5 rounded-lg border border-border p-5">
-        <legend className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          {t('policy_fields.legend')}
-        </legend>
+        {/* The summary above shows this name; the legend only names the group for assistive technology. */}
+        <legend className="sr-only">{t('policy_fields.legend')}</legend>
         <FieldHint>{t('policy_fields.hint')}</FieldHint>
 
         <div className="grid gap-4 sm:grid-cols-2">

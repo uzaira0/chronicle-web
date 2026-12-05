@@ -149,7 +149,7 @@ it.each([
       await store
         .dispatch(
           studyOperationsApi.endpoints.downloadParticipantData.initiate({
-            dataType: 'UploadDiagnostics',
+            dataType: 'AndroidUploadDiagnostics',
             participantIds: selection(['p1', 'p2']),
             studyId: 's1',
             startDate,
@@ -161,7 +161,7 @@ it.each([
       expect(fetched).not.toHaveBeenCalled();
       expect(forms).toHaveLength(1);
       expect(forms[0]?.action).toBe('/chronicle/api/web/study/s1/participants/data');
-      expect(forms[0]?.fields).toMatchObject({ dataType: 'UploadDiagnostics', startDate: start, endDate: end });
+      expect(forms[0]?.fields).toMatchObject({ dataType: 'AndroidUploadDiagnostics', startDate: start, endDate: end });
     } finally {
       fetched.mockRestore();
       submit.mockRestore();
@@ -178,7 +178,7 @@ it('reports browser download refusal in the mutation', async () => {
   try {
     const result = await store.dispatch(
       studyOperationsApi.endpoints.downloadParticipantData.initiate({
-        dataType: 'UsageEvents',
+        dataType: 'AndroidUsageEvents',
         participantIds: selection(['p1']),
         studyId: 's1',
         timeZone: 'UTC',

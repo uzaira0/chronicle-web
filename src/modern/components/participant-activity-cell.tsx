@@ -88,7 +88,7 @@ export function ParticipantActivityCell({
         const idle = daysSince(stream.last, now);
         const stale = idle !== null && idle >= IDLE_AFTER_DAYS[stream.unit];
         return (
-          <div className="flex items-baseline gap-2 text-xs" key={stream.label}>
+          <div className="flex flex-wrap items-baseline gap-2 text-xs lg:flex-nowrap" key={stream.label}>
             <span className="w-14 shrink-0 font-medium">{stream.label}</span>
             <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{streamCount(stream, t)}</span>
             <span

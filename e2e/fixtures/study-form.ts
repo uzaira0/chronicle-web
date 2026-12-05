@@ -2,14 +2,15 @@ import type { Locator, Page } from '@playwright/test';
 
 import { EMPTY_PARTICIPANT_POLICY_FORM, type ParticipantPolicyForm } from '../../src/modern/lib/participant-policy';
 
-export const PILOT_MODULES: ReadonlySet<string> = new Set([
-  'usage_events',
-  'in_app_activity_class',
-  'device_lifecycle',
-  'user_identification',
-  'upload_telemetry',
-  'sensor_availability',
-  'battery_telemetry',
+/** The Android sources the pilot study collects; it collects no iOS source. */
+export const PILOT_ANDROID_SOURCES: ReadonlySet<string> = new Set([
+  'android_usage_events',
+  'android_usage_events_activity_class',
+  'android_device_lifecycle',
+  'android_user_identification',
+  'android_upload_diagnostics',
+  'android_sensor_availability',
+  'android_battery',
 ]);
 
 function policyFields(

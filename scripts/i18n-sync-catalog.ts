@@ -11,9 +11,12 @@ import {
   ANDROID_DIAGNOSTIC_FAMILIES,
   ANDROID_SENSOR_TYPES,
   ANDROID_UPLOAD_ISSUES,
-  COLLECTION_MODULE_GROUP_ORDER,
-  COLLECTION_MODULES,
+  COLLECTION_PLATFORM_ORDER,
+  COLLECTION_SOURCE_GROUP_ORDER,
+  type CollectionSourceDescriptor,
   HEALTH_CONNECT_RECORD_TYPES,
+  OFFERED_SOURCES,
+  privacyClassLabel,
   STUDY_FEATURES,
 } from '../src/modern/lib/study-constants';
 
@@ -27,18 +30,29 @@ function entries(pairs: ReadonlyArray<readonly [string, string]>): Record<string
 
 /** The English `catalog` namespace, generated from the presentation constants. */
 export function buildCatalog(): Record<string, Record<string, string>> {
+  // Both platforms' offered sources in form order; source ids carry their platform, so one key space holds both.
+  const sources: readonly CollectionSourceDescriptor[] = COLLECTION_PLATFORM_ORDER.flatMap(
+    (platform): readonly CollectionSourceDescriptor[] => OFFERED_SOURCES[platform],
+  );
   return {
     android_sensor: entries(ANDROID_SENSOR_TYPES.map(({ label, value }) => [value, label] as const)),
-    data_type: entries(PARTICIPANT_DATA_TYPE_OPTIONS.map(({ label, value }) => [value, label] as const)),
+    // A source's export is shown under the source's name (catalog.source), so only the other exports are listed here.
+    data_type: entries(
+      PARTICIPANT_DATA_TYPE_OPTIONS.flatMap(({ label, source, value }) => (source ? [] : [[value, label] as const])),
+    ),
     diagnostic_family: entries(ANDROID_DIAGNOSTIC_FAMILIES.map(({ label, value }) => [value, label] as const)),
     feature: entries(STUDY_FEATURES.map(({ label, value }) => [value, label] as const)),
-    group: entries(COLLECTION_MODULE_GROUP_ORDER.map((group) => [group, group] as const)),
+    group: entries(COLLECTION_SOURCE_GROUP_ORDER.map((group) => [group, group] as const)),
     health_connect: entries(HEALTH_CONNECT_RECORD_TYPES.map(({ label, value }) => [value, label] as const)),
-    module: entries(COLLECTION_MODULES.map(({ label, value }) => [value, label] as const)),
-    module_description: entries(COLLECTION_MODULES.map(({ description, value }) => [value, description] as const)),
     privacy_class: entries(
-      [...new Set(COLLECTION_MODULES.map(({ privacyClass }) => privacyClass))].map((cls) => [cls, cls] as const),
+      [...new Set(sources.map(({ privacyClass }) => privacyClass))].map((cls) => [cls, privacyClassLabel(cls)] as const),
     ),
+    source: entries(sources.map(({ label, value }) => [value, label] as const)),
+    source_feature: entries(sources.map(({ feature, value }) => [value, feature] as const)),
+    source_permission: entries(
+      sources.flatMap(({ permission, value }) => (permission ? [[value, permission] as const] : [])),
+    ),
+    source_records: entries(sources.map(({ records, value }) => [value, records] as const)),
     upload_issue: entries(ANDROID_UPLOAD_ISSUES.map(({ label, value }) => [value, label] as const)),
   };
 }

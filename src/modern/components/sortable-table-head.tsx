@@ -22,18 +22,19 @@ export function SortableTableHead<K extends string>({
   return (
     <TableHead
       aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      role="columnheader"
       {...(className ? { className } : {})}
     >
       <button
         className={cn(
-          'flex min-h-11 items-center gap-1 hover:text-foreground',
+          'flex min-h-11 items-center gap-1 text-left hover:text-foreground max-lg:flex-wrap',
           active ? 'text-foreground' : 'text-muted-foreground',
         )}
         onClick={() => onSort(sortKey)}
         type="button"
       >
-        {children}
-        <ArrowUpDown aria-hidden="true" className={cn('h-3 w-3', !active && 'opacity-40')} />
+        <span className="min-w-0 wrap-anywhere">{children}</span>
+        <ArrowUpDown aria-hidden="true" className={cn('h-3 w-3 shrink-0', !active && 'opacity-40')} />
       </button>
     </TableHead>
   );

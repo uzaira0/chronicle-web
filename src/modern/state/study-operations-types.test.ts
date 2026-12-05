@@ -15,14 +15,14 @@ it('normalizes consent modules from the generated catalog and ignores unknown va
       candidate: { id: 'c-1' },
       participationStatus: 'ENROLLED',
       consentState: {
-        declinedRequiredModules: ['usage_events', 'unknown_module', null],
-        modulesAwaitingDecision: ['sensor_availability', 12, {}, 'unknown_module'],
+        declinedRequiredSources: ['android_usage_events', 'unknown_source', null],
+        sourcesAwaitingDecision: ['ios_screen_time', 12, {}, 'unknown_source', 'usage_events'],
       },
     },
   ]);
   expect(participant?.consentState).toEqual({
-    declinedRequiredModules: ['usage_events'],
-    modulesAwaitingDecision: ['sensor_availability'],
+    declinedRequiredSources: ['android_usage_events'],
+    sourcesAwaitingDecision: ['ios_screen_time'],
   });
 });
 

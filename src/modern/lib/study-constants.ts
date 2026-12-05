@@ -1,19 +1,35 @@
-// Canonical domain value sets (module ids, feature ids, sensor types and
-// their ordering/defaults) come from the generated LinkML contract module. This file owns
-// ONLY web presentation: labels, descriptions, grouping, and which values the UI offers.
+// Canonical domain value sets (collection source ids, their platform, API, permission, options, builds,
+// defaults, export types, feature ids, sensor types) come from the generated LinkML contract module. This file
+// owns ONLY web presentation: labels, plain-words descriptions, grouping, and which values the UI offers.
 import {
-  type ActiveCollectionModuleId,
+  type ActiveAndroidCollectionSource,
+  type ActiveIosCollectionSource,
+  ANDROID_COLLECTION_SOURCE,
+  ANDROID_COLLECTION_SOURCE_CONTRACTS,
   ANDROID_SENSOR_MAPPINGS,
   type ANDROID_UPLOAD_ISSUE_CATEGORIES,
+  type AndroidCollectionSource,
+  type AndroidFlavour,
   type AndroidSensorType,
   COLLECTION_DEFAULT_INTERVAL_SECONDS,
+  COLLECTION_DEFAULT_IOS_KEEP_RUNNING_WITH_LOCATION,
+  COLLECTION_DEFAULT_IOS_PEDOMETER_BIN_SECONDS,
+  COLLECTION_DEFAULT_IOS_SOUND_PERIOD_SECONDS,
+  COLLECTION_DEFAULT_IOS_SOUND_WINDOW_SECONDS,
+  COLLECTION_DEFAULT_IOS_USER_IDENTIFICATION_THRESHOLD_MINUTES,
   COLLECTION_DEFAULT_SENSOR_DUTY_ACTIVE_SECONDS,
   COLLECTION_DEFAULT_SENSOR_DUTY_PERIOD_SECONDS,
   COLLECTION_DEFAULT_SENSOR_RATE_HZ,
-  COLLECTION_MODULE_CONTRACTS,
-  COLLECTION_MODULE_ID,
-  INTERVAL_GATED_COLLECTION_MODULE_IDS,
-  PLAY_STORE_BUILD_COLLECTION_MODULE_IDS,
+  type CollectionPlatform,
+  type CollectionPrivacyClass,
+  HEALTH_CONNECT_RECORD_TYPES as HEALTH_CONNECT_RECORD_TYPE_IDS,
+  type HealthConnectRecordType,
+  INTERVAL_GATED_ANDROID_COLLECTION_SOURCES,
+  IOS_COLLECTION_SOURCE,
+  IOS_COLLECTION_SOURCE_CONTRACTS,
+  type IosBuild,
+  type IosCollectionSource,
+  type ParticipantDataType,
   STUDY_DEFAULT_WITHDRAWAL_MODE,
   type StudyFeature,
   type WithdrawalMode,
@@ -22,8 +38,8 @@ import {
 // The study features the web UI offers as toggles. Web-owned selection (presentation),
 // but every literal must be a generated StudyFeature — `satisfies` breaks the build if
 // the contract renames or drops one.
-// Per-sensor modules under CHRONICLE_DATA_COLLECTION carry their own sampling policy
-// and participant consent.
+// Each collection source under CHRONICLE_DATA_COLLECTION carries its own policy and
+// participant consent.
 const OFFERED_STUDY_FEATURES = [
   'CHRONICLE_DATA_COLLECTION',
   'CHRONICLE_SURVEYS',
@@ -33,8 +49,8 @@ const OFFERED_STUDY_FEATURES = [
 export type StudyModule = (typeof OFFERED_STUDY_FEATURES)[number];
 
 // Web-owned labels for the offered study features (exhaustive by construction).
-// "Data collection", not "Android data collection": the DataCollection setting is
-// read by both platforms, each realizing the modules it can.
+// "Data collection", not "Android data collection": the DataCollection setting has an
+// android section and an ios section.
 const STUDY_FEATURE_LABELS: Record<StudyModule, string> = {
   CHRONICLE_DATA_COLLECTION: 'Data collection',
   CHRONICLE_SURVEYS: 'Custom surveys',
@@ -45,393 +61,630 @@ export const STUDY_FEATURES: ReadonlyArray<{ label: string; value: StudyModule }
   (value) => ({ label: STUDY_FEATURE_LABELS[value], value }),
 );
 
-// Stable HealthConnectRecordType wire ids from chronicle-models. The web owns only
-// presentation labels; the values sent to the server stay lowercase snake_case.
-export const HEALTH_CONNECT_RECORD_TYPES = [
-  { label: 'Steps', value: 'steps' },
-  { label: 'Distance', value: 'distance' },
-  { label: 'Heart rate', value: 'heart_rate' },
-  { label: 'Total calories burned', value: 'total_calories_burned' },
-  { label: 'Active calories burned', value: 'active_calories_burned' },
-  { label: 'Floors climbed', value: 'floors_climbed' },
-  { label: 'Resting heart rate', value: 'resting_heart_rate' },
-  { label: 'Oxygen saturation', value: 'oxygen_saturation' },
-  { label: 'Respiratory rate', value: 'respiratory_rate' },
-  { label: 'Sleep sessions and stages', value: 'sleep' },
-  { label: 'Exercise sessions', value: 'exercise' },
-  { label: 'Heart-rate variability', value: 'heart_rate_variability' },
-  { label: 'Body temperature', value: 'body_temperature' },
-  { label: 'Skin temperature', value: 'skin_temperature' },
-] as const;
+// Labels for the generated HealthConnectRecordType wire ids (exhaustive over the ontology's list).
+// The values sent to the server stay the generated lowercase snake_case ids, in ontology order.
+const HEALTH_CONNECT_RECORD_TYPE_LABELS: Record<HealthConnectRecordType, string> = {
+  steps: 'Steps',
+  distance: 'Distance',
+  heart_rate: 'Heart rate',
+  total_calories_burned: 'Total calories burned',
+  active_calories_burned: 'Active calories burned',
+  floors_climbed: 'Floors climbed',
+  resting_heart_rate: 'Resting heart rate',
+  oxygen_saturation: 'Oxygen saturation',
+  respiratory_rate: 'Respiratory rate',
+  sleep: 'Sleep sessions and stages',
+  exercise: 'Exercise sessions',
+  heart_rate_variability: 'Heart-rate variability',
+  body_temperature: 'Body temperature',
+  skin_temperature: 'Skin temperature',
+};
 
-export type HealthConnectRecordType = (typeof HEALTH_CONNECT_RECORD_TYPES)[number]['value'];
+export type { HealthConnectRecordType };
 
-const HEALTH_CONNECT_RECORD_TYPE_LABELS = new Map<string, string>(
-  HEALTH_CONNECT_RECORD_TYPES.map(({ label, value }) => [value, label]),
-);
+export const HEALTH_CONNECT_RECORD_TYPES: ReadonlyArray<{ label: string; value: HealthConnectRecordType }> =
+  HEALTH_CONNECT_RECORD_TYPE_IDS.map((value) => ({ label: HEALTH_CONNECT_RECORD_TYPE_LABELS[value], value }));
 
 export function isKnownHealthConnectRecordType(value: string): value is HealthConnectRecordType {
-  return HEALTH_CONNECT_RECORD_TYPE_LABELS.has(value);
+  return Object.hasOwn(HEALTH_CONNECT_RECORD_TYPE_LABELS, value);
 }
 
 export function healthConnectRecordTypeLabel(value: string): string {
-  return (
-    HEALTH_CONNECT_RECORD_TYPE_LABELS.get(value) ??
-    value
-      .replace(/_/g, ' ')
-      .toLowerCase()
-      .replace(/\b\w/g, (character) => character.toUpperCase())
-  );
+  return isKnownHealthConnectRecordType(value)
+    ? HEALTH_CONNECT_RECORD_TYPE_LABELS[value]
+    : value
+        .replace(/_/g, ' ')
+        .toLowerCase()
+        .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
-// Active data collection module ids — the generated ActiveCollectionModuleId union from
-// chronicle-models. Each is the stable lowercase snake_case wire id used as a key in
-// AndroidDataCollectionSetting.modules; never a raw display string. Planned inactive
-// modules are excluded from this selectable union by the contract itself.
-export type CollectionModuleId = ActiveCollectionModuleId;
+// ---------------------------------------------------------------------------------------------------------------
+// Collection sources: one platform API each (docs/design/per-platform-collection-sources.md). A study's
+// DataCollection setting has an android section and an ios section, and each accepts only its own platform's ids.
+// ---------------------------------------------------------------------------------------------------------------
 
-export type CollectionModuleDescriptor = {
-  // Operational module the study cannot switch off: the Play and Amazon apps refuse to
-  // enroll a study that does not disclose it (server rejects the write too, see
-  // validateClientSupportedCollectionPolicy). Rendered as "Always on" in the form.
-  alwaysOn?: boolean;
-  consentGated: boolean;
-  defaultEnabled: boolean;
-  description: string;
-  // The collapsible signal group this module is rendered under in the study form
-  // (one of COLLECTION_MODULE_GROUP_ORDER). Every descriptor belongs to exactly one group.
-  group: string;
-  label: string;
-  privacyClass: string;
-  value: CollectionModuleId;
-  // For a per-sensor hardware module: the AndroidSensorType (camelCase) this module
-  // collects. Present only on the sensor_* modules; drives their per-sensor rate/duty UI
-  // and the sensorPolicy written for them.
-  sensorType?: AndroidSensorType;
+export type { AndroidCollectionSource, AndroidFlavour, CollectionPlatform, IosBuild, IosCollectionSource };
+
+/** A source the dashboard offers: an active source of either platform. The id prefix names the platform. */
+export type CollectionSourceId = ActiveAndroidCollectionSource | ActiveIosCollectionSource;
+export type { ActiveAndroidCollectionSource, ActiveIosCollectionSource };
+
+type ActiveAndroidContract = Extract<(typeof ANDROID_COLLECTION_SOURCE_CONTRACTS)[number], { readonly active: true }>;
+type ActiveIosContract = Extract<(typeof IOS_COLLECTION_SOURCE_CONTRACTS)[number], { readonly active: true }>;
+
+/** The ontology options an active Android source accepts. Each one has a form control (collection-fields.tsx). */
+export type OfferedAndroidOption = ActiveAndroidContract['options'][number];
+/** The ontology options an active iOS source accepts. Each one has a form control (collection-fields.tsx). */
+export type OfferedIosOption = ActiveIosContract['options'][number];
+
+/** The build of each platform that ships publicly: Google Play ships the open flavour; the App Store build. */
+export const PUBLIC_BUILDS = { android: 'open', ios: 'app_store' } as const satisfies {
+  android: AndroidFlavour;
+  ios: IosBuild;
 };
 
-// The collapsible group labels, in render order, for the study form's data-collection
-// section. Every CollectionModuleDescriptor.group is one of these.
-export const COLLECTION_MODULE_GROUP_ORDER: ReadonlyArray<string> = [
+// The collapsible group labels, in render order, inside each platform section of the study form.
+export const COLLECTION_SOURCE_GROUP_ORDER = [
   'Usage & Behavior',
   'Audio',
   'Device State',
   'Health',
   'Diagnostics & Capability',
   'Hardware Sensors',
-];
+] as const;
+export type CollectionSourceGroup = (typeof COLLECTION_SOURCE_GROUP_ORDER)[number];
 
-// Web-owned presentation for each active module: label, description, group, and the
-// human-readable privacy class string. Canonical facts (defaultEnabled, android sensor
-// mapping) are joined in from the generated contract below — never hand-written here.
-// Order is the render order within the study form (relevance order for the per-sensor
-// modules, mirroring the generated ANDROID_SENSOR_MAPPINGS displayOrder).
-const COLLECTION_MODULE_PRESENTATION = [
+type SourcePresentation = {
+  readonly value: CollectionSourceId;
+  /** The source's name. */
+  readonly label: string;
+  /** What one row records, in plain words. */
+  readonly records: string;
+  /** The platform feature it reads, in plain words (the exact API is the contract's `api`). */
+  readonly feature: string;
+  /** What the participant grants, in plain words; null when the contract's permission is None. */
+  readonly permission: string | null;
+  readonly group: CollectionSourceGroup;
+  /**
+   * An operational source the study cannot switch off: the Google Play and Amazon apps refuse to enroll a study
+   * that does not disclose it, and the server rejects the write too. Rendered as "Always on" in the form.
+   */
+  readonly alwaysOn?: true;
+};
+
+const USAGE_ACCESS = 'Usage access, turned on in Android settings';
+const NOTIFICATION_ACCESS = 'Notification access for Chronicle, turned on in Android settings';
+const ANDROID_USAGE_HISTORY = 'Android app usage history';
+const ANDROID_HARDWARE_SENSOR = 'Android hardware sensor';
+const PHYSICAL_ACTIVITY = 'Physical activity';
+const MOTION_AND_FITNESS = 'Motion & Fitness';
+
+// Web-owned presentation for each active source of each platform: name, what one row records, the platform
+// feature in plain words, the permission in plain words and the form group. Canonical facts (platform, API,
+// builds, options, defaults, privacy class, export type) are joined in from the generated contract below and
+// never hand-written here. Order does not matter: sources render in the generated contract order.
+const COLLECTION_SOURCE_PRESENTATION = [
   {
-    value: COLLECTION_MODULE_ID.usage_events,
-    label: 'App Usage Events',
+    value: ANDROID_COLLECTION_SOURCE.USAGE_EVENTS,
+    label: 'App usage events',
+    records:
+      'Each app moving to or from the foreground, and each screen on, screen off, lock and unlock, with its time.',
+    feature: ANDROID_USAGE_HISTORY,
+    permission: USAGE_ACCESS,
     group: 'Usage & Behavior',
-    privacyClass: 'Behavioral metadata',
-    description: 'Foreground app usage and interaction events.',
   },
   {
-    value: COLLECTION_MODULE_ID.device_lifecycle,
-    label: 'Device Lifecycle',
+    value: ANDROID_COLLECTION_SOURCE.USAGE_EVENTS_ACTIVITY_CLASS,
+    label: 'In-app screen names',
+    records: 'The name of the screen open inside the app, added to each app usage event. Never the text on the screen.',
+    feature: ANDROID_USAGE_HISTORY,
+    permission: USAGE_ACCESS,
+    group: 'Usage & Behavior',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.DEVICE_LIFECYCLE,
+    label: 'Device lifecycle',
+    records:
+      'Charger connected or disconnected, battery low or okay, low memory, battery saver on or off, and network connected or disconnected, plus a snapshot of these at startup, app open and each sync.',
+    feature: 'Android system events for power, battery, memory and network',
+    permission: null,
     group: 'Device State',
-    privacyClass: 'Device-state metadata',
-    description: 'Power, boot, and shutdown lifecycle events.',
   },
   {
-    value: COLLECTION_MODULE_ID.user_identification,
-    label: 'User Identification',
+    value: ANDROID_COLLECTION_SOURCE.USER_IDENTIFICATION,
+    label: 'User identification',
+    records:
+      'Who is using the phone, answered by the participant on a prompt after each unlock. The answer labels the app usage that follows.',
+    feature: 'A Chronicle notification after each unlock',
+    permission: 'Notifications',
     group: 'Diagnostics & Capability',
-    privacyClass: 'Local participant label',
-    description: 'On-device participant labelling for shared devices.',
   },
   {
-    value: COLLECTION_MODULE_ID.upload_telemetry,
-    label: 'Upload Telemetry',
+    value: ANDROID_COLLECTION_SOURCE.UPLOAD_DIAGNOSTICS,
+    label: 'Upload diagnostics',
+    records: 'Daily counts of upload, queue and capture problems, and why the app last stopped. No participant data.',
+    feature: 'Android app exit history and Chronicle’s own upload counts',
+    permission: null,
     group: 'Diagnostics & Capability',
-    privacyClass: 'Operational diagnostics',
-    description: 'Upload success/failure diagnostics (no participant content).',
     alwaysOn: true,
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_availability,
-    label: 'Sensor Availability',
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_AVAILABILITY,
+    label: 'Sensor availability',
+    records: 'Which sensors the phone has, plus its screen size, pixel density and rotation.',
+    feature: 'Android sensor and display information',
+    permission: null,
     group: 'Diagnostics & Capability',
-    privacyClass: 'Device capability',
-    description: 'Which sensors the device hardware exposes.',
   },
   {
-    value: COLLECTION_MODULE_ID.questionnaire,
-    label: 'Questionnaire',
+    value: ANDROID_COLLECTION_SOURCE.QUESTIONNAIRE,
+    label: 'Questionnaire reminders',
+    records:
+      'No data rows. Reminders that open the study’s questionnaire; the answers are saved by the questionnaire form.',
+    feature: 'Android alarms and notifications',
+    permission: 'Notifications',
     group: 'Usage & Behavior',
-    privacyClass: 'Behavioral metadata',
-    description: 'Scheduling of questionnaire deep-link notifications.',
   },
   {
-    value: COLLECTION_MODULE_ID.battery_telemetry,
-    label: 'Battery Telemetry',
+    value: ANDROID_COLLECTION_SOURCE.BATTERY,
+    label: 'Battery',
+    records:
+      'Battery level, charging status, charger type, health, temperature and voltage, once per collection interval.',
+    feature: 'Android battery status',
+    permission: null,
     group: 'Device State',
-    privacyClass: 'Device-state metadata',
-    description: 'Battery level, charging state, and power events.',
   },
   {
-    value: COLLECTION_MODULE_ID.interaction_events,
-    label: 'Interaction Events',
-    group: 'Usage & Behavior',
-    privacyClass: 'Interaction metadata',
-    description:
-      'Where taps, scrolls, and focus changes land — the on-screen bounds of the element, a derived screen region, the element role, and the foreground app — via an Accessibility service. Content-free: never the text of what you tap, and not the exact finger position.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.in_app_activity_class,
-    label: 'In-App Activity',
-    group: 'Usage & Behavior',
-    privacyClass: 'Behavioral metadata',
-    description:
-      'Which screen within an app is open (the app activity/screen name), added to the app-usage log at the same resolution. Opt-in. Content-free — the screen name, never on-screen text.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.audio_activity,
-    label: 'Audio Status',
-    group: 'Audio',
-    privacyClass: 'Behavioral metadata',
-    description:
-      'Which app is producing audio, plus playback state, headphone/output route, and volume. Mic-free — never any audio content or microphone capture.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.audio_content,
-    label: 'Audio Metadata',
-    group: 'Audio',
-    privacyClass: 'Media content',
-    description:
-      'The playing track’s title, artist, and album from the active media session. Opt-in — track metadata only, never the audio itself.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.notification_activity,
-    label: 'Notification Activity',
-    group: 'Usage & Behavior',
-    privacyClass: 'Behavioral metadata',
-    description:
-      'Per-app notification counts and categories (posted/removed). Content-free — never the text or title of a notification.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.sleep,
-    label: 'Sleep',
-    group: 'Health',
-    privacyClass: 'Health metrics',
-    description:
-      'Sleep periods and confidence from Android’s on-device Sleep API. Content-free and mic-free — a sleep label plus coarse light/motion levels, never raw sensor data.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.activity_recognition,
-    label: 'Activity Recognition',
-    group: 'Usage & Behavior',
-    privacyClass: 'Behavioral metadata',
-    description:
-      'The detected activity (still, walking, running, in-vehicle…) from Android’s on-device classifier. Content-free — an activity label plus confidence, never raw sensors or location.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.health_connect,
-    label: 'Health Connect',
-    group: 'Health',
-    privacyClass: 'Health metrics',
-    description:
-      'Health metrics (steps, distance, heart rate…) the participant’s own apps/wearables have written to the system Health Connect store. Read-only; nothing is written back.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.connectivity_state,
-    label: 'Connectivity State',
-    group: 'Device State',
-    privacyClass: 'Device-state metadata',
-    description:
-      'Network transport (Wi-Fi/cellular) plus metered/validated flags. No SSID, BSSID, IP, or cell identifiers — never a location proxy.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.app_network_usage,
-    label: 'App Network Usage',
-    group: 'Usage & Behavior',
-    privacyClass: 'Behavioral metadata',
-    description:
-      'Per-app data volume (bytes sent/received) over time buckets. Volume counts only — never payloads, destinations, domains, or URLs.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.device_settings,
-    label: 'Device Settings',
-    group: 'Device State',
-    privacyClass: 'Device-state metadata',
-    description:
-      'A snapshot of device toggles (dark mode, font scale, Do-Not-Disturb, battery saver, thermal state…). Content-free and identity-free — how the device is configured, never what the participant does.',
-  },
-  // Per-sensor hardware modules — each is required/optional/unavailable with its own
-  // sampling rate + duty cycle (per-sensor consent redesign). All physical telemetry,
-  // default off (opt-in only). Declaration order here is NOT the render order: the
-  // sensor tail of COLLECTION_MODULES is sorted by the generated
-  // ANDROID_SENSOR_MAPPINGS.displayOrder below, so a chronicle-models reorder
-  // propagates without touching this file.
-  {
-    value: COLLECTION_MODULE_ID.sensor_accelerometer,
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_ACCELEROMETER,
     label: 'Accelerometer',
+    records: 'Device motion and acceleration along 3 axes.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'Device motion and acceleration along 3 axes.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_light,
-    label: 'Light Sensor',
-    group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'The ambient light level around the device.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.sensor_proximity,
-    label: 'Proximity Sensor',
-    group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'Whether something is near the screen.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.sensor_screen_orientation,
-    label: 'Screen Orientation',
-    group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'The screen orientation (portrait or landscape).',
-  },
-  {
-    value: COLLECTION_MODULE_ID.sensor_step_counter,
-    label: 'Step Counter',
-    group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'The number of steps taken.',
-  },
-  {
-    value: COLLECTION_MODULE_ID.sensor_gyroscope,
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_GYROSCOPE,
     label: 'Gyroscope',
+    records: 'Rotation and angular velocity.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'Rotation and angular velocity.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_magnetometer,
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_MAGNETOMETER,
     label: 'Magnetometer',
+    records: 'Magnetic field and compass heading.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'Magnetic field and compass heading.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_gravity,
-    label: 'Gravity Sensor',
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_GRAVITY,
+    label: 'Gravity sensor',
+    records: 'The direction and magnitude of gravity.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'The direction and magnitude of gravity.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_linear_acceleration,
-    label: 'Linear Acceleration',
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_LINEAR_ACCELERATION,
+    label: 'Linear acceleration',
+    records: 'Acceleration with gravity removed.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'Acceleration with gravity removed.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_rotation_vector,
-    label: 'Rotation Vector',
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_ROTATION_VECTOR,
+    label: 'Rotation vector',
+    records: 'The device’s orientation in space.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'The device’s orientation in space.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_significant_motion,
-    label: 'Significant Motion',
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_STEP_COUNTER,
+    label: 'Step counter',
+    records: 'The number of steps taken.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: PHYSICAL_ACTIVITY,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'When the device undergoes significant motion.',
   },
   {
-    value: COLLECTION_MODULE_ID.sensor_tilt_detector,
-    label: 'Tilt Detector',
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_LIGHT,
+    label: 'Light sensor',
+    records: 'The ambient light level around the device.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
     group: 'Hardware Sensors',
-    privacyClass: 'Physical telemetry',
-    description: 'When the device is tilted.',
   },
-] as const satisfies ReadonlyArray<{
-  alwaysOn?: boolean;
-  description: string;
-  group: string;
-  label: string;
-  privacyClass: string;
-  value: CollectionModuleId;
-}>;
+  {
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_PROXIMITY,
+    label: 'Proximity sensor',
+    records: 'Whether something is near the screen.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
+    group: 'Hardware Sensors',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_SIGNIFICANT_MOTION,
+    label: 'Significant motion',
+    records: 'When the device undergoes significant motion.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
+    group: 'Hardware Sensors',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_TILT_DETECTOR,
+    label: 'Tilt detector',
+    records: 'When the device is tilted.',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
+    group: 'Hardware Sensors',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.SENSOR_SCREEN_ORIENTATION,
+    label: 'Screen orientation',
+    records: 'The screen orientation (portrait or landscape).',
+    feature: ANDROID_HARDWARE_SENSOR,
+    permission: null,
+    group: 'Hardware Sensors',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.ACCESSIBILITY_INTERACTION,
+    label: 'Interaction events',
+    records:
+      'Taps, long presses, scrolls, focus and selection: the element’s role, its position on the screen and the app. Never any text.',
+    feature: 'Chronicle’s accessibility service',
+    permission: 'Accessibility access for Chronicle, turned on in Android settings',
+    group: 'Usage & Behavior',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.AUDIO_ACTIVITY,
+    label: 'Audio status',
+    records:
+      'Which app plays audio, the playback state, the output (such as headphones), the volume and calls. Never the microphone.',
+    feature: 'Android audio and media session status',
+    permission: NOTIFICATION_ACCESS,
+    group: 'Audio',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.AUDIO_CONTENT,
+    label: 'Audio metadata',
+    records: 'Title, artist, album and length of the media the participant plays. Never the audio itself.',
+    feature: 'Android active media sessions',
+    permission: NOTIFICATION_ACCESS,
+    group: 'Audio',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.NOTIFICATION_ACTIVITY,
+    label: 'Notification activity',
+    records:
+      'Each notification posted or removed: the app, its category, its importance and whether it is ongoing. Never its text or title.',
+    feature: 'Chronicle’s notification listener',
+    permission: NOTIFICATION_ACCESS,
+    group: 'Usage & Behavior',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.SLEEP_SEGMENTS,
+    label: 'Sleep',
+    records: 'Sleep periods, and how confident the phone is about each sleep reading.',
+    feature: 'Google Play services sleep detection',
+    permission: PHYSICAL_ACTIVITY,
+    group: 'Health',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.ACTIVITY_RECOGNITION,
+    label: 'Activity recognition',
+    records: 'The start and end of being still, walking, running, on foot, cycling or in a vehicle.',
+    feature: 'Google Play services activity detection',
+    permission: PHYSICAL_ACTIVITY,
+    group: 'Usage & Behavior',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.HEALTH_CONNECT,
+    label: 'Health Connect',
+    records:
+      'Health Connect records of the types selected below, written there by the participant’s own apps and devices. Nothing is written back.',
+    feature: 'Android Health Connect',
+    permission: 'Health Connect read access for each selected record type, and reading in the background',
+    group: 'Health',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.CONNECTIVITY,
+    label: 'Connectivity',
+    records:
+      'The network type (Wi-Fi or mobile) and whether it is metered and working, once per collection interval. No network names or addresses.',
+    feature: 'Android network status',
+    permission: null,
+    group: 'Device State',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.APP_NETWORK_USAGE,
+    label: 'App network usage',
+    records:
+      'Bytes each app sent and received over Wi-Fi and mobile data, per collection interval. Never contents or destinations.',
+    feature: 'Android network usage statistics',
+    permission: USAGE_ACCESS,
+    group: 'Usage & Behavior',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.DEVICE_SETTINGS,
+    label: 'Device settings',
+    records:
+      'Display, sound, Do Not Disturb, power, temperature, accessibility, location switch and storage settings, once per collection interval.',
+    feature: 'Android system settings',
+    permission: null,
+    group: 'Device State',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.SCREEN_TIME,
+    label: 'Screen Time',
+    records: 'Hourly Screen Time for each app, website, category and the whole phone.',
+    feature: 'Apple Screen Time',
+    permission: 'Screen Time access',
+    group: 'Usage & Behavior',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.SCREEN_STATE,
+    label: 'Screen and lock state',
+    records:
+      'Each time the display turns on or off and the phone locks or unlocks, plus rows marking when monitoring started and stopped.',
+    feature: 'iOS lock and display notifications',
+    permission: 'Location: Always, asked only while “Keep running with location” is on',
+    group: 'Device State',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.MOTION_ACTIVITY,
+    label: 'Motion activity',
+    records:
+      'Periods of being stationary, walking, running, in a vehicle or cycling, with confidence, from the phone’s last 7 days.',
+    feature: 'Apple Core Motion activity history',
+    permission: MOTION_AND_FITNESS,
+    group: 'Usage & Behavior',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.PEDOMETER,
+    label: 'Pedometer',
+    records: 'Steps, distance, floors climbed and pace for each time bin.',
+    feature: 'Apple Core Motion pedometer',
+    permission: MOTION_AND_FITNESS,
+    group: 'Hardware Sensors',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.BATTERY,
+    label: 'Battery',
+    records: 'Battery level, charging state and Low Power Mode, each time one of them changes.',
+    feature: 'iOS battery status',
+    permission: null,
+    group: 'Device State',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.NETWORK_PATH,
+    label: 'Network path',
+    records:
+      'Whether the phone is online, which connections it uses (Wi-Fi, cellular, wired) and whether the connection is expensive or constrained, each time this changes.',
+    feature: 'Apple network path monitor',
+    permission: null,
+    group: 'Device State',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.SOUND_CLASSIFICATION,
+    label: 'Sound classification',
+    records:
+      'Labels for the kinds of sound heard (such as speech, music or traffic), with confidence, for short microphone windows. No audio is kept.',
+    feature: 'Apple Sound Analysis, on the phone',
+    permission: 'Microphone; the sound is classified on the phone and never kept',
+    group: 'Audio',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.USER_IDENTIFICATION,
+    label: 'User identification',
+    records:
+      'Who is using the phone, answered by the participant on an in-app prompt after a set amount of use, from a Shortcuts action, or when they choose.',
+    feature: 'A Chronicle prompt',
+    permission: 'Notifications, and Screen Time access for the usage trigger',
+    group: 'Diagnostics & Capability',
+  },
+] as const satisfies ReadonlyArray<SourcePresentation>;
 
-// Compile-time exhaustiveness: every active module id in the generated contract must have
-// a presentation entry above (and, being typed CollectionModuleId, no retired id can appear).
-type PresentedModuleId = (typeof COLLECTION_MODULE_PRESENTATION)[number]['value'];
+// Compile-time exhaustiveness: every active source id of either platform in the generated contract must have a
+// presentation entry above (and, being typed CollectionSourceId, no reserved or unknown id can appear).
+type PresentedSourceId = (typeof COLLECTION_SOURCE_PRESENTATION)[number]['value'];
 type AssertNever<T extends never> = T;
-/** @public Compile-time proof that every active module has presentation. */
-export type _EveryActiveModuleHasPresentation = AssertNever<Exclude<ActiveCollectionModuleId, PresentedModuleId>>;
+/** @public Compile-time proof that every active Android and iOS source has presentation. */
+export type _EveryActiveSourceHasPresentation = AssertNever<Exclude<CollectionSourceId, PresentedSourceId>>;
 
-const CONTRACT_BY_MODULE_ID = new Map(COLLECTION_MODULE_CONTRACTS.map((contract) => [contract.id, contract]));
+// Web-owned labels for every generated privacy class (exhaustive over the contract's union).
+const PRIVACY_CLASS_LABELS: Record<CollectionPrivacyClass, string> = {
+  BEHAVIORAL_METADATA: 'Behavioral metadata',
+  DEVICE_STATE_METADATA: 'Device-state metadata',
+  PHYSICAL_TELEMETRY: 'Physical telemetry',
+  LOCAL_PARTICIPANT_LABEL: 'Local participant label',
+  OPERATIONAL_DIAGNOSTICS: 'Operational diagnostics',
+  DEVICE_CAPABILITY: 'Device capability',
+  MEDIA_CONTENT: 'Media content',
+  INTERACTION_METADATA: 'Interaction metadata',
+  GAZE_TELEMETRY: 'Gaze telemetry',
+  SCREEN_CONTENT: 'Screen content',
+  PRECISE_LOCATION: 'Precise location',
+  HEALTH_METRICS: 'Health metrics',
+  COMMUNICATION_METADATA: 'Communication metadata',
+};
 
-const SENSOR_TYPE_BY_MODULE_ID = new Map<string, AndroidSensorType>(
-  ANDROID_SENSOR_MAPPINGS.map((mapping) => [mapping.collectionModuleId, mapping.androidSensorType]),
-);
-
-const SENSOR_DISPLAY_ORDER = new Map<string, number>(
-  ANDROID_SENSOR_MAPPINGS.map((mapping) => [mapping.collectionModuleId, mapping.displayOrder]),
-);
-
-// Render order: non-sensor modules in declaration order, then the per-sensor modules
-// sorted by the generated displayOrder — the contract owns sensor relevance order.
-const ORDERED_PRESENTATION = [
-  ...COLLECTION_MODULE_PRESENTATION.filter((presentation) => !SENSOR_DISPLAY_ORDER.has(presentation.value)),
-  ...COLLECTION_MODULE_PRESENTATION.filter((presentation) => SENSOR_DISPLAY_ORDER.has(presentation.value)).sort(
-    (left, right) => (SENSOR_DISPLAY_ORDER.get(left.value) ?? 0) - (SENSOR_DISPLAY_ORDER.get(right.value) ?? 0),
-  ),
-];
-
-// Per-module descriptors for the study form's data-collection toggles: web presentation
-// joined with the generated contract facts. `defaultEnabled` and `sensorType` come from
-// chronicle-models via the generated module — they are never hand-written here.
-export const COLLECTION_MODULES: ReadonlyArray<CollectionModuleDescriptor> = ORDERED_PRESENTATION.map(
-  (presentation) => {
-    const contract = CONTRACT_BY_MODULE_ID.get(presentation.value);
-    if (!contract) {
-      throw new Error(`[study-constants] no generated contract for collection module '${presentation.value}'`);
-    }
-    const sensorType = SENSOR_TYPE_BY_MODULE_ID.get(presentation.value);
-    return {
-      ...presentation,
-      consentGated: contract.consentGated,
-      defaultEnabled: contract.activeDefaultEnabled,
-      ...(sensorType ? { sensorType } : {}),
-    };
-  },
-);
-
-/** Match Android's defaults for omitted entries while preserving explicit opt-outs. */
-export function collectionModuleEnabled(
-  module: Pick<CollectionModuleDescriptor, 'value' | 'defaultEnabled'>,
-  settings: Readonly<Record<string, { enabled?: boolean } | undefined>>,
-): boolean {
-  return settings[module.value]?.enabled ?? module.defaultEnabled;
+/** A privacy class's English label: the catalog source a language table overrides. */
+export function privacyClassLabel(privacyClass: CollectionPrivacyClass): string {
+  return PRIVACY_CLASS_LABELS[privacyClass];
 }
 
-// Default per-sensor sampling policy, as form strings (generated from the LinkML contract).
+type SourceDescriptorBase = Omit<SourcePresentation, 'value' | 'alwaysOn'> & {
+  readonly alwaysOn: boolean;
+  /** The exact platform API, from the ontology. */
+  readonly api: string;
+  readonly consentGated: boolean;
+  readonly defaultEnabled: boolean;
+  /** Hardware or an OS service some phones lack: a build that collects it may still report it unavailable. */
+  readonly deviceDependent: boolean;
+  /** The source's own export type; null for a source that uploads no rows. */
+  readonly exportType: ParticipantDataType | null;
+  readonly privacyClass: CollectionPrivacyClass;
+  /**
+   * Whether the source can be Required. Only consent-gated sources can: the server counts a required decline
+   * only for them (CollectionSettings effectiveRequiredSources), so Required is not offered for the others.
+   */
+  readonly requiredAllowed: boolean;
+  /** Whether the platform's public build (PUBLIC_BUILDS) collects it. */
+  readonly publicBuild: boolean;
+};
+
+export type AndroidSourceDescriptor = SourceDescriptorBase & {
+  readonly platform: 'android';
+  readonly value: ActiveAndroidCollectionSource;
+  /** The Android flavours that collect it (the ontology's `flavours`). */
+  readonly builds: readonly AndroidFlavour[];
+  readonly options: readonly OfferedAndroidOption[];
+  /** The one hardware sensor an android_sensor_* source samples; null for every other source. */
+  readonly sensorType: AndroidSensorType | null;
+};
+
+export type IosSourceDescriptor = SourceDescriptorBase & {
+  readonly platform: 'ios';
+  readonly value: ActiveIosCollectionSource;
+  /** The iOS builds that collect it (the ontology's `builds`). */
+  readonly builds: readonly IosBuild[];
+  readonly options: readonly OfferedIosOption[];
+};
+
+export type CollectionSourceDescriptor = AndroidSourceDescriptor | IosSourceDescriptor;
+
+const PRESENTATION_BY_SOURCE = new Map<string, SourcePresentation>(
+  COLLECTION_SOURCE_PRESENTATION.map((presentation) => [presentation.value, presentation]),
+);
+
+function presentationOf(id: CollectionSourceId) {
+  const presentation = PRESENTATION_BY_SOURCE.get(id);
+  if (!presentation) throw new Error(`[study-constants] no presentation for collection source '${id}'`);
+  const { alwaysOn, value: _value, ...rest } = presentation;
+  return { ...rest, alwaysOn: alwaysOn ?? false };
+}
+
+function descriptorBase(contract: ActiveAndroidContract | ActiveIosContract, publicBuild: boolean) {
+  return {
+    ...presentationOf(contract.id),
+    api: contract.api,
+    consentGated: contract.consentGated,
+    defaultEnabled: contract.defaultEnabled,
+    deviceDependent: contract.deviceDependent,
+    exportType: contract.exportType,
+    privacyClass: contract.privacyClass,
+    requiredAllowed: contract.consentGated,
+    publicBuild,
+  };
+}
+
+const isActiveAndroid = (
+  contract: (typeof ANDROID_COLLECTION_SOURCE_CONTRACTS)[number],
+): contract is ActiveAndroidContract => contract.active;
+const isActiveIos = (contract: (typeof IOS_COLLECTION_SOURCE_CONTRACTS)[number]): contract is ActiveIosContract =>
+  contract.active;
+
+const SENSOR_DISPLAY_ORDER = new Map<string, number>(
+  ANDROID_SENSOR_MAPPINGS.map((mapping) => [mapping.collectionSource, mapping.displayOrder]),
+);
+
+// Android sources in the generated contract order, the per-sensor sources by the generated displayOrder (the
+// contract owns sensor relevance order). Array.prototype.sort is stable, so non-sensors keep contract order.
+export const OFFERED_ANDROID_SOURCES: ReadonlyArray<AndroidSourceDescriptor> =
+  ANDROID_COLLECTION_SOURCE_CONTRACTS.filter(isActiveAndroid)
+    .map(
+      (contract): AndroidSourceDescriptor => ({
+        ...descriptorBase(contract, (contract.flavours as readonly AndroidFlavour[]).includes(PUBLIC_BUILDS.android)),
+        platform: 'android',
+        value: contract.id,
+        builds: contract.flavours,
+        options: contract.options,
+        sensorType: contract.androidSensorType,
+      }),
+    )
+    .sort(
+      (left, right) => (SENSOR_DISPLAY_ORDER.get(left.value) ?? -1) - (SENSOR_DISPLAY_ORDER.get(right.value) ?? -1),
+    );
+
+// iOS sources in the generated contract order.
+export const OFFERED_IOS_SOURCES: ReadonlyArray<IosSourceDescriptor> = IOS_COLLECTION_SOURCE_CONTRACTS.filter(
+  isActiveIos,
+).map(
+  (contract): IosSourceDescriptor => ({
+    ...descriptorBase(contract, (contract.builds as readonly IosBuild[]).includes(PUBLIC_BUILDS.ios)),
+    platform: 'ios',
+    value: contract.id,
+    builds: contract.builds,
+    options: contract.options,
+  }),
+);
+
+/** The offered sources of each platform: a section accepts only its own platform's ids. */
+export const OFFERED_SOURCES: {
+  readonly android: typeof OFFERED_ANDROID_SOURCES;
+  readonly ios: typeof OFFERED_IOS_SOURCES;
+} = { android: OFFERED_ANDROID_SOURCES, ios: OFFERED_IOS_SOURCES };
+
+export const COLLECTION_PLATFORM_ORDER = ['android', 'ios'] as const satisfies readonly CollectionPlatform[];
+
+const SOURCE_BY_ID = new Map<string, CollectionSourceDescriptor>(
+  [...OFFERED_ANDROID_SOURCES, ...OFFERED_IOS_SOURCES].map((source) => [source.value, source]),
+);
+
+/** The offered source with this id, or undefined for a reserved or unknown id. */
+export function collectionSource(id: string): CollectionSourceDescriptor | undefined {
+  return SOURCE_BY_ID.get(id);
+}
+
+/** The platform an id belongs to: every source id starts with its platform. Null for an id of neither. */
+export function collectionSourcePlatform(id: string): CollectionPlatform | null {
+  if (id.startsWith('android_')) return 'android';
+  if (id.startsWith('ios_')) return 'ios';
+  return null;
+}
+
+/** A source's stored entry in its platform section, as read; only the fields the read views need are typed. */
+export type StoredSourceSetting = { enabled?: boolean; required?: boolean } & Record<string, unknown>;
+
+/** Enabled as the device reads it: an entry's own `enabled`, else the ontology default for an omitted source. */
+export function collectionSourceEnabled(
+  source: Pick<CollectionSourceDescriptor, 'defaultEnabled'>,
+  stored: StoredSourceSetting | undefined,
+): boolean {
+  return stored?.enabled ?? source.defaultEnabled;
+}
+
+/** Required as the server counts it: enabled, consent-gated and marked required. */
+export function collectionSourceRequired(
+  source: Pick<CollectionSourceDescriptor, 'defaultEnabled' | 'requiredAllowed'>,
+  stored: StoredSourceSetting | undefined,
+): boolean {
+  return source.requiredAllowed && collectionSourceEnabled(source, stored) && stored?.required === true;
+}
+
+// Default option values, as form strings (generated from the LinkML contract's COLLECTION_DEFAULT_* constants).
 export const DEFAULT_SENSOR_RATE_HZ = String(COLLECTION_DEFAULT_SENSOR_RATE_HZ);
 export const DEFAULT_SENSOR_DUTY_ACTIVE = String(COLLECTION_DEFAULT_SENSOR_DUTY_ACTIVE_SECONDS);
 export const DEFAULT_SENSOR_DUTY_PERIOD = String(COLLECTION_DEFAULT_SENSOR_DUTY_PERIOD_SECONDS);
-
-// The pull/periodic modules whose collection interval (CollectionCadence.intervalSeconds)
-// the Android side actually honors. Only these get the per-module "Collection interval"
-// control in the study form; every other module ignores it. Generated from the same
-// chronicle-models list the device gates on (CollectionCadenceModules).
-export const INTERVAL_CONFIGURABLE_MODULES: ReadonlySet<CollectionModuleId> = new Set<CollectionModuleId>(
-  INTERVAL_GATED_COLLECTION_MODULE_IDS,
-);
-
-// Default collection interval (seconds) for an interval-configurable module, as a form string.
 export const DEFAULT_COLLECTION_INTERVAL_SECONDS = String(COLLECTION_DEFAULT_INTERVAL_SECONDS);
+export const DEFAULT_IOS_PEDOMETER_BIN_SECONDS = String(COLLECTION_DEFAULT_IOS_PEDOMETER_BIN_SECONDS);
+export const DEFAULT_IOS_SOUND_WINDOW_SECONDS = String(COLLECTION_DEFAULT_IOS_SOUND_WINDOW_SECONDS);
+export const DEFAULT_IOS_SOUND_PERIOD_SECONDS = String(COLLECTION_DEFAULT_IOS_SOUND_PERIOD_SECONDS);
+export const DEFAULT_IOS_USER_IDENTIFICATION_THRESHOLD_MINUTES = String(
+  COLLECTION_DEFAULT_IOS_USER_IDENTIFICATION_THRESHOLD_MINUTES,
+);
+export const DEFAULT_IOS_KEEP_RUNNING_WITH_LOCATION: boolean = COLLECTION_DEFAULT_IOS_KEEP_RUNNING_WITH_LOCATION;
+
+// The Android sources whose collection interval (collectionCadence.intervalSeconds) the phone honors. Only these get
+// the "Collection interval" control. Read from the ontology's intervalGated annotation, as Android's
+// ExpansionPullSchedule.INTERVAL_GATED_SOURCES is.
+export const INTERVAL_CONFIGURABLE_SOURCES: ReadonlySet<AndroidCollectionSource> = new Set<AndroidCollectionSource>(
+  INTERVAL_GATED_ANDROID_COLLECTION_SOURCES,
+);
 
 // Web-owned display labels for Android sensor types (exhaustive over the generated
 // AndroidSensorType union, including retired vendor sensors that are never offered).
@@ -450,8 +703,7 @@ const ANDROID_SENSOR_LABELS: Record<AndroidSensorType, string> = {
   screenOrientation: 'Screen Orientation',
 };
 
-// Active sensors in generated relevance order (ANDROID_SENSOR_MAPPINGS.displayOrder, which
-// mirrors SensorCollectionModules.byType).
+// Active sensors in generated relevance order (ANDROID_SENSOR_MAPPINGS.displayOrder).
 export const ANDROID_SENSOR_TYPES: ReadonlyArray<{ label: string; value: AndroidSensorType }> =
   ANDROID_SENSOR_MAPPINGS.slice()
     .sort((left, right) => left.displayOrder - right.displayOrder)
@@ -464,20 +716,11 @@ export type { WithdrawalMode };
 export const DEFAULT_WITHDRAWAL_MODE: WithdrawalMode = STUDY_DEFAULT_WITHDRAWAL_MODE;
 export const DEFAULT_STUDY_TIME_ZONE = 'UTC';
 
-const PLAY_STORE_BUILD_MODULES = new Set<string>(PLAY_STORE_BUILD_COLLECTION_MODULE_IDS);
-
-/** Whether the Play Store Android app collects this module; a study enabling one it does not cannot enroll Play participants. */
-export function isPlayStoreBuildModule(moduleId: string): boolean {
-  return PLAY_STORE_BUILD_MODULES.has(moduleId);
-}
-
 export const STUDY_SETTING_CLASSES = {
   AppUsageSurvey: 'com.openlattice.chronicle.study.AppUsageSurveySetting',
   Withdrawal: 'com.openlattice.chronicle.study.StudyWithdrawalSetting',
   TimeUseDiary: 'com.openlattice.chronicle.timeusediary.TimeUseDiarySettings',
-  AndroidSensor: 'com.openlattice.chronicle.android.AndroidSensorSetting',
-  InteractionPolicy: 'com.openlattice.chronicle.collection.InteractionPolicy',
-  DataCollection: 'com.openlattice.chronicle.collection.AndroidDataCollectionSetting',
+  DataCollection: 'com.openlattice.chronicle.collection.CollectionSettings',
   ParticipantPolicy: 'com.openlattice.chronicle.study.StudyParticipantPolicy',
 } as const;
 

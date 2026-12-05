@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { PARTICIPANT_DATA_TYPES } from '@/generated/chronicle-contracts';
 import english from '@/i18n/en/translation.json';
 import { PARTICIPANT_DATA_TYPE_OPTIONS } from '@/lib/participant-data-types';
@@ -36,6 +36,13 @@ await mock.module('@/state/study-operations-api', () => ({
 
 const { DownloadParticipantDataModal } = await import('./download-participant-data-modal');
 
+/** An export's button inside its platform's group: both platforms have a Battery and a User identification. */
+function exportButton(group: 'android' | 'ios' | 'other', name: string) {
+  const element = document.querySelector<HTMLElement>(`[data-export-platform="${group}"]`);
+  if (!element) throw new Error(`no ${group} export group`);
+  return within(element).getByRole<HTMLButtonElement>('button', { name });
+}
+
 function pickRange() {
   fireEvent.change(screen.getByLabelText(/^Start date/), { target: { value: '2026-09-01' } });
   fireEvent.change(screen.getByLabelText(/^End date/), { target: { value: '2026-09-07' } });
@@ -57,7 +64,7 @@ describe('DownloadParticipantDataModal export coverage', () => {
     const onClose = mock(() => undefined);
     downloadFailure = { status: 507, data: '' };
     render(<DownloadParticipantDataModal onClose={onClose} participantIds={['p1']} studyId="s1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Usage Events' }));
+    fireEvent.click(exportButton('android', 'App usage events'));
     pickRange();
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Download' })));
     expect(screen.getByText(`${english.common.download_failed} (status 507)`)).toBeTruthy();
@@ -68,8 +75,8 @@ describe('DownloadParticipantDataModal export coverage', () => {
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Download' })));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(downloadCalls).toEqual([
-      expect.objectContaining({ dataType: 'UsageEvents', startDate: '2026-09-01', endDate: '2026-09-07' }),
-      expect.objectContaining({ dataType: 'UsageEvents', startDate: '2026-09-01', endDate: '2026-09-07' }),
+      expect.objectContaining({ dataType: 'AndroidUsageEvents', startDate: '2026-09-01', endDate: '2026-09-07' }),
+      expect.objectContaining({ dataType: 'AndroidUsageEvents', startDate: '2026-09-01', endDate: '2026-09-07' }),
     ]);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
@@ -87,13 +94,13 @@ describe('DownloadParticipantDataModal export coverage', () => {
     expect(end.value).toBe('');
     expect(start.required).toBe(false);
     expect(end.required).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Usage Events' }));
+    fireEvent.click(exportButton('android', 'App usage events'));
     fireEvent.change(start, { target: { value: startDate } });
     fireEvent.change(end, { target: { value: endDate } });
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Download' });
     expect(button.disabled).toBe(false);
     await act(() => fireEvent.click(button));
-    expect(downloadCalls).toEqual([expect.objectContaining({ startDate, endDate, dataType: 'UsageEvents' })]);
+    expect(downloadCalls).toEqual([expect.objectContaining({ startDate, endDate, dataType: 'AndroidUsageEvents' })]);
   });
 
   // The server names an unnamed export; an English example name would show in every language.
@@ -104,7 +111,7 @@ describe('DownloadParticipantDataModal export coverage', () => {
 
   test('rejects reversed explicit dates', () => {
     render(<DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Usage Events' }));
+    fireEvent.click(exportButton('android', 'App usage events'));
     fireEvent.change(screen.getByLabelText(/^Start date/), { target: { value: '2026-09-07' } });
     fireEvent.change(screen.getByLabelText(/^End date/), { target: { value: '2026-09-06' } });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download' }).disabled).toBe(true);
@@ -120,10 +127,10 @@ describe('DownloadParticipantDataModal export coverage', () => {
     expect(downloadCalls).toHaveLength(0);
   });
   // Every data type is exported in days of the study zone, and the dialog names it.
-  test.each(['Upload Diagnostics', 'Usage Events'])('exports %s in the study time zone it names', async (label) => {
+  test.each(['Upload diagnostics', 'App usage events'])('exports %s in the study time zone it names', async (label) => {
     render(<DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />);
     expect(screen.getByText(/study time zone, America\/Santiago/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(exportButton('android', label));
     fireEvent.change(screen.getByLabelText(/^Start date/), { target: { value: '2026-04-05' } });
     fireEvent.change(screen.getByLabelText(/^End date/), { target: { value: '2026-09-06' } });
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
@@ -137,7 +144,7 @@ describe('DownloadParticipantDataModal export coverage', () => {
     render(<DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />);
     expect(screen.getByRole('status').textContent).toContain('Loading');
     expect(screen.queryByText(/study time zone/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Usage Events' }));
+    fireEvent.click(exportButton('android', 'App usage events'));
     pickRange();
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Download' });
     expect(button.disabled).toBe(true);
@@ -152,7 +159,7 @@ describe('DownloadParticipantDataModal export coverage', () => {
       expect(screen.getByRole('alert')).toBeTruthy();
       expect(screen.queryByRole('status')).toBeNull();
       expect(screen.queryByText(/study time zone/)).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Usage Events' }));
+      fireEvent.click(exportButton('android', 'App usage events'));
       pickRange();
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download' }).disabled).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -164,7 +171,7 @@ describe('DownloadParticipantDataModal export coverage', () => {
     render(
       <DownloadParticipantDataModal onClose={() => undefined} participantIds={['participant-1']} studyId="study-1" />,
     );
-    act(() => screen.getByRole('button', { name: 'Upload Diagnostics' }).click());
+    act(() => exportButton('android', 'Upload diagnostics').click());
     fireEvent.change(screen.getByLabelText(/^Start date/), { target: { value: '2025-01-01' } });
     fireEvent.change(screen.getByLabelText(/^End date/), { target: { value: '2026-02-05' } });
     act(() => screen.getByRole('button', { name: 'Download' }).click());
@@ -174,46 +181,58 @@ describe('DownloadParticipantDataModal export coverage', () => {
     expect(downloadCalls).toHaveLength(1);
     expect(downloadCalls[0]).toMatchObject({ startDate: '2025-01-01', endDate: '2026-02-05' });
   });
-  test('offers every server-backed participant export category with exact wire values', async () => {
+  test('offers one export per source under its platform, with exact wire values', async () => {
     render(
       <DownloadParticipantDataModal onClose={() => undefined} participantIds={['participant-1']} studyId="study-1" />,
     );
 
-    for (const label of [
-      'Usage Events',
-      'App Usage Survey',
-      'iOS Screen Time',
-      'Android Sensor',
-      'Sensor Availability',
-      'Battery Telemetry',
-      'Interaction Events',
-      'Audio Activity',
-      'Audio Content',
-      'Notification Activity',
-      'Sleep Events',
-      'Activity Recognition',
-      'Health Metrics',
-      'Connectivity State',
-      'App Network Usage',
-      'Device Settings',
-      'Upload Diagnostics',
-    ]) {
-      expect(screen.getByRole('button', { name: label })).toBeDefined();
+    for (const group of ['android', 'ios'] as const) {
+      const names = PARTICIPANT_DATA_TYPE_OPTIONS.filter((option) => option.platform === group).map(
+        (option) => option.label,
+      );
+      const element = document.querySelector<HTMLElement>(`[data-export-platform="${group}"]`);
+      if (!element) throw new Error(`no ${group} export group`);
+      expect(
+        within(element)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(names);
+    }
+    expect(
+      within(document.querySelector<HTMLElement>('[data-export-platform="other"]') as HTMLElement)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['App usage survey', english.download_modal.tud_label]);
+    // Each group is headed by its platform's name as written: a CSS case transform would print "IOS".
+    for (const [group, name] of [
+      ['android', 'Android'],
+      ['ios', 'iOS'],
+    ] as const) {
+      const label = document.querySelector(`[data-export-platform="${group}"] > p`);
+      expect(label?.textContent).toBe(name);
+      expect(label?.className).not.toMatch(/(^|\s)(uppercase|capitalize|first-letter:)/);
     }
 
-    act(() => screen.getByRole('button', { name: 'Device Settings' }).click());
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download' }).disabled).toBe(false);
-    pickRange();
-    act(() => screen.getByRole('button', { name: 'Download' }).click());
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(downloadCalls.at(-1)).toMatchObject({
-      dataType: 'DeviceSettings',
-      endDate: '2026-09-07',
-      startDate: '2026-09-01',
-      studyId: 'study-1',
-    });
+    for (const [group, name, dataType] of [
+      ['android', 'Device settings', 'AndroidDeviceSettings'],
+      ['android', 'Battery', 'AndroidBattery'],
+      ['ios', 'Battery', 'IosBattery'],
+      ['ios', 'Pedometer', 'IosPedometer'],
+    ] as const) {
+      act(() => exportButton(group, name).click());
+      expect(exportButton(group, name).getAttribute('aria-pressed')).toBe('true');
+      pickRange();
+      act(() => screen.getByRole('button', { name: 'Download' }).click());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(downloadCalls.at(-1)).toMatchObject({
+        dataType,
+        endDate: '2026-09-07',
+        startDate: '2026-09-01',
+        studyId: 'study-1',
+      });
+    }
   });
 
   test('offers retained diagnostics regardless of enabled collection modules', async () => {
@@ -221,26 +240,26 @@ describe('DownloadParticipantDataModal export coverage', () => {
       <DownloadParticipantDataModal onClose={() => undefined} participantIds={['participant-1']} studyId="study-1" />,
     );
 
-    act(() => screen.getByRole('button', { name: 'Upload Diagnostics' }).click());
+    act(() => exportButton('android', 'Upload diagnostics').click());
     pickRange();
     act(() => screen.getByRole('button', { name: 'Download' }).click());
     await act(async () => {
       await Promise.resolve();
     });
-    expect(downloadCalls.at(-1)).toMatchObject({ dataType: 'UploadDiagnostics', studyId: 'study-1' });
+    expect(downloadCalls.at(-1)).toMatchObject({ dataType: 'AndroidUploadDiagnostics', studyId: 'study-1' });
   });
 });
 
 test('retained export categories remain offered when collection is off', () => {
   render(<DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />);
-  for (const { label } of PARTICIPANT_DATA_TYPE_OPTIONS)
-    expect(screen.getByRole('button', { name: label })).toBeTruthy();
+  for (const { label, platform } of PARTICIPANT_DATA_TYPE_OPTIONS)
+    expect(exportButton(platform ?? 'other', label)).toBeTruthy();
 });
 
 test('any number of selected participants can download (results stream, nothing is capped)', async () => {
   const ids = Array.from({ length: 500 }, (_, index) => `p${index}`);
   render(<DownloadParticipantDataModal onClose={() => {}} participantIds={ids} studyId="s1" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Upload Diagnostics' }));
+  fireEvent.click(exportButton('android', 'Upload diagnostics'));
   pickRange();
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Download' });
   expect(button.disabled).toBe(false);

@@ -301,7 +301,7 @@ describe('AndroidDiagnosticsPanel', () => {
       await Promise.resolve();
     });
     expect(downloadCalls.at(-1)).toMatchObject({
-      dataType: 'UploadDiagnostics',
+      dataType: 'AndroidUploadDiagnostics',
       participantIds: ['participant-1'],
       startDate: '2026-09-01',
       studyId: 'study-1',

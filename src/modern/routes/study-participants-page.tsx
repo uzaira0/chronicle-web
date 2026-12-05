@@ -44,12 +44,17 @@ import {
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
-import { moduleNames, statusLabel, translateCatalog, useTranslator } from '@/i18n';
+import { platformName, sourceNames, statusLabel, translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage, isAlreadyRegisteredError } from '@/lib/errors';
 import { formatDisplayDateTime, parseDisplayDate } from '@/lib/format';
 import { PARTICIPANT_ID_RULE } from '@/lib/participant-links';
 import { canChangeEnrollment, getStatusVariant } from '@/lib/participant-status';
-import { ANDROID_SENSOR_TYPES, COLLECTION_MODULES } from '@/lib/study-constants';
+import {
+  ANDROID_SENSOR_TYPES,
+  type CollectionPlatform,
+  collectionSourceEnabled,
+  OFFERED_ANDROID_SOURCES,
+} from '@/lib/study-constants';
 import { useListSearchParams, useSearchParamsUpdate } from '@/lib/use-list-search-params';
 import {
   type AndroidDeviceSensorAvailability,
@@ -134,11 +139,18 @@ type DeviceInstanceSummary = {
   totalInstances: number;
 };
 
-function summarizeDeviceInstances(devices: StudyDeviceInstance[], unknownLabel: string): DeviceInstanceSummary {
+// SourceDeviceType on the server (Android, Ios; None before a device enrolls), matched without regard to case as
+// hasIosDevice does.
+const DEVICE_TYPE_PLATFORMS: Readonly<Record<string, CollectionPlatform>> = { android: 'android', ios: 'ios' };
+
+function summarizeDeviceInstances(
+  devices: StudyDeviceInstance[],
+  labelOf: (deviceType: string | undefined) => string,
+): DeviceInstanceSummary {
   const byLabel = new Map<string, DeviceInstanceTypeSummary>();
 
   for (const device of devices) {
-    const label = String(device.deviceType ?? unknownLabel);
+    const label = labelOf(device.deviceType);
     const existing = byLabel.get(label) ?? { instanceCount: 0, label };
     existing.instanceCount += 1;
     byLabel.set(label, existing);
@@ -220,6 +232,8 @@ function sensorBucketsForReport({
   selectedAndroidSensors: string[];
 }): SensorBuckets {
   const selectedSensors = new Set(selectedAndroidSensors);
+  // The server's current reading of consent rides on the newest decision from this device's platform.
+  const latestAndroid = acknowledgments.find((entry) => entry.platform === 'android');
   const buckets: SensorBuckets = {
     available: [],
     consented: [],
@@ -231,20 +245,22 @@ function sensorBucketsForReport({
   };
 
   for (const sensor of report.available) {
-    const moduleId = COLLECTION_MODULES.find((module) => module.sensorType === sensor)?.value;
-    // Decisions are deltas, newest first. An unrelated module toggle leaves this sensor's decision intact.
+    const sourceId = OFFERED_ANDROID_SOURCES.find((source) => source.sensorType === sensor)?.value;
+    // Decisions are deltas, newest first, and only Android decisions can be about an Android sensor. An unrelated
+    // source toggle leaves this sensor's decision intact.
     const acknowledgment = acknowledgments.find(
       (entry) =>
         entry.trigger === 'WITHDRAWAL' ||
-        [...entry.acknowledgedModules, ...(entry.declinedModules ?? []), ...(entry.unavailableModules ?? [])].some(
-          (id) => id === moduleId,
-        ),
+        (entry.platform === 'android' &&
+          [...entry.acknowledgedSources, ...(entry.declinedSources ?? []), ...(entry.unavailableSources ?? [])].some(
+            (id) => id === sourceId,
+          )),
     );
-    if (acknowledgment?.unavailableModules?.some((id) => id === moduleId)) {
+    if (acknowledgment?.unavailableSources?.some((id) => id === sourceId)) {
       if (!buckets.unavailable.includes(sensor)) buckets.unavailable.push(sensor);
     } else if (!hardwareSensorsEnabled || !selectedSensors.has(sensor)) {
       buckets.available.push(sensor);
-    } else if (moduleId && acknowledgments[0]?.currentConsentedModules?.includes(moduleId)) {
+    } else if (sourceId && latestAndroid?.currentConsentedSources?.includes(sourceId)) {
       buckets.consented.push(sensor);
     } else {
       buckets.notConsented.push(sensor);
@@ -295,12 +311,11 @@ function IosUploadStatusPanel({
     <div className="space-y-2 rounded-lg border border-border bg-card/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {t('participants.ios_upload_status')}
-          </p>
+          {/* No CSS uppercase: it would print iOS as IOS. */}
+          <p className="text-xs font-semibold text-muted-foreground">{t('participants.ios_upload_status')}</p>
           <p className="text-xs text-muted-foreground">{t('participants.ios_upload_note')}</p>
         </div>
-        <Badge variant={status?.lastCommittedAt ? 'success' : 'muted'}>
+        <Badge casing="natural" variant={status?.lastCommittedAt ? 'success' : 'muted'}>
           {status?.lastCommittedAt ? t('participants.receiving_data') : t('participants.no_committed_ios')}
         </Badge>
       </div>
@@ -366,7 +381,14 @@ function ParticipantExpandedDetails({
   selectedAndroidSensors: string[];
 }) {
   const { t } = useTranslator();
-  const deviceInstances = summarizeDeviceInstances(participantDevices, t('participants.unknown_device_type'));
+  // A platform by its name as written (iOS, not the wire value Ios); any other type as the server sent it.
+  const deviceInstances = summarizeDeviceInstances(participantDevices, (deviceType) => {
+    if (deviceType === undefined) return t('participants.unknown_device_type');
+    const key = deviceType.toLowerCase();
+    return Object.hasOwn(DEVICE_TYPE_PLATFORMS, key)
+      ? platformName(t, DEVICE_TYPE_PLATFORMS[key] as CollectionPlatform)
+      : deviceType;
+  });
   const sensorProfiles = dedupeSensorProfiles(participantSensors);
   const sensorReports = dedupeSensorReports(participantSensors);
 
@@ -387,7 +409,7 @@ function ParticipantExpandedDetails({
       ) : (
         <div className="flex flex-wrap gap-2">
           {deviceInstances.byType.map(({ instanceCount, label }) => (
-            <Badge key={label} variant="muted">
+            <Badge casing="natural" key={label} variant="muted">
               {t('participants.instance_badge', { label })}
               {instanceCount > 1 && <span className="ml-1 opacity-70">×{instanceCount}</span>}
             </Badge>
@@ -489,14 +511,14 @@ function ParticipantTagBadges({ tags }: { tags: string[] }) {
 /** An enrolled participant is collecting unless the server's reading of their decisions says otherwise. */
 function EnrolledCollectionState({ consentState }: { consentState?: ParticipantConsentState | null | undefined }) {
   const { t } = useTranslator();
-  const declined = consentState?.declinedRequiredModules ?? [];
-  const awaiting = consentState?.modulesAwaitingDecision ?? [];
+  const declined = consentState?.declinedRequiredSources ?? [];
+  const awaiting = consentState?.sourcesAwaitingDecision ?? [];
   if (declined.length > 0)
     return (
       <div className="space-y-1">
         <Badge variant="warning">{t('participants.collection_stopped')}</Badge>
         <p className="text-xs text-muted-foreground">
-          {t('participants.declined_required', { modules: moduleNames(t, declined) })}
+          {t('participants.declined_required', { sources: sourceNames(t, declined) })}
         </p>
       </div>
     );
@@ -505,7 +527,7 @@ function EnrolledCollectionState({ consentState }: { consentState?: ParticipantC
       <span className="text-xs text-muted-foreground">{t('participants.enrolled')}</span>
       {awaiting.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          {t('participants.awaiting_review', { modules: moduleNames(t, awaiting) })}
+          {t('participants.awaiting_review', { sources: sourceNames(t, awaiting) })}
         </p>
       )}
     </div>
@@ -536,8 +558,8 @@ function ParticipantRowBody({
   const { t } = useTranslator();
   return (
     <Fragment>
-      <TableRow variant="lazy" data-state={isSelected ? 'selected' : undefined}>
-        <TableCell>
+      <TableRow variant="lazy" data-state={isSelected ? 'selected' : undefined} role="row">
+        <TableCell role="cell">
           {/* The label gives the 16px box a 44px hit area (WCAG 2.5.5). */}
           <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
             <input
@@ -549,7 +571,7 @@ function ParticipantRowBody({
             />
           </label>
         </TableCell>
-        <TableCell padding="selection">
+        <TableCell padding="selection" role="cell">
           <button
             aria-expanded={isExpanded}
             aria-label={t(isExpanded ? 'participants.collapse_row' : 'participants.expand_row', {
@@ -562,16 +584,18 @@ function ParticipantRowBody({
             {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </button>
         </TableCell>
-        <TableCell weight="medium">
-          <div className="flex items-center gap-2">
-            <span translate="no">{participant.participantId}</span>
+        <TableCell role="cell" weight="medium">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="wrap-anywhere" translate="no">
+              {participant.participantId}
+            </span>
             <ParticipantTagBadges tags={participant.participantTags} />
           </div>
           {pendingEnrollment && (
             <CancelPendingEnrollmentButton studyId={studyId} participantId={participant.participantId} />
           )}
         </TableCell>
-        <TableCell>
+        <TableCell role="cell">
           {/* Nearly every participant is ENROLLED, so badging all of them carries no
               information. Render the expected state quietly and let the exceptions
               (withdrawn, paused, …) keep the badge treatment. */}
@@ -595,10 +619,10 @@ function ParticipantRowBody({
             </Badge>
           )}
         </TableCell>
-        <TableCell>
+        <TableCell role="cell">
           <ParticipantActivityCell clockOriginMs={clockOriginMs} hasTud={hasTud} ps={ps} />
         </TableCell>
-        <TableCell className="text-right">
+        <TableCell className="text-right" role="cell">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button aria-label={t('participants.more_actions')} size="icon" variant="ghost">
@@ -646,8 +670,8 @@ function ParticipantRowBody({
 
       {/* Expanded device row */}
       {isExpanded && (
-        <TableRow>
-          <TableCell tone="expanded" colSpan={colCount}>
+        <TableRow role="row">
+          <TableCell tone="expanded" colSpan={colCount} role="cell">
             <ParticipantExpandedDetails
               hardwareSensorsEnabled={hardwareSensorsEnabled}
               participant={participant}
@@ -757,8 +781,10 @@ export function StudyParticipantsPage() {
   const selectedAndroidSensors = useMemo(
     () =>
       dataCollectionSetting
-        ? COLLECTION_MODULES.flatMap(({ value, sensorType }) =>
-            sensorType && dataCollectionSetting.modules?.[value]?.enabled ? [sensorType] : [],
+        ? OFFERED_ANDROID_SOURCES.flatMap((source) =>
+            source.sensorType && collectionSourceEnabled(source, dataCollectionSetting.android?.sources?.[source.value])
+              ? [source.sensorType]
+              : [],
           )
         : [],
     [dataCollectionSetting],
@@ -978,7 +1004,7 @@ export function StudyParticipantsPage() {
             type="search"
             variant="search"
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('participants.search_placeholder')}
+            placeholder={t('participants.search_aria')}
             value={searchQuery}
           />
         </div>
@@ -1027,7 +1053,7 @@ export function StudyParticipantsPage() {
 
       {/* Bulk action bar */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
           <span className="text-sm font-medium">
             {t('participants.selected_count', { count: String(selectedIds.size) })}
           </span>
@@ -1079,11 +1105,11 @@ export function StudyParticipantsPage() {
           tone="destructive"
         />
       ) : (
-        <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12">
+        <Card variant="table">
+          <Table mobileLayout="participants" role="table">
+            <TableHeader role="rowgroup">
+              <TableRow role="row">
+                <TableHead className="w-12 max-lg:w-auto" role="columnheader">
                   <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
                     <input
                       aria-label={t('participants.select_all')}
@@ -1094,7 +1120,7 @@ export function StudyParticipantsPage() {
                     />
                   </label>
                 </TableHead>
-                <TableHead className="w-12">
+                <TableHead className="w-12 max-lg:sr-only" role="columnheader">
                   <span className="sr-only">{t('participants.expand_row_header')}</span>
                 </TableHead>
                 <SortableTableHead onSort={handleSort} sort={sort} sortKey="id">
@@ -1106,13 +1132,15 @@ export function StudyParticipantsPage() {
                 <SortableTableHead onSort={handleSort} sort={sort} sortKey="activity">
                   {t('participants.col_activity')}
                 </SortableTableHead>
-                <TableHead className="text-right">{t('participants.col_actions')}</TableHead>
+                <TableHead className="text-right max-lg:sr-only" role="columnheader">
+                  {t('participants.col_actions')}
+                </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody role="rowgroup">
               {filteredParticipants.length === 0 ? (
-                <TableRow>
-                  <TableCell className="h-24 text-center" colSpan={colCount}>
+                <TableRow role="row">
+                  <TableCell className="h-24 text-center" colSpan={colCount} role="cell">
                     {searchQuery ? t('participants.no_match') : t('participants.none_found')}
                   </TableCell>
                 </TableRow>

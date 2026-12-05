@@ -62,9 +62,18 @@ test('a Spanish dashboard shows each setting change in Spanish, not the stored E
     {
       ...entry,
       id: 'modules',
-      changeSummary: "Setting 'DataCollection' updated: enabled 'usage_events', disabled 'sleep'",
-      beforeValue: { modules: { sleep: { enabled: true }, usage_events: { enabled: false } } },
-      afterValue: { modules: { sleep: { enabled: false }, usage_events: { enabled: true } } },
+      changeSummary:
+        "Setting 'DataCollection' updated: enabled 'android_usage_events', 'ios_pedometer', disabled 'android_sleep_segments'",
+      beforeValue: {
+        version: 3,
+        android: { sources: { android_sleep_segments: { enabled: true }, android_usage_events: { enabled: false } } },
+        ios: { sources: { ios_pedometer: { enabled: false } } },
+      },
+      afterValue: {
+        version: 3,
+        android: { sources: { android_sleep_segments: { enabled: false }, android_usage_events: { enabled: true } } },
+        ios: { sources: { ios_pedometer: { enabled: true } } },
+      },
     },
     {
       ...entry,
@@ -97,7 +106,10 @@ test('a Spanish dashboard shows each setting change in Spanish, not the stored E
     .slice(1)
     .map((row) => [...row.querySelectorAll('td')].slice(2, 4).map((cell) => cell.textContent));
   expect(rows).toEqual([
-    ['Recopilación de datos', 'Módulos deshabilitados: Sueño; Módulos habilitados: Eventos de uso de aplicaciones'],
+    [
+      'Recopilación de datos',
+      'Fuentes de datos deshabilitadas: Android: Sueño · Fuentes de datos habilitadas: Android: Eventos de uso de aplicaciones; iOS: Podómetro',
+    ],
     ['Notificaciones', 'Configurada por primera vez'],
     ['Política de retiro', 'Actualizada'],
   ]);

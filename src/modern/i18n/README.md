@@ -19,8 +19,8 @@ key, so a partial translation never blanks the page.
 
 ## Catalog labels
 
-Study features, collection modules, sensors, export data types and the Android diagnostics
-families and issue codes keep their English presentation in `lib/study-constants.ts` and `lib/participant-data-types.ts`. Run
+Study features, collection sources (name, what a row records, the platform feature and the
+permission, per platform), sensors, export data types and the Android diagnostics families and issue codes keep their English presentation in `lib/study-constants.ts` and `lib/participant-data-types.ts`. Run
 `bun run i18n:sync-catalog` after changing those files; it regenerates the `catalog.*` keys in
 the English table so a language table can override any of them.
 
@@ -35,14 +35,14 @@ and every standalone participant page. Right-to-left languages flip `dir` automa
 `bun run i18n:lint` runs the ast-grep rules in `lint/i18n/` over `src/modern` (also part of
 `bun run check` and the monorepo `make i18n-lint`). They fail the build on:
 
-| Rule                             | Catches                                                                                                                                                   |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web-i18n-jsx-text`              | English words as JSX text (the brand word, camelCase identifiers, path/URL-shaped tokens, and lowercase unit tokens such as `ms` are allowed)             |
-| `web-i18n-jsx-string-expression` | `{'literal'}` / `{`literal`}` as a JSX child; only the literal fragments of a template count                                                              |
-| `web-i18n-jsx-attr`              | literal `title`, `alt`, `label`, `description`, `aria-label`, … attributes, whether `title="…"` or `title={'…'}`                                          |
-| `web-i18n-placeholder-prose`     | multi-word prose in `placeholder` (identifier-shaped examples such as an email or URL are allowed)                                                        |
-| `web-i18n-object-label` / `-ts`  | prose stored in a `label`/`title`/`description`/`message` object property (catalog source files are excluded; they are overridden via `translateCatalog`) |
-| `web-i18n-error-message` / `-ts` | prose in `new Error(...)` unless it carries a bracketed developer tag such as `[study-constants] …`                                                       |
+| Rule                             | Catches                                                                                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web-i18n-jsx-text`              | English words as JSX text (the brand word, camelCase identifiers, path/URL-shaped tokens, and lowercase unit tokens such as `ms` are allowed)                                                          |
+| `web-i18n-jsx-string-expression` | `{'literal'}` / `{`literal`}` as a JSX child; only the literal fragments of a template count                                                                                                           |
+| `web-i18n-jsx-attr`              | literal `title`, `alt`, `label`, `description`, `aria-label`, … attributes, whether `title="…"` or `title={'…'}`                                                                                       |
+| `web-i18n-placeholder-prose`     | multi-word prose in `placeholder` (identifier-shaped examples such as an email or URL are allowed)                                                                                                     |
+| `web-i18n-object-label` / `-ts`  | prose stored in a `label`/`title`/`description`/`message` object property (catalog source files are excluded, being overridden via `translateCatalog`, and so is the generated `src/modern/generated`) |
+| `web-i18n-error-message` / `-ts` | prose in `new Error(...)` unless it carries a bracketed developer tag such as `[study-constants] …`                                                                                                    |
 
 The `-ts` twins are the same rules for plain `.ts` files, since ast-grep applies a rule only to
 its own language; use the twin's id in a suppression comment inside a `.ts` file.

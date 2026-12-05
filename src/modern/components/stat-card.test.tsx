@@ -65,4 +65,11 @@ describe('StatCard', () => {
     expect(root.className).toContain('border');
     expect(root.className).toContain('p-4');
   });
+
+  test('a natural-case label keeps iOS as written; the default eyebrow uppercases', () => {
+    render(<StatCard casing="natural" label="iOS sources on" value="6" />);
+    expect(screen.getByText('iOS sources on').className).not.toMatch(/(^|\s)uppercase(\s|$)/);
+    render(<StatCard label="Enrolled" value="3" />);
+    expect(screen.getByText('Enrolled').className).toMatch(/(^|\s)uppercase(\s|$)/);
+  });
 });

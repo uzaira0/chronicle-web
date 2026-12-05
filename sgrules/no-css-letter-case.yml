@@ -1,0 +1,15 @@
+id: no-css-letter-case
+language: tsx
+severity: error
+message: Do not set the case of a word's first letter with CSS (`first-letter:uppercase`, `capitalize`). It turns iPhone into IPhone and iOS into IOS. Give the text its case in the catalog, or with `sentenceStart` from '@/i18n' at the call site.
+note: |
+  Whole-word `uppercase` (small-cap labels) is allowed: it changes every letter the same way.
+  Blind spots: only class names written as string literals are matched; classes built in variables are not traced.
+ignores:
+  - '**/e2e/**'
+rule:
+  kind: string_fragment
+  regex: '(^|\s)(first-letter:(uppercase|capitalize)|capitalize)(\s|$)'
+files:
+  - "**/src/modern/**"
+  - "src/modern/**"

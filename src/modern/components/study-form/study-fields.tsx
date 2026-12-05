@@ -460,7 +460,7 @@ export function StudyFormEditor({ form, setForm, mode, showValidationErrors, con
         />
       </fieldset>
       {form.features.includes('CHRONICLE_DATA_COLLECTION') && (
-        <StudyCollectionFields modules={form.modules} onChange={fields.setModule} />
+        <StudyCollectionFields sources={form.sources} onChange={fields.setSource} />
       )}
       <StudyLimitsFieldset
         studyDurationDays={form.studyDurationDays}

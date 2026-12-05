@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { ENROLLMENT_LOCKED_SETTING_FIELDS } from '@/generated/chronicle-contracts';
-import type { StudyFormData } from '@/lib/study-form-model';
-import { moduleDraftsWith } from '@/test/module-drafts';
+import type { SourceMode, StudyFormData } from '@/lib/study-form-model';
+import { sourceDraftsWith } from '@/test/source-drafts';
 
 import { EMPTY_PARTICIPANT_POLICY_FORM } from './participant-policy';
 import {
@@ -15,31 +15,50 @@ import {
   studyConfigFileName,
   toPortableStudyConfig,
 } from './study-config-file';
-import { COLLECTION_MODULES, DEFAULT_COLLECTION_INTERVAL_SECONDS, DEFAULT_SENSOR_RATE_HZ } from './study-constants';
+import {
+  DEFAULT_COLLECTION_INTERVAL_SECONDS,
+  DEFAULT_IOS_PEDOMETER_BIN_SECONDS,
+  DEFAULT_SENSOR_RATE_HZ,
+  OFFERED_ANDROID_SOURCES,
+  OFFERED_IOS_SOURCES,
+} from './study-constants';
 
 // Every field the study form dialog edits, all set to non-default values so a dropped or
 // defaulted field cannot pass as a round trip. Typed `Required` on purpose: a new
 // StudyFormData field breaks this fixture until it is either carried by the file format or
 // listed as deliberately excluded.
 function fullForm(): Required<StudyFormData> {
-  const modules = moduleDraftsWith({
-    health_connect: { healthConnectRecordTypes: ['steps', 'heart_rate', 'future_metric'] },
-    interaction_events: {
-      interaction: {
-        gridRows: '6',
-        gridCols: '5',
-        captureClicks: false,
-        captureScrolls: true,
-        captureElementPosition: false,
+  const sources = sourceDraftsWith({
+    android: {
+      android_health_connect: { healthConnectRecordTypes: ['steps', 'heart_rate', 'sleep'] },
+      android_accessibility_interaction: {
+        interaction: {
+          gridRows: '6',
+          gridCols: '5',
+          captureClicks: false,
+          captureScrolls: true,
+          captureElementPosition: false,
+        },
       },
     },
+    ios: {
+      ios_pedometer: { pedometerBinSeconds: '1800' },
+      ios_sound_classification: { soundClassification: { windowSeconds: '9', periodSeconds: '600' } },
+      ios_user_identification: { userIdentificationThresholdMinutes: '25' },
+      ios_screen_state: { keepRunningWithLocation: false },
+    },
   });
-  COLLECTION_MODULES.forEach((module, i) => {
-    const draft = modules[module.value];
-    draft.mode = module.alwaysOn || i % 2 === 0 ? (i % 3 === 0 ? 'required' : 'optional') : 'disabled';
-    draft.intervalSeconds = String(1000 + i);
+  const mode = (alwaysOn: boolean, requiredAllowed: boolean, i: number) =>
+    alwaysOn || i % 2 === 0 ? (requiredAllowed && i % 3 === 0 ? 'required' : 'optional') : 'disabled';
+  OFFERED_ANDROID_SOURCES.forEach((source, i) => {
+    const draft = sources.android[source.value];
+    draft.mode = mode(source.alwaysOn, source.requiredAllowed, i);
+    if (draft.intervalSeconds !== undefined) draft.intervalSeconds = String(1000 + i);
     if (draft.sensorPolicy)
       draft.sensorPolicy = { rateHz: String(1 + i), dutyActive: String(10 + i), dutyPeriod: String(100 + i) };
+  });
+  OFFERED_IOS_SOURCES.forEach((source, i) => {
+    sources.ios[source.value].mode = mode(source.alwaysOn, source.requiredAllowed, i + 1);
   });
   return {
     appUsageFrequency: 'HOURLY',
@@ -50,13 +69,13 @@ function fullForm(): Required<StudyFormData> {
     features: ['CHRONICLE_DATA_COLLECTION', 'CHRONICLE_SURVEYS', 'TIME_USE_DIARY'],
     group: 'cohort-b',
     loadedLimits: { dataRetentionDays: '90', studyDurationDays: '365' },
-    loadedModules: { some_future_module: { enabled: true } },
+    loadedSources: { android: { android_some_future_source: { enabled: true } } },
     loadedParticipantPolicy: { version: 'server-copy' },
     loadedSettingLocks: [],
     loadedWithdrawalMode: 'ERASE',
     loadedTimeZone: 'UTC',
     loadedTimeUseDiary: { timeZone: 'UTC', maxEntries: 12 },
-    modules,
+    sources,
     withdrawalMode: 'KEEP_PRIOR_DATA',
     timeZone: 'America/Santiago',
     participantPolicy: {
@@ -86,7 +105,7 @@ function fullForm(): Required<StudyFormData> {
 const ENVELOPE = { format: STUDY_CONFIG_FORMAT, version: STUDY_CONFIG_VERSION, exportedAt: '2026-09-17T00:00:00Z' };
 
 const MINIMAL_STUDY = {
-  modules: {},
+  sources: {},
   contact: 'a@b.org',
   dataRetentionDays: '',
   description: '',
@@ -106,19 +125,28 @@ describe('study configuration file', () => {
     expect(parsed.version).toBe(STUDY_CONFIG_VERSION);
     expect(parsed.exportedAt).toBe('2026-09-17T12:00:00.000Z');
     expect(parsed.study).not.toHaveProperty('loadedLimits');
-    expect(parsed.study).not.toHaveProperty('loadedModules');
+    expect(parsed.study).not.toHaveProperty('loadedSources');
     expect(parsed.study).not.toHaveProperty('loadedParticipantPolicy');
     expect(parsed.study).not.toHaveProperty('loadedWithdrawalMode');
     expect(parsed.study).not.toHaveProperty('loadedTimeZone');
     expect(parsed.study).not.toHaveProperty('loadedTimeUseDiary');
-    expect((parsed.study as Record<string, unknown>).modules).toEqual(toPortableStudyConfig(form).modules);
+    expect((parsed.study as Record<string, unknown>).sources).toEqual(toPortableStudyConfig(form).sources);
 
     expect(parseStudyConfig(text)).toEqual(toPortableStudyConfig(form));
   });
 
-  it('requires the current module draft map instead of accepting removed flat maps', () => {
-    const { modules: _modules, ...study } = MINIMAL_STUDY;
-    expect(() => parseStudyConfig(JSON.stringify({ ...ENVELOPE, study }))).toThrow(/modules/);
+  it('requires the per-platform sources map', () => {
+    const { sources: _sources, ...study } = MINIMAL_STUDY;
+    expect(() => parseStudyConfig(JSON.stringify({ ...ENVELOPE, study }))).toThrow(/sources/);
+  });
+
+  it('refuses a version 1 file, whose one modules map has no platform', () => {
+    const legacy = {
+      ...ENVELOPE,
+      version: 1,
+      study: { ...MINIMAL_STUDY, modules: { usage_events: { mode: 'optional' } } },
+    };
+    expect(() => parseStudyConfig(JSON.stringify(legacy))).toThrow(/version 1 is not supported/);
   });
 
   it('parses back exactly the field set it exports, so no form field is silently dropped', () => {
@@ -134,13 +162,13 @@ describe('study configuration file', () => {
       ...fullForm(),
       title: 'Current title',
       loadedLimits: { dataRetentionDays: '', studyDurationDays: '' },
-      loadedModules: { current_module: {} },
+      loadedSources: { ios: { ios_current_source: {} } },
       loadedParticipantPolicy: undefined,
     };
     const applied = applyStudyConfig(current, imported);
     expect(applied.loadedLimits).toEqual({ dataRetentionDays: '', studyDurationDays: '' });
     expect(applied.title).toBe('Portable study');
-    expect(applied.loadedModules).toEqual({ current_module: {} });
+    expect(applied.loadedSources).toEqual({ ios: { ios_current_source: {} } });
     expect(applied.loadedParticipantPolicy).toBeUndefined();
     expect(applied.loadedWithdrawalMode).toBe(current.loadedWithdrawalMode);
     expect(applied.loadedTimeZone).toBe(current.loadedTimeZone);
@@ -148,38 +176,112 @@ describe('study configuration file', () => {
     expect(toPortableStudyConfig(applied)).toEqual(toPortableStudyConfig(fullForm()));
   });
 
-  it('fills every module map from the contract defaults, so the form shows what will be saved', () => {
+  it('fills each platform map from the contract defaults, so the form shows what will be saved', () => {
     const partial = {
       ...ENVELOPE,
       study: {
         ...MINIMAL_STUDY,
-        modules: {
-          ...moduleDraftsWith({
-            health_connect: { mode: 'required' },
-            device_settings: { intervalSeconds: '3600' },
-            sensor_accelerometer: { sensorPolicy: { rateHz: '50', dutyActive: '60', dutyPeriod: '3600' } },
-          }),
-          not_a_module: {},
+        sources: {
+          android: {
+            android_health_connect: { mode: 'required', healthConnectRecordTypes: ['steps'] },
+            android_device_settings: { mode: 'optional', intervalSeconds: '3600' },
+            android_sensor_accelerometer: {
+              mode: 'optional',
+              sensorPolicy: { rateHz: '50', dutyActive: '60', dutyPeriod: '3600' },
+            },
+          },
+          ios: { ios_pedometer: { mode: 'required', pedometerBinSeconds: '120' } },
         },
       },
     };
     const parsed = parseStudyConfig(JSON.stringify(partial));
-    const byModule = <T>(value: (module: (typeof COLLECTION_MODULES)[number]) => T) =>
-      Object.fromEntries(COLLECTION_MODULES.map((module) => [module.value, value(module)]));
-    expect(byModule((module) => parsed.modules[module.value].mode !== 'disabled')).toEqual({
-      ...byModule((module) => Boolean(module.alwaysOn) || module.defaultEnabled),
-      health_connect: true,
+    // The file's own sources keep its modes and numbers; every other source reads as on or off by its default.
+    const named: Record<string, SourceMode> = {
+      android_health_connect: 'required',
+      android_device_settings: 'optional',
+      android_sensor_accelerometer: 'optional',
+    };
+    const intervals: Record<string, string> = { android_device_settings: '3600' };
+    const rates: Record<string, string> = { android_sensor_accelerometer: '50' };
+    const cadenced = (source: (typeof OFFERED_ANDROID_SOURCES)[number]) =>
+      (source.options as readonly string[]).includes('collectionCadence');
+    const observed = OFFERED_ANDROID_SOURCES.map((source) => {
+      const draft = parsed.sources.android[source.value];
+      return {
+        id: source.value,
+        mode: Object.hasOwn(named, source.value) ? draft.mode : draft.mode !== 'disabled',
+        interval: cadenced(source) ? draft.intervalSeconds : undefined,
+        rate: source.sensorType ? draft.sensorPolicy?.rateHz : undefined,
+      };
     });
-    expect(parsed.modules.health_connect.mode).toBe('required');
-    expect(byModule((module) => parsed.modules[module.value].intervalSeconds)).toEqual({
-      ...byModule(() => DEFAULT_COLLECTION_INTERVAL_SECONDS),
-      device_settings: '3600',
-    });
-    expect(byModule((module) => parsed.modules[module.value].sensorPolicy?.rateHz)).toEqual({
-      ...byModule((module) => (module.sensorType ? DEFAULT_SENSOR_RATE_HZ : undefined)),
-      sensor_accelerometer: '50',
-    });
-    expect(parsed.modules).not.toHaveProperty('not_a_module');
+    const expected = OFFERED_ANDROID_SOURCES.map((source) => ({
+      id: source.value,
+      mode: named[source.value] ?? (source.alwaysOn || source.defaultEnabled),
+      interval: cadenced(source) ? (intervals[source.value] ?? DEFAULT_COLLECTION_INTERVAL_SECONDS) : undefined,
+      rate: source.sensorType ? (rates[source.value] ?? DEFAULT_SENSOR_RATE_HZ) : undefined,
+    }));
+    expect(observed).toEqual(expected);
+    expect(parsed.sources.ios.ios_pedometer).toEqual({ mode: 'required', pedometerBinSeconds: '120' });
+    expect(parsed.sources.ios.ios_screen_time.mode).toBe('optional');
+    expect(sourceDraftsWith().ios.ios_pedometer.pedometerBinSeconds).toBe(DEFAULT_IOS_PEDOMETER_BIN_SECONDS);
+  });
+
+  it('never loads an id into the other platform section, and names it as ignored', () => {
+    const crossed = {
+      ...ENVELOPE,
+      study: {
+        ...MINIMAL_STUDY,
+        sources: {
+          android: { ios_screen_time: { mode: 'required' }, android_future_source: { mode: 'optional' } },
+          ios: { android_usage_events: { mode: 'required' }, ios_healthkit: { mode: 'optional' } },
+          watch: {},
+        },
+      },
+    };
+    const parsed = parseStudyConfig(JSON.stringify(crossed));
+    expect(Object.keys(parsed.sources.android).every((id) => id.startsWith('android_'))).toBe(true);
+    expect(Object.keys(parsed.sources.ios).every((id) => id.startsWith('ios_'))).toBe(true);
+    expect(parsed.sources.ios.ios_screen_time.mode).toBe('optional');
+    expect(ignoredStudyConfigEntries(JSON.stringify(crossed)).sort()).toEqual(
+      [
+        'sources.watch',
+        'sources.android.ios_screen_time',
+        'sources.android.android_future_source',
+        'sources.ios.android_usage_events',
+        'sources.ios.ios_healthkit',
+      ].sort(),
+    );
+  });
+
+  it.each([
+    [
+      'Required on a source that cannot be required',
+      { android: { android_sensor_availability: { mode: 'required' } } },
+      'sources.android.android_sensor_availability',
+    ],
+    [
+      'the always-on source switched off',
+      { android: { android_upload_diagnostics: { mode: 'disabled' } } },
+      'sources.android.android_upload_diagnostics',
+    ],
+    [
+      'an option the source does not take',
+      { ios: { ios_screen_time: { mode: 'optional', pedometerBinSeconds: '60' } } },
+      'sources.ios.ios_screen_time',
+    ],
+    [
+      'an Android option on an iOS source',
+      { ios: { ios_pedometer: { mode: 'optional', intervalSeconds: '900' } } },
+      'sources.ios.ios_pedometer',
+    ],
+    [
+      'a Health Connect record type outside the ontology',
+      { android: { android_health_connect: { mode: 'optional', healthConnectRecordTypes: ['future_metric'] } } },
+      'sources.android.android_health_connect',
+    ],
+  ])('rejects %s', (_label, sources, field) => {
+    const text = JSON.stringify({ ...ENVELOPE, study: { ...MINIMAL_STUDY, sources } });
+    expect(() => parseStudyConfig(text)).toThrow(`“${field}” has the wrong type`);
   });
 
   it('drops features the dialog does not offer and names ignored fields', () => {
@@ -193,10 +295,8 @@ describe('study configuration file', () => {
     };
     const parsed = parseStudyConfig(JSON.stringify(unsupported));
     expect(parsed.features).toEqual(['CHRONICLE_DATA_COLLECTION']);
-    // ...and names each of them, plus an unknown module id, for the import status line.
-    const withUnknownModule = { ...unsupported, study: { ...unsupported.study, modules: { not_a_module: {} } } };
-    expect(ignoredStudyConfigEntries(JSON.stringify(withUnknownModule)).sort()).toEqual(
-      ['CHRONICLE', 'BOGUS', 'moduleDispositions', 'not_a_module'].sort(),
+    expect(ignoredStudyConfigEntries(JSON.stringify(unsupported)).sort()).toEqual(
+      ['CHRONICLE', 'BOGUS', 'moduleDispositions'].sort(),
     );
     expect(ignoredStudyConfigEntries(JSON.stringify({ ...ENVELOPE, study: MINIMAL_STUDY }))).toEqual([]);
   });
@@ -232,7 +332,8 @@ describe('study configuration file', () => {
     const parsed = parseStudyConfig(JSON.stringify({ ...ENVELOPE, study: MINIMAL_STUDY }));
     expect(parsed.title).toBe('Minimal');
     expect(parsed.participantPolicy).toEqual(EMPTY_PARTICIPANT_POLICY_FORM);
-    expect(parsed.modules.usage_events.mode).toBe('optional');
+    expect(parsed.sources.android.android_usage_events.mode).toBe('optional');
+    expect(parsed.sources.ios.ios_screen_time.mode).toBe('optional');
   });
 
   it.each([
@@ -252,9 +353,17 @@ describe('study configuration file', () => {
       /“title” has the wrong type/,
     ],
     [
-      'wrong module draft type',
-      JSON.stringify({ ...ENVELOPE, study: { ...fullForm(), modules: { usage_events: { mode: 'yes' } } } }),
-      /“modules.usage_events” has the wrong type/,
+      'wrong source draft type',
+      JSON.stringify({
+        ...ENVELOPE,
+        study: { ...fullForm(), sources: { android: { android_usage_events: { mode: 'yes' } } } },
+      }),
+      /“sources.android.android_usage_events” has the wrong type/,
+    ],
+    [
+      'a platform section that is not a map',
+      JSON.stringify({ ...ENVELOPE, study: { ...fullForm(), sources: { ios: [] } } }),
+      /“sources.ios” has the wrong type/,
     ],
     [
       'array element type',
@@ -303,14 +412,10 @@ it('preserves every generated enrollment-locked setting on import', () => {
   for (const field of Object.values(ENROLLMENT_LOCKED_SETTING_FIELDS)) expect(applied[field]).toEqual(current[field]);
 });
 
-it('an older file that names a per-module disable disposition imports without it', () => {
-  const legacy = JSON.parse(serializeStudyConfig(fullForm())) as {
-    study: { modules: { battery_telemetry: Record<string, unknown> } };
+it('a source draft naming a disable disposition is refused: only the current draft fields load', () => {
+  const file = JSON.parse(serializeStudyConfig(fullForm())) as {
+    study: { sources: { android: { android_battery: Record<string, unknown> } } };
   };
-  legacy.study.modules.battery_telemetry.disposition = 'discard_and_stop';
-  const imported = parseStudyConfig(JSON.stringify(legacy));
-  expect(imported.modules.battery_telemetry).not.toHaveProperty('disposition');
-  expect(imported.modules.battery_telemetry).toEqual(
-    parseStudyConfig(serializeStudyConfig(fullForm())).modules.battery_telemetry,
-  );
+  file.study.sources.android.android_battery.disposition = 'discard_and_stop';
+  expect(() => parseStudyConfig(JSON.stringify(file))).toThrow(/sources.android.android_battery/);
 });

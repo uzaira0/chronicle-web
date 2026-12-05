@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { useState } from 'react';
+import {
+  type CollectionPlatform,
+  type CollectionSourceDescriptor,
+  OFFERED_ANDROID_SOURCES,
+  OFFERED_IOS_SOURCES,
+} from '@/lib/study-constants';
+import { buildDataCollectionSetting, sourceDraftsFromSetting } from '@/lib/study-form-helpers';
+import type { SourceDrafts, StudyFormData } from '@/lib/study-form-model';
+import { sourceDraftsWith } from '@/test/source-drafts';
+
+import { StudyCollectionFields } from './collection-fields';
+
+afterEach(cleanup);
+
+const SECTIONS = { android: OFFERED_ANDROID_SOURCES, ios: OFFERED_IOS_SOURCES } as const;
+
+/** The form as the dialog holds it: the change callback writes the draft into its own platform section. */
+function Harness({ initial, onState }: { initial: SourceDrafts; onState?: (sources: SourceDrafts) => void }) {
+  const [sources, setSources] = useState(initial);
+  return (
+    <StudyCollectionFields
+      sources={sources}
+      onChange={(change) =>
+        setSources((current) => {
+          const next =
+            change.platform === 'android'
+              ? { ...current, android: { ...current.android, [change.source]: change.draft } }
+              : { ...current, ios: { ...current.ios, [change.source]: change.draft } };
+          onState?.(next);
+          return next;
+        })
+      }
+    />
+  );
+}
+
+function section(container: HTMLElement, platform: CollectionPlatform): HTMLElement {
+  const element = container.querySelector<HTMLElement>(`section[data-collection-platform="${platform}"]`);
+  if (!element) throw new Error(`no ${platform} section`);
+  return element;
+}
+
+function row(container: HTMLElement, source: CollectionSourceDescriptor): HTMLElement {
+  const element = section(container, source.platform).querySelector<HTMLElement>(
+    `[data-collection-source="${source.value}"]`,
+  );
+  if (!element) throw new Error(`no row for ${source.value}`);
+  return element;
+}
+
+describe('StudyCollectionFields', () => {
+  test('renders one separately headed section per platform', () => {
+    const { container } = render(<Harness initial={sourceDraftsFromSetting()} />);
+    const sections = [...container.querySelectorAll('section[data-collection-platform]')];
+    expect(sections.map((element) => element.getAttribute('data-collection-platform'))).toEqual(['android', 'ios']);
+    expect(within(section(container, 'android')).getByRole('heading', { level: 3 }).textContent).toBe(
+      'Android sources',
+    );
+    expect(within(section(container, 'ios')).getByRole('heading', { level: 3 }).textContent).toBe('iOS sources');
+  });
+
+  test('offers each source only in the section of its own platform', () => {
+    const { container } = render(<Harness initial={sourceDraftsFromSetting()} />);
+    for (const platform of ['android', 'ios'] as const) {
+      const rows = [...section(container, platform).querySelectorAll('[data-collection-source]')];
+      expect(rows.map((element) => element.getAttribute('data-collection-source')).sort()).toEqual(
+        SECTIONS[platform].map((source) => source.value).sort(),
+      );
+      for (const element of rows) expect(element.getAttribute('data-platform')).toBe(platform);
+    }
+  });
+
+  test('offers Required only where the source can be required, and no switch for the always-on source', () => {
+    const { container } = render(<Harness initial={sourceDraftsFromSetting()} />);
+    for (const source of [...OFFERED_ANDROID_SOURCES, ...OFFERED_IOS_SOURCES]) {
+      const radios = [...row(container, source).querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
+        (radio) => radio.value,
+      );
+      if (source.alwaysOn) expect(radios).toEqual([]);
+      else
+        expect(radios).toEqual(
+          source.requiredAllowed ? ['required', 'optional', 'disabled'] : ['optional', 'disabled'],
+        );
+    }
+  });
+
+  test('every row says what it records, what it reads, the permission and the builds that collect it', () => {
+    const { container } = render(<Harness initial={sourceDraftsFromSetting()} />);
+    const pedometer = row(
+      container,
+      OFFERED_IOS_SOURCES.find((source) => source.value === 'ios_pedometer') as CollectionSourceDescriptor,
+    );
+    expect(pedometer.textContent).toContain('Steps, distance, floors climbed and pace');
+    expect(pedometer.querySelector('[data-source-fact="feature"]')?.textContent).toContain(
+      'Apple Core Motion pedometer',
+    );
+    expect(pedometer.querySelector('[data-source-fact="permission"]')?.textContent).toContain('Motion & Fitness');
+    expect(pedometer.querySelector('[data-source-fact="builds"]')?.textContent).toContain(
+      'iPhone research build (TestFlight) only',
+    );
+    const usage = row(container, OFFERED_ANDROID_SOURCES[0] as CollectionSourceDescriptor);
+    expect(usage.querySelector('[data-source-fact="builds"]')?.textContent).toContain(
+      'Google Play app, Amazon app, and Android research build',
+    );
+  });
+
+  test('renders the options of each enabled source, and saying positions are never stored for keep running', () => {
+    const initial = sourceDraftsWith({
+      android: {
+        android_sensor_light: { mode: 'optional' },
+        android_battery: { mode: 'optional' },
+        android_health_connect: { mode: 'optional', healthConnectRecordTypes: ['steps'] },
+        android_accessibility_interaction: { mode: 'optional' },
+      },
+      ios: {
+        ios_pedometer: { mode: 'optional' },
+        ios_sound_classification: { mode: 'optional' },
+        ios_user_identification: { mode: 'optional' },
+        ios_screen_state: { mode: 'optional' },
+      },
+    });
+    const { container } = render(<Harness initial={initial} />);
+    const input = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    expect(input('collection-android_sensor_light-rateHz')?.value).toBe('5');
+    expect(input('collection-android_battery-intervalSeconds')?.value).toBe('900');
+    expect(input('collection-ios_pedometer-binSeconds')).toBeTruthy();
+    expect(input('collection-ios_sound_classification-windowSeconds')).toBeTruthy();
+    expect(input('collection-ios_sound_classification-periodSeconds')).toBeTruthy();
+    expect(input('collection-ios_user_identification-thresholdMinutes')).toBeTruthy();
+    const screenState = row(
+      container,
+      OFFERED_IOS_SOURCES.find((source) => source.value === 'ios_screen_state') as CollectionSourceDescriptor,
+    );
+    const keepRunning = within(screenState).getByRole('checkbox', { name: 'Keep running with location' });
+    expect((keepRunning as HTMLInputElement).checked).toBe(true);
+    expect(screenState.textContent).toContain('none is stored or uploaded');
+    // An option never appears on a source of the other platform.
+    expect(section(container, 'ios').querySelector('input[name$="-intervalSeconds"]')).toBeNull();
+    expect(section(container, 'android').querySelector('input[name$="-binSeconds"]')).toBeNull();
+  });
+
+  test('a choice in either section round-trips through the write path into that section only', () => {
+    let latest: SourceDrafts = sourceDraftsFromSetting();
+    const { container } = render(<Harness initial={latest} onState={(sources) => (latest = sources)} />);
+    const choose = (id: string, mode: string) => {
+      const radio = container.querySelector<HTMLInputElement>(`input[name="source-mode-${id}"][value="${mode}"]`);
+      if (!radio) throw new Error(`no ${mode} for ${id}`);
+      fireEvent.click(radio);
+    };
+    choose('android_usage_events', 'required');
+    choose('ios_screen_time', 'required');
+    choose('ios_sound_classification', 'optional');
+    choose('android_battery', 'disabled');
+    expect(latest.android.android_usage_events.mode).toBe('required');
+    expect(latest.ios.ios_screen_time.mode).toBe('required');
+    expect(latest.ios.ios_sound_classification.mode).toBe('optional');
+    const written = buildDataCollectionSetting({
+      features: ['CHRONICLE_DATA_COLLECTION'],
+      sources: latest,
+    } as unknown as StudyFormData);
+    expect(written.android.sources.android_usage_events).toMatchObject({ enabled: true, required: true });
+    expect(written.android.sources.android_battery).toMatchObject({ enabled: false });
+    expect(written.ios.sources.ios_screen_time).toMatchObject({ enabled: true, required: true });
+    expect(written.ios.sources.ios_sound_classification).toMatchObject({ enabled: true, required: false });
+    expect(Object.keys(written.android.sources).some((id) => id.startsWith('ios_'))).toBe(false);
+    expect(Object.keys(written.ios.sources).some((id) => id.startsWith('android_'))).toBe(false);
+    expect(sourceDraftsFromSetting(written)).toEqual(latest);
+  });
+});

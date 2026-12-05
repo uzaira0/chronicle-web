@@ -2,24 +2,37 @@ import { type ReactNode, useId } from 'react';
 import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { translateCatalog, useTranslator } from '@/i18n';
+import { platformName, sourceBuilds, sourceDisplayName, translateCatalog, useTranslator } from '@/i18n';
 import { COLLECTION_NUMBER_BOUNDS } from '@/lib/collection-numbers';
 import {
-  COLLECTION_MODULE_GROUP_ORDER,
-  COLLECTION_MODULES,
-  type CollectionModuleId,
+  type AndroidSourceDescriptor,
+  COLLECTION_SOURCE_GROUP_ORDER,
+  type CollectionPlatform,
+  type CollectionSourceDescriptor,
+  type CollectionSourceGroup,
   HEALTH_CONNECT_RECORD_TYPES,
-  INTERVAL_CONFIGURABLE_MODULES,
+  type IosSourceDescriptor,
   isKnownHealthConnectRecordType,
-  isPlayStoreBuildModule,
+  OFFERED_ANDROID_SOURCES,
+  OFFERED_IOS_SOURCES,
+  type OfferedAndroidOption,
+  type OfferedIosOption,
+  privacyClassLabel,
 } from '@/lib/study-constants';
 import { healthConnectScopeMissing, toggleHealthConnectRecordType } from '@/lib/study-form-helpers';
-import type { InteractionConfig, ModuleDraft, ModuleMode, StudyFormData } from '@/lib/study-form-model';
+import type {
+  AndroidSourceDraft,
+  InteractionConfig,
+  IosSourceDraft,
+  SourceDraft,
+  SourceDrafts,
+  SourceMode,
+} from '@/lib/study-form-model';
 import { studyFieldName } from '@/lib/study-form-model';
 import { cn } from '@/lib/utils';
-import type { ModuleDraftChange } from './types';
+import type { SourceDraftChange } from './types';
 
-const MODULE_MODES: ReadonlyArray<{ hintKey: string; labelKey: string; selectedClass: string; value: ModuleMode }> = [
+const SOURCE_MODES: ReadonlyArray<{ hintKey: string; labelKey: string; selectedClass: string; value: SourceMode }> = [
   {
     value: 'required',
     labelKey: 'study_form.mode_required',
@@ -40,36 +53,35 @@ const MODULE_MODES: ReadonlyArray<{ hintKey: string; labelKey: string; selectedC
   },
 ];
 
-/** Three-way segmented selector for a module's required/optional/disabled state. */
-function ModuleModeControl({
-  moduleId,
-  consentGated,
-  label,
+/** Three-way segmented selector for a source's required/optional/disabled state; Required only where allowed. */
+function SourceModeControl({
+  source,
   mode,
   onChange,
 }: {
-  moduleId: CollectionModuleId;
-  consentGated: boolean;
-  label: string;
-  mode: ModuleMode;
-  onChange: (mode: ModuleMode) => void;
+  source: CollectionSourceDescriptor;
+  mode: SourceMode;
+  onChange: (mode: SourceMode) => void;
 }) {
   // Real radio inputs (visually hidden, styled labels) rather than buttons: the group gets
   // native arrow-key navigation and screen-reader semantics.
-  const groupName = `module-mode-${moduleId}`;
+  const groupName = `source-mode-${source.value}`;
   const { t } = useTranslator();
   return (
-    <fieldset className="flex shrink-0 overflow-hidden rounded-md border border-border">
-      <legend className="sr-only">{t('study_form.mode_legend', { label })}</legend>
-      {MODULE_MODES.filter(({ value }) => value !== 'required' || consentGated).map(
+    <fieldset
+      className="flex w-full min-w-0 shrink-0 flex-wrap overflow-hidden rounded-md border border-border sm:w-auto"
+      data-source-mode={source.value}
+    >
+      <legend className="sr-only">{t('study_form.mode_legend', { label: sourceDisplayName(t, source.value) })}</legend>
+      {SOURCE_MODES.filter(({ value }) => value !== 'required' || source.requiredAllowed).map(
         ({ hintKey, labelKey, selectedClass, value }) => {
           const selected = mode === value;
-          const enablement = !consentGated && value === 'optional';
+          const enablement = !source.consentGated && value === 'optional';
           return (
             <label
               className={cn(
-                'cursor-pointer px-3.5 py-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring',
-                selected ? `font-medium ${selectedClass}` : 'bg-transparent text-muted-foreground hover:bg-muted',
+                'flex-auto cursor-pointer px-2 py-2 text-center text-xs font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring sm:flex-none sm:px-3.5 sm:text-sm',
+                selected ? selectedClass : 'bg-transparent text-muted-foreground hover:bg-muted',
               )}
               key={value}
               title={t(enablement ? 'study_form.mode_enabled_hint' : hintKey)}
@@ -91,12 +103,108 @@ function ModuleModeControl({
   );
 }
 
+function SourceHeader({
+  source,
+  mode,
+  onChange,
+}: {
+  source: CollectionSourceDescriptor;
+  mode: SourceMode;
+  onChange: (mode: SourceMode) => void;
+}) {
+  const { t } = useTranslator();
+  const label = translateCatalog(t, 'source', source.value, source.label);
+  const privacyClass = translateCatalog(
+    t,
+    'privacy_class',
+    source.privacyClass,
+    privacyClassLabel(source.privacyClass),
+  );
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-48">
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="text-sm font-medium">{label}</h4>
+          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{privacyClass}</span>
+        </div>
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          {translateCatalog(t, 'source_records', source.value, source.records)}
+        </p>
+      </div>
+      {source.alwaysOn ? (
+        <span
+          className="shrink-0 rounded-md border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground"
+          title={t('study_form.always_on_hint')}
+        >
+          {t('study_form.always_on')}
+        </span>
+      ) : (
+        <SourceModeControl source={source} mode={mode} onChange={onChange} />
+      )}
+    </div>
+  );
+}
+
+/** What the source reads, what the participant grants and which builds collect it, then the exact API. */
+function SourceFacts({ source }: { source: CollectionSourceDescriptor }) {
+  const { t } = useTranslator();
+  const facts = [
+    {
+      key: 'feature',
+      term: t('collection_sources.reads'),
+      detail: translateCatalog(t, 'source_feature', source.value, source.feature),
+    },
+    {
+      key: 'permission',
+      term: t('collection_sources.permission'),
+      detail: source.permission
+        ? translateCatalog(t, 'source_permission', source.value, source.permission)
+        : t('collection_sources.permission_none'),
+    },
+    { key: 'builds', term: t('collection_sources.collected_by'), detail: sourceBuilds(t, source) },
+  ];
+  return (
+    <div className="space-y-2">
+      <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-3">
+        {facts.map(({ key, term, detail }) => (
+          <div className="min-w-0" data-source-fact={key} key={key}>
+            <dt className="font-medium text-muted-foreground">{term}</dt>
+            <dd className="text-foreground">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+      {source.deviceDependent && (
+        <p className="text-xs text-muted-foreground">{t('collection_sources.device_dependent')}</p>
+      )}
+      <details className="text-xs">
+        <summary className="cursor-pointer select-none text-muted-foreground">
+          {t('collection_sources.technical_details')}
+        </summary>
+        <dl className="mt-2 space-y-1.5">
+          <div>
+            <dt className="font-medium text-muted-foreground">{t('collection_sources.api')}</dt>
+            <dd className="break-words font-mono" lang="en" translate="no">
+              {source.api}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium text-muted-foreground">{t('collection_sources.export_type')}</dt>
+            <dd className="break-words font-mono" translate="no">
+              {source.exportType ?? t('collection_sources.no_export')}
+            </dd>
+          </div>
+        </dl>
+      </details>
+    </div>
+  );
+}
+
 function HealthConnectScopeControl({
   draft,
   onToggle,
 }: {
   onToggle: (recordType: string) => void;
-  draft: ModuleDraft;
+  draft: AndroidSourceDraft;
 }) {
   const selected = draft.healthConnectRecordTypes ?? [];
   const scopeMissing = healthConnectScopeMissing(draft);
@@ -106,7 +214,7 @@ function HealthConnectScopeControl({
   const idPrefix = useId();
   return (
     <>
-      <fieldset aria-invalid={scopeMissing} className="space-y-3 border-t border-border/40 pt-3">
+      <fieldset aria-invalid={scopeMissing} className="min-w-0 space-y-3 border-t border-border/40 pt-3">
         <legend className="text-sm font-medium">{t('study_form.hc_legend')}</legend>
         <p className="text-xs text-muted-foreground">{t('study_form.hc_description')}</p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -147,143 +255,55 @@ function HealthConnectScopeControl({
   );
 }
 
-function DataCollectionModuleHeader(props: {
-  module: Pick<
-    (typeof COLLECTION_MODULES)[number],
-    'value' | 'label' | 'description' | 'privacyClass' | 'alwaysOn' | 'consentGated'
-  >;
-  mode: ModuleMode;
-  onChange: (mode: ModuleMode) => void;
-}) {
-  const { t } = useTranslator();
-  const { module, mode, onChange } = props;
-  const { value } = module;
-  const label = translateCatalog(t, 'module', value, module.label);
-  const description = translateCatalog(t, 'module_description', value, module.description);
-  const privacyClass = translateCatalog(t, 'privacy_class', module.privacyClass, module.privacyClass);
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{label}</span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{privacyClass}</span>
-        </div>
-        {/* Clamped, with the full text on hover. Thirty-one modules each carrying a
-              two-to-three-line paragraph is most of this dialog's height, and the
-              paragraph is reference material — you read one, not all of them. */}
-        <p className="line-clamp-1 text-xs text-muted-foreground" title={description}>
-          {description}
-        </p>
-        {!isPlayStoreBuildModule(value) && (
-          <p className="text-xs text-warning">{t('modules_panel.play_store_notice')}</p>
-        )}
-      </div>
-      {module.alwaysOn ? (
-        <span
-          className="shrink-0 rounded-md border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground"
-          title={t('study_form.always_on_hint')}
-        >
-          {t('study_form.always_on')}
-        </span>
-      ) : (
-        <ModuleModeControl
-          moduleId={value}
-          consentGated={module.consentGated}
-          label={label}
-          mode={mode}
-          onChange={onChange}
-        />
-      )}
-    </div>
-  );
-}
+type NumberFieldName = keyof typeof COLLECTION_NUMBER_BOUNDS;
 
-function ModuleSensorControls(props: {
-  moduleId: CollectionModuleId;
-  sensorConfig: NonNullable<ModuleDraft['sensorPolicy']>;
-  onChange: (policy: NonNullable<ModuleDraft['sensorPolicy']>) => void;
+/** Labelled number inputs for one option, named so a validation problem can focus them. */
+function NumberFields({
+  source,
+  fields,
+  hint,
+}: {
+  source: CollectionSourceDescriptor;
+  fields: ReadonlyArray<{ field: NumberFieldName; value: string | undefined; onChange: (value: string) => void }>;
+  hint?: string;
 }) {
   const { t } = useTranslator();
   const idPrefix = useId();
-  const { moduleId: value, sensorConfig, onChange } = props;
-  return (
-    <div className="grid gap-4 border-t border-border/40 pt-3 sm:grid-cols-3">
-      <div className="space-y-1.5">
-        <Label variant="muted" htmlFor={`${idPrefix}-rate-${value}`}>
-          {t('study_form.sampling_rate')}
-        </Label>
-        <Input
-          id={`${idPrefix}-rate-${value}`}
-          name={studyFieldName.collectionNumber(value, 'rateHz')}
-          min={COLLECTION_NUMBER_BOUNDS.rateHz.min}
-          max={COLLECTION_NUMBER_BOUNDS.rateHz.max}
-          onChange={(e) => onChange({ ...sensorConfig, rateHz: e.target.value })}
-          type="number"
-          value={sensorConfig.rateHz}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label variant="muted" htmlFor={`${idPrefix}-active-${value}`}>
-          {t('study_form.duty_active')}
-        </Label>
-        <Input
-          id={`${idPrefix}-active-${value}`}
-          name={studyFieldName.collectionNumber(value, 'dutyActive')}
-          min={COLLECTION_NUMBER_BOUNDS.dutyActive.min}
-          onChange={(e) => onChange({ ...sensorConfig, dutyActive: e.target.value })}
-          type="number"
-          value={sensorConfig.dutyActive}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label variant="muted" htmlFor={`${idPrefix}-period-${value}`}>
-          {t('study_form.duty_period')}
-        </Label>
-        <Input
-          id={`${idPrefix}-period-${value}`}
-          name={studyFieldName.collectionNumber(value, 'dutyPeriod')}
-          min={COLLECTION_NUMBER_BOUNDS.dutyPeriod.min}
-          onChange={(e) => onChange({ ...sensorConfig, dutyPeriod: e.target.value })}
-          type="number"
-          value={sensorConfig.dutyPeriod}
-        />
-      </div>
-    </div>
-  );
-}
-
-function ModuleIntervalControls(props: {
-  moduleId: CollectionModuleId;
-  intervalSeconds: string;
-  onChange: (value: string) => void;
-}) {
-  const { t } = useTranslator();
-  const idPrefix = useId();
-  const { moduleId: value, intervalSeconds, onChange } = props;
   return (
     <div className="border-t border-border/40 pt-3">
-      <div className="space-y-1.5">
-        <Label variant="muted" htmlFor={`${idPrefix}-interval-${value}`}>
-          {t('study_form.collection_interval')}
-        </Label>
-        <Input
-          id={`${idPrefix}-interval-${value}`}
-          name={studyFieldName.collectionNumber(value, 'intervalSeconds')}
-          min={COLLECTION_NUMBER_BOUNDS.intervalSeconds.min}
-          onChange={(e) => onChange(e.target.value)}
-          type="number"
-          value={intervalSeconds}
-        />
+      <div className={cn('grid gap-4', fields.length > 1 && 'sm:grid-cols-2', fields.length > 2 && 'sm:grid-cols-3')}>
+        {fields.map(({ field, value, onChange }) => {
+          const bounds: { min: number; max?: number; label: string } = COLLECTION_NUMBER_BOUNDS[field];
+          const id = `${idPrefix}-${field}`;
+          return (
+            <div className="space-y-1.5" key={field}>
+              <Label variant="muted" htmlFor={id}>
+                {t(`study_form.${bounds.label}`)}
+              </Label>
+              <Input
+                id={id}
+                name={studyFieldName.collectionNumber(source.value, field)}
+                min={bounds.min}
+                max={bounds.max}
+                onChange={(event) => onChange(event.target.value)}
+                type="number"
+                value={value ?? ''}
+              />
+            </div>
+          );
+        })}
       </div>
-      <p className="mt-1.5 text-xs text-muted-foreground">{t('study_form.interval_hint')}</p>
+      {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
 
-function ModuleInteractionControls({
+function InteractionControls({
+  source,
   interactionConfig,
   onChange,
 }: {
+  source: AndroidSourceDescriptor;
   interactionConfig: InteractionConfig;
   onChange: (interaction: InteractionConfig) => void;
 }) {
@@ -292,43 +312,31 @@ function ModuleInteractionControls({
   return (
     <div className="space-y-3 border-t border-border/40 pt-3">
       <p className="text-xs font-medium text-muted-foreground">{t('study_form.legacy_grid')}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {(['gridRows', 'gridCols'] as const).map((field) => {
-          const rows = field === 'gridRows';
-          const fieldName = studyFieldName.collectionNumber('interaction_events', field);
-          const id = `${idPrefix}-${fieldName}`;
+      <NumberFields
+        source={source}
+        fields={(['gridRows', 'gridCols'] as const).map((field) => ({
+          field,
+          value: interactionConfig[field],
+          onChange: (value: string) => onChange({ ...interactionConfig, [field]: value }),
+        }))}
+      />
+      <div className="flex flex-wrap gap-5">
+        {INTERACTION_TOGGLES.map(({ field, labelKey }) => {
+          const id = `${idPrefix}-${field}`;
           return (
-            <div className="space-y-1.5" key={field}>
-              <Label variant="muted" htmlFor={id}>
-                {t(rows ? 'study_form.grid_rows' : 'study_form.grid_cols')}
-              </Label>
-              <Input
+            <label className="flex items-center gap-2 text-sm text-muted-foreground" htmlFor={id} key={field}>
+              <input
+                checked={interactionConfig[field]}
+                className="h-4 w-4"
                 id={id}
-                name={fieldName}
-                min={COLLECTION_NUMBER_BOUNDS[field].min}
-                max={COLLECTION_NUMBER_BOUNDS[field].max}
-                type="number"
-                value={interactionConfig[field]}
-                onChange={(e) => onChange({ ...interactionConfig, [field]: e.target.value })}
+                name={studyFieldName.collectionToggle(source.value, field)}
+                type="checkbox"
+                onChange={(e) => onChange({ ...interactionConfig, [field]: e.target.checked })}
               />
-            </div>
+              {t(labelKey)}
+            </label>
           );
         })}
-      </div>
-      <div className="flex flex-wrap gap-5">
-        {INTERACTION_TOGGLES.map(({ field, id, labelKey }) => (
-          <label className="flex items-center gap-2 text-sm text-muted-foreground" htmlFor={id} key={field}>
-            <input
-              checked={interactionConfig[field]}
-              className="h-4 w-4"
-              id={id}
-              name={id}
-              type="checkbox"
-              onChange={(e) => onChange({ ...interactionConfig, [field]: e.target.checked })}
-            />
-            {t(labelKey)}
-          </label>
-        ))}
       </div>
       <p className="text-xs text-muted-foreground">{t('study_form.interaction_note')}</p>
     </div>
@@ -336,17 +344,89 @@ function ModuleInteractionControls({
 }
 
 const INTERACTION_TOGGLES = [
-  { field: 'captureClicks', id: 'clicks-interaction_events', labelKey: 'study_form.capture_clicks' },
-  { field: 'captureScrolls', id: 'scrolls-interaction_events', labelKey: 'study_form.capture_scrolls' },
-  { field: 'captureElementPosition', id: 'exact-position-interaction_events', labelKey: 'study_form.capture_bounds' },
+  { field: 'captureClicks', labelKey: 'study_form.capture_clicks' },
+  { field: 'captureScrolls', labelKey: 'study_form.capture_scrolls' },
+  { field: 'captureElementPosition', labelKey: 'study_form.capture_bounds' },
 ] as const;
 
-type ExtraControls = (draft: ModuleDraft, onChange: (draft: ModuleDraft) => void) => ReactNode;
+function KeepRunningWithLocationControl({
+  source,
+  checked,
+  onChange,
+}: {
+  source: IosSourceDescriptor;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const { t } = useTranslator();
+  const id = useId();
+  return (
+    <div className="space-y-1.5 border-t border-border/40 pt-3">
+      <label className="flex items-center gap-2 text-sm" htmlFor={id}>
+        <input
+          checked={checked}
+          className="h-4 w-4"
+          id={id}
+          name={studyFieldName.collectionToggle(source.value, 'keepRunningWithLocation')}
+          onChange={(event) => onChange(event.target.checked)}
+          type="checkbox"
+        />
+        {t('study_form.keep_running_with_location')}
+      </label>
+      <p className="text-xs leading-5 text-muted-foreground">{t('study_form.keep_running_with_location_hint')}</p>
+    </div>
+  );
+}
 
-// Form presentation beside the collection catalog: adding module-specific controls only
-// changes this table. The row knows only a draft and how to replace it.
-const MODULE_EXTRA_CONTROLS: Partial<Record<CollectionModuleId, ExtraControls>> = {
-  health_connect: (draft, onChange) => (
+type OptionControl<Draft, Descriptor> = (props: {
+  source: Descriptor;
+  draft: Draft;
+  onChange: (draft: Draft) => void;
+}) => ReactNode;
+
+// One control per ontology option. Keyed by option, so an option added to an active source in the ontology fails
+// the build here until the form can set it; a source shows exactly the options its contract `options` list.
+const ANDROID_OPTION_CONTROLS: Record<
+  OfferedAndroidOption,
+  OptionControl<AndroidSourceDraft, AndroidSourceDescriptor>
+> = {
+  collectionCadence: ({ source, draft, onChange }) => (
+    <IntervalControl source={source} draft={draft} onChange={onChange} />
+  ),
+  sensorPolicy: ({ source, draft, onChange }) => {
+    const policy = draft.sensorPolicy ?? { rateHz: '', dutyActive: '', dutyPeriod: '' };
+    return (
+      <NumberFields
+        source={source}
+        fields={[
+          {
+            field: 'rateHz',
+            value: policy.rateHz,
+            onChange: (rateHz) => onChange({ ...draft, sensorPolicy: { ...policy, rateHz } }),
+          },
+          {
+            field: 'dutyActive',
+            value: policy.dutyActive,
+            onChange: (dutyActive) => onChange({ ...draft, sensorPolicy: { ...policy, dutyActive } }),
+          },
+          {
+            field: 'dutyPeriod',
+            value: policy.dutyPeriod,
+            onChange: (dutyPeriod) => onChange({ ...draft, sensorPolicy: { ...policy, dutyPeriod } }),
+          },
+        ]}
+      />
+    );
+  },
+  interactionPolicy: ({ source, draft, onChange }) =>
+    draft.interaction && (
+      <InteractionControls
+        source={source}
+        interactionConfig={draft.interaction}
+        onChange={(interaction) => onChange({ ...draft, interaction })}
+      />
+    ),
+  healthConnectRecordTypes: ({ draft, onChange }) => (
     <HealthConnectScopeControl
       draft={draft}
       onToggle={(recordType) =>
@@ -357,106 +437,255 @@ const MODULE_EXTRA_CONTROLS: Partial<Record<CollectionModuleId, ExtraControls>> 
       }
     />
   ),
-  interaction_events: (draft, onChange) =>
-    draft.interaction && (
-      <ModuleInteractionControls
-        interactionConfig={draft.interaction}
-        onChange={(interaction) => onChange({ ...draft, interaction })}
-      />
-    ),
 };
 
-type StudyCollectionFieldsProps = {
-  modules: StudyFormData['modules'];
-  onChange: ModuleDraftChange;
-};
-
-function ModuleRow({
-  module,
+function IntervalControl({
+  source,
   draft,
   onChange,
 }: {
-  module: (typeof COLLECTION_MODULES)[number];
-  draft: ModuleDraft;
-  onChange: (draft: ModuleDraft) => void;
+  source: AndroidSourceDescriptor;
+  draft: AndroidSourceDraft;
+  onChange: (draft: AndroidSourceDraft) => void;
 }) {
-  const { value, sensorType } = module;
-  const enabled = draft.mode !== 'disabled';
+  const { t } = useTranslator();
   return (
-    <div className="space-y-3 rounded-md border border-border/60 bg-muted/20 px-4 py-3">
-      <DataCollectionModuleHeader module={module} mode={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />
-      {enabled && draft.sensorPolicy && (
-        <ModuleSensorControls
-          moduleId={value}
-          sensorConfig={draft.sensorPolicy}
-          onChange={(sensorPolicy) => onChange({ ...draft, sensorPolicy })}
-        />
-      )}
-      {enabled && !sensorType && INTERVAL_CONFIGURABLE_MODULES.has(value) && (
-        <ModuleIntervalControls
-          moduleId={value}
-          intervalSeconds={draft.intervalSeconds}
-          onChange={(intervalSeconds) => onChange({ ...draft, intervalSeconds })}
-        />
-      )}
-      {enabled && MODULE_EXTRA_CONTROLS[value]?.(draft, onChange)}
+    <NumberFields
+      source={source}
+      fields={[
+        {
+          field: 'intervalSeconds',
+          value: draft.intervalSeconds,
+          onChange: (intervalSeconds) => onChange({ ...draft, intervalSeconds }),
+        },
+      ]}
+      hint={t('study_form.interval_hint')}
+    />
+  );
+}
+
+const IOS_OPTION_CONTROLS: Record<OfferedIosOption, OptionControl<IosSourceDraft, IosSourceDescriptor>> = {
+  pedometerPolicy: ({ source, draft, onChange }) => (
+    <NumberFields
+      source={source}
+      fields={[
+        {
+          field: 'binSeconds',
+          value: draft.pedometerBinSeconds,
+          onChange: (pedometerBinSeconds) => onChange({ ...draft, pedometerBinSeconds }),
+        },
+      ]}
+    />
+  ),
+  soundClassificationPolicy: ({ source, draft, onChange }) => {
+    const policy = draft.soundClassification ?? { windowSeconds: '', periodSeconds: '' };
+    return (
+      <NumberFields
+        source={source}
+        fields={[
+          {
+            field: 'windowSeconds',
+            value: policy.windowSeconds,
+            onChange: (windowSeconds) => onChange({ ...draft, soundClassification: { ...policy, windowSeconds } }),
+          },
+          {
+            field: 'periodSeconds',
+            value: policy.periodSeconds,
+            onChange: (periodSeconds) => onChange({ ...draft, soundClassification: { ...policy, periodSeconds } }),
+          },
+        ]}
+      />
+    );
+  },
+  userIdentificationPolicy: ({ source, draft, onChange }) => (
+    <NumberFields
+      source={source}
+      fields={[
+        {
+          field: 'thresholdMinutes',
+          value: draft.userIdentificationThresholdMinutes,
+          onChange: (userIdentificationThresholdMinutes) => onChange({ ...draft, userIdentificationThresholdMinutes }),
+        },
+      ]}
+    />
+  ),
+  keepRunningWithLocation: ({ source, draft, onChange }) => (
+    <KeepRunningWithLocationControl
+      source={source}
+      checked={draft.keepRunningWithLocation ?? true}
+      onChange={(keepRunningWithLocation) => onChange({ ...draft, keepRunningWithLocation })}
+    />
+  ),
+};
+
+function SourceRow({
+  source,
+  draft,
+  onChange,
+  children,
+}: {
+  source: CollectionSourceDescriptor;
+  draft: SourceDraft;
+  onChange: (draft: SourceDraft) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="space-y-3 rounded-md border border-border/60 bg-card px-3 py-3 sm:px-4"
+      data-collection-source={source.value}
+      data-platform={source.platform}
+    >
+      <SourceHeader source={source} mode={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />
+      <SourceFacts source={source} />
+      {(source.alwaysOn || draft.mode !== 'disabled') && children}
     </div>
   );
 }
 
-function DataCollectionModuleGroup({
+function AndroidSourceRow({
+  source,
+  draft,
+  onChange,
+}: {
+  source: AndroidSourceDescriptor;
+  draft: AndroidSourceDraft;
+  onChange: (draft: AndroidSourceDraft) => void;
+}) {
+  return (
+    <SourceRow source={source} draft={draft} onChange={(next) => onChange(next)}>
+      {source.options.map((option) => {
+        const Control = ANDROID_OPTION_CONTROLS[option];
+        return <Control key={option} source={source} draft={draft} onChange={onChange} />;
+      })}
+    </SourceRow>
+  );
+}
+
+function IosSourceRow({
+  source,
+  draft,
+  onChange,
+}: {
+  source: IosSourceDescriptor;
+  draft: IosSourceDraft;
+  onChange: (draft: IosSourceDraft) => void;
+}) {
+  return (
+    <SourceRow source={source} draft={draft} onChange={(next) => onChange(next)}>
+      {source.options.map((option) => {
+        const Control = IOS_OPTION_CONTROLS[option];
+        return <Control key={option} source={source} draft={draft} onChange={onChange} />;
+      })}
+    </SourceRow>
+  );
+}
+
+function SourceGroup({
   group,
   enabledCount,
   children,
 }: {
-  group: string;
+  group: CollectionSourceGroup;
   enabledCount: number;
   children: ReactNode;
 }) {
   const { t } = useTranslator();
   return (
     <details className="rounded-md border border-border/60 bg-muted/20" open={enabledCount > 0}>
-      <summary className="cursor-pointer select-none px-4 py-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+      <summary className="cursor-pointer select-none px-3 py-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground sm:px-4">
         {t('study_form.group_summary', {
           count: String(enabledCount),
           group: translateCatalog(t, 'group', group, group),
         })}
       </summary>
-      <div className="space-y-3 px-4 pb-4">{children}</div>
+      <div className="space-y-3 px-2 pb-2 sm:px-4 sm:pb-4">{children}</div>
     </details>
   );
 }
 
-export function StudyCollectionFields(props: StudyCollectionFieldsProps) {
+/** One platform's section: its own heading, count and groups of that platform's sources only. */
+function PlatformSection<D extends CollectionSourceDescriptor>({
+  platform,
+  sources,
+  enabled,
+  renderRow,
+}: {
+  platform: CollectionPlatform;
+  sources: readonly D[];
+  enabled: (source: D) => boolean;
+  renderRow: (source: D) => ReactNode;
+}) {
   const { t } = useTranslator();
+  const headingId = useId();
+  const onCount = sources.filter(enabled).length;
   return (
-    <fieldset className="space-y-4 rounded-lg border border-border p-5">
-      <legend className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-        {t('study_form.modules_legend')}
-      </legend>
-      {/* The per-mode meanings are on each control's own tooltip; repeating them as a
-          four-line preamble put the first module below the fold. */}
-      <FieldHint>{t('study_form.modules_hint')}</FieldHint>
-      <div className="space-y-3">
-        {COLLECTION_MODULE_GROUP_ORDER.map((group) => (
-          <DataCollectionModuleGroup
-            group={group}
-            key={group}
-            enabledCount={
-              COLLECTION_MODULES.filter((m) => m.group === group && props.modules[m.value].mode !== 'disabled').length
-            }
-          >
-            {COLLECTION_MODULES.filter((m) => m.group === group).map((module) => (
-              <ModuleRow
-                key={module.value}
-                module={module}
-                draft={props.modules[module.value]}
-                onChange={(draft) => props.onChange(module.value, draft)}
-              />
-            ))}
-          </DataCollectionModuleGroup>
-        ))}
+    <section
+      aria-labelledby={headingId}
+      className="min-w-0 space-y-3 rounded-lg border border-border p-3 sm:p-4"
+      data-collection-platform={platform}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+        <h3 className="text-base font-semibold" id={headingId}>
+          {t('collection_sources.section_title', { platform: platformName(t, platform) })}
+        </h3>
+        <span className="text-xs text-muted-foreground">
+          {t('collection_sources.section_count', { on: String(onCount), total: String(sources.length) })}
+        </span>
       </div>
+      {COLLECTION_SOURCE_GROUP_ORDER.map((group) => {
+        const members = sources.filter((source) => source.group === group);
+        if (members.length === 0) return null;
+        return (
+          <SourceGroup group={group} key={group} enabledCount={members.filter(enabled).length}>
+            {members.map(renderRow)}
+          </SourceGroup>
+        );
+      })}
+    </section>
+  );
+}
+
+type StudyCollectionFieldsProps = {
+  sources: SourceDrafts;
+  onChange: SourceDraftChange;
+};
+
+export function StudyCollectionFields({ sources, onChange }: StudyCollectionFieldsProps) {
+  const { t } = useTranslator();
+  const on = (source: CollectionSourceDescriptor, draft: SourceDraft) => source.alwaysOn || draft.mode !== 'disabled';
+  return (
+    <fieldset className="min-w-0 space-y-4 rounded-lg sm:border sm:border-border sm:p-5">
+      <legend className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        {t('study_form.sources_legend')}
+      </legend>
+      {/* The per-mode meanings are on each control's own tooltip. */}
+      <FieldHint>{t('study_form.sources_hint')}</FieldHint>
+      <PlatformSection
+        platform="android"
+        sources={OFFERED_ANDROID_SOURCES}
+        enabled={(source) => on(source, sources.android[source.value])}
+        renderRow={(source) => (
+          <AndroidSourceRow
+            key={source.value}
+            source={source}
+            draft={sources.android[source.value]}
+            onChange={(draft) => onChange({ platform: 'android', source: source.value, draft })}
+          />
+        )}
+      />
+      <PlatformSection
+        platform="ios"
+        sources={OFFERED_IOS_SOURCES}
+        enabled={(source) => on(source, sources.ios[source.value])}
+        renderRow={(source) => (
+          <IosSourceRow
+            key={source.value}
+            source={source}
+            draft={sources.ios[source.value]}
+            onChange={(draft) => onChange({ platform: 'ios', source: source.value, draft })}
+          />
+        )}
+      />
     </fieldset>
   );
 }

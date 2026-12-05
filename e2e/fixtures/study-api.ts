@@ -19,7 +19,7 @@ export async function seedStudyRoutes(page: Page) {
       [prefix]: SEEDED_STUDY,
       [`${prefix}/lifecycle`]: 'ACTIVE',
       [`${prefix}/participants`]: [],
-      [`${prefix}/settings/type/DataCollection`]: { modules: {} },
+      [`${prefix}/settings/type/DataCollection`]: { '@class': 'com.openlattice.chronicle.collection.CollectionSettings', version: 3, android: { sources: {} }, ios: { sources: {} } },
       [`${prefix}/settings`]: {},
       [`/chronicle/api/web/survey/${SEEDED_STUDY.id}/questionnaire`]: [],
     };

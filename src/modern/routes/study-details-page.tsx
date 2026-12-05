@@ -2,11 +2,10 @@ import { Calendar, CircleAlert, Download, Mail, Phone } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { CollectionModulesPanel } from '@/components/collection-modules-panel';
+import { CollectionSourcesPanel } from '@/components/collection-sources-panel';
 import { StatCard } from '@/components/stat-card';
 import { StatePanel } from '@/components/state-panel';
 import { QuarantinedRowsNotice } from '@/components/study-notices';
-import { StudySensorsCard } from '@/components/study-sensors-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,7 +13,13 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { type Translator, translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDisplayDate } from '@/lib/format';
-import { COLLECTION_MODULES, collectionModuleEnabled, STUDY_FEATURES } from '@/lib/study-constants';
+import {
+  COLLECTION_PLATFORM_ORDER,
+  type CollectionPlatform,
+  collectionSourceEnabled,
+  OFFERED_SOURCES,
+  STUDY_FEATURES,
+} from '@/lib/study-constants';
 import {
   type StudyLimits,
   useGetStudyDataCollectionSettingQuery,
@@ -22,6 +27,11 @@ import {
   useGetStudyParticipantsQuery,
   useGetStudySummaryQuery,
 } from '@/state/study-operations-api';
+
+const SOURCES_ON_KEYS: Record<CollectionPlatform, string> = {
+  android: 'study_details.android_sources_on',
+  ios: 'study_details.ios_sources_on',
+};
 
 const CAPABILITY_COPY_KEYS: Record<string, string> = {
   ANDROID_SENSOR: 'study_details.capability_android_sensor',
@@ -91,11 +101,11 @@ export function StudyDetailsPage() {
   );
   const modules = useMemo(() => (study?.modules ? Object.keys(study.modules) : []), [study?.modules]);
 
-  const dataCollectionModules = dataCollectionSetting?.modules ?? {};
-  const enabledCollectionModuleCount = COLLECTION_MODULES.filter((module) =>
-    collectionModuleEnabled(module, dataCollectionModules),
-  ).length;
-  const showSensorCard = modules.includes('CHRONICLE_DATA_COLLECTION') && Boolean(study);
+  // Counted per platform: Android and iOS sources are set separately, so one sum would hide which phones collect.
+  const enabledSourceCount = (platform: CollectionPlatform) =>
+    OFFERED_SOURCES[platform].filter((source) =>
+      collectionSourceEnabled(source, dataCollectionSetting?.[platform]?.sources?.[source.value]),
+    ).length;
 
   return (
     <div className="space-y-6">
@@ -109,22 +119,29 @@ export function StudyDetailsPage() {
         </Button>
       </div>
 
+      {/* One casing for the whole row: the platform cards name iOS, which the eyebrow's uppercase would print as IOS. */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* A pending or failed fetch must not render as 0: for a study with participants
             that is a wrong number, not a placeholder. */}
         <StatCard
+          casing="natural"
           label={t('study_details.total_participants')}
           tone="default"
           value={statValue(isParticipantsLoading, isParticipantsError, participants.length)}
         />
         <StatCard
+          casing="natural"
           label={t('study_details.enrolled')}
           value={statValue(isParticipantsLoading, isParticipantsError, enrolledCount)}
         />
-        <StatCard
-          label={t('study_details.collection_modules')}
-          value={statValue(isDataCollectionLoading, isDataCollectionError, enabledCollectionModuleCount)}
-        />
+        {COLLECTION_PLATFORM_ORDER.map((platform) => (
+          <StatCard
+            casing="natural"
+            key={platform}
+            label={t(SOURCES_ON_KEYS[platform])}
+            value={statValue(isDataCollectionLoading, isDataCollectionError, enabledSourceCount(platform))}
+          />
+        ))}
       </div>
 
       <QuarantinedRowsNotice studyId={studyId} />
@@ -173,12 +190,11 @@ export function StudyDetailsPage() {
                 </div>
               )}
             </DetailField>
-            {/* Capabilities were a five-card matrix restating the header chips; the
-                per-capability copy now rides along as hover text on each chip. */}
             <DetailField label={t('study_details.capabilities')}>
               <div className="flex flex-wrap gap-1.5">
                 {STUDY_FEATURES.map(({ label, value }) => (
                   <Badge
+                    casing="natural"
                     key={value}
                     title={t(CAPABILITY_COPY_KEYS[value] ?? 'study_details.capability_default')}
                     variant={modules.includes(value) ? 'success' : 'muted'}
@@ -229,16 +245,11 @@ export function StudyDetailsPage() {
         </Card>
       </div>
 
-      <CollectionModulesPanel
+      <CollectionSourcesPanel
         isError={isDataCollectionError}
         isLoading={isDataCollectionLoading}
-        modules={COLLECTION_MODULES}
-        settings={dataCollectionModules}
+        setting={dataCollectionSetting}
       />
-
-      {showSensorCard && !isDataCollectionError && !isDataCollectionLoading && (
-        <StudySensorsCard collectionSettings={dataCollectionModules} />
-      )}
     </div>
   );
 }

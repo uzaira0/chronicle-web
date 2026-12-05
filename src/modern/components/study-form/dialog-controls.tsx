@@ -2,9 +2,9 @@ import { LoaderCircle, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, useReducer, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { translateCatalog, useTranslator } from '@/i18n';
+import { sourceBuilds, sourceDisplayName, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
-import type { CollectionModuleId } from '@/lib/study-constants';
+import type { CollectionSourceDescriptor } from '@/lib/study-constants';
 import { type StudySaveEnrollmentConflict, StudySaveError } from '@/lib/study-save';
 import type { StudyFormMode } from './types';
 import type { SubmitOutcome } from './use-study-form-submission';
@@ -60,14 +60,14 @@ export function useStudyDialogControls({ setOpen, mode, shouldConfirmDiscard, on
   const { t } = useTranslator();
   const [feedback, dispatchFeedback] = useReducer(feedbackReducer, EMPTY_FEEDBACK);
   const [showDiscardConfirmation, setShowDiscardConfirmation] = useState(false);
-  const [showPlayStoreConfirmation, setShowPlayStoreConfirmation] = useState(false);
+  const [showPublicBuildConfirmation, setShowPublicBuildConfirmation] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
   const reset = () => {
     onReset();
     dispatchFeedback({ type: 'reset' });
     setShowValidationErrors(false);
     setShowDiscardConfirmation(false);
-    setShowPlayStoreConfirmation(false);
+    setShowPublicBuildConfirmation(false);
   };
   const closeDialog = () => {
     reset();
@@ -90,8 +90,8 @@ export function useStudyDialogControls({ setOpen, mode, shouldConfirmDiscard, on
         dispatchFeedback({ type: 'clearError' });
         focusStudyField(form, outcome.fields[0]?.fieldId ?? '');
         break;
-      case 'needsPlayStoreConfirm':
-        setShowPlayStoreConfirmation(true);
+      case 'needsPublicBuildConfirm':
+        setShowPublicBuildConfirmation(true);
         break;
       case 'saved':
         closeDialog();
@@ -118,8 +118,8 @@ export function useStudyDialogControls({ setOpen, mode, shouldConfirmDiscard, on
     closeDialog,
     showDiscardConfirmation,
     setShowDiscardConfirmation,
-    showPlayStoreConfirmation,
-    setShowPlayStoreConfirmation,
+    showPublicBuildConfirmation,
+    setShowPublicBuildConfirmation,
     showValidationErrors,
     setShowValidationErrors,
   };
@@ -162,7 +162,7 @@ export function StudySaveFooter({
   mode: StudyFormMode;
 }) {
   const { t } = useTranslator();
-  // Keep Save visible while the long module list scrolls.
+  // Keep Save visible while the long source lists scroll.
   return (
     <div className="sticky bottom-0 z-10 -mx-6 flex justify-end gap-3 border-t border-border bg-card px-6 pb-6 pt-4">
       <Button disabled={isSubmitting} onClick={onCancel} type="button" variant="ghost">
@@ -176,16 +176,17 @@ export function StudySaveFooter({
   );
 }
 
-export function StudyPlayStoreConfirmation({
+/** Required sources the platform's public build (Google Play app, App Store app) does not collect. */
+export function StudyPublicBuildConfirmation({
   open,
   onOpenChange,
-  modules,
+  sources,
   canAttemptSave,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  modules: CollectionModuleId[];
+  sources: readonly CollectionSourceDescriptor[];
   canAttemptSave: boolean;
   onConfirm: (event: FormEvent) => void;
 }) {
@@ -193,11 +194,14 @@ export function StudyPlayStoreConfirmation({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-w-md">
-        <DialogTitle>{t('study_form.play_store_title')}</DialogTitle>
-        <DialogDescription>{t('study_form.play_store_description')}</DialogDescription>
+        <DialogTitle>{t('study_form.public_build_title')}</DialogTitle>
+        <DialogDescription>{t('study_form.public_build_description')}</DialogDescription>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
-          {modules.map((id) => (
-            <li key={id}>{translateCatalog(t, 'module', id, id)}</li>
+          {sources.map((source) => (
+            <li key={source.value}>
+              {sourceDisplayName(t, source.value)}
+              <span className="block text-xs text-muted-foreground">{sourceBuilds(t, source)}</span>
+            </li>
           ))}
         </ul>
         <div className="flex justify-end gap-3 pt-4">
@@ -205,7 +209,7 @@ export function StudyPlayStoreConfirmation({
             {t('common.cancel')}
           </Button>
           <Button disabled={!canAttemptSave} onClick={onConfirm} type="button">
-            {t('study_form.play_store_confirm')}
+            {t('study_form.public_build_confirm')}
           </Button>
         </div>
       </DialogContent>

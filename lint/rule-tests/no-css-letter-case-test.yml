@@ -1,0 +1,10 @@
+id: no-css-letter-case
+valid:
+  - '<dd className="text-foreground">{detail}</dd>'
+  - '<p className="text-2xs font-semibold uppercase tracking-wider">{label}</p>'
+  - 'const note = "capitalized words stay as written";'
+invalid:
+  - '<dd className="text-foreground first-letter:uppercase">{detail}</dd>'
+  - '<span className="block text-xs first-letter:capitalize">{builds}</span>'
+  - '<p className="capitalize text-sm">{name}</p>'
+  - 'const classes = cn("text-xs", "first-letter:uppercase");'

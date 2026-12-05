@@ -30,10 +30,14 @@ function groupDifferences(group: string): string[] {
   return differences;
 }
 
+const SOURCE_DESCRIPTION_GROUPS = ['source_records', 'source_feature', 'source_permission'];
 for (const [name, groups] of [
-  ['module labels', ['module']],
-  ['module descriptions', ['module_description']],
-  ['remaining catalog fields', allGroups.filter((group) => group !== 'module' && group !== 'module_description')],
+  ['source names', ['source']],
+  ['source descriptions', SOURCE_DESCRIPTION_GROUPS],
+  [
+    'remaining catalog fields',
+    allGroups.filter((group) => group !== 'source' && !SOURCE_DESCRIPTION_GROUPS.includes(group)),
+  ],
 ] as const) {
   test(`English catalog matches constants: ${name}`, () => {
     expect(groups.flatMap(groupDifferences)).toEqual([]);
@@ -59,7 +63,8 @@ const PILOT_SPANISH_NAMESPACES: string[] = [
   'participant_info',
   'policy_fields',
   'policy_validation',
-  'modules_panel',
+  'sources_panel',
+  'collection_sources',
   'status',
   'login',
   'common',

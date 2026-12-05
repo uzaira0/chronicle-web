@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import type { BrowserContext, Page } from '@playwright/test';
-import { COLLECTION_MODULES, STUDY_SETTING_CLASSES } from '../../src/modern/lib/study-constants';
+import { OFFERED_ANDROID_SOURCES, OFFERED_IOS_SOURCES, STUDY_SETTING_CLASSES } from '../../src/modern/lib/study-constants';
 import { DIRECT_BACKEND_URL, HEADER_CSRF_TOKEN } from '../dsl/constants.js';
 import { currentCsrfToken } from '../dsl/di/api-client.js';
 import type { StudySpec, UsageEventSpec } from '../dsl/di/test-data-provider.js';
 import { expect, chronicleTest as test } from '../fixtures/chronicle-test.js';
-import { PILOT_MODULES } from '../fixtures/study-form.js';
+import { PILOT_ANDROID_SOURCES } from '../fixtures/study-form.js';
 
 type CsvRow = Record<string, string>;
 
@@ -52,7 +52,7 @@ function usageEvent(clientEventId: string, timestamp: string, timezone = 'Americ
   };
 }
 
-/** Exactly the pilot modules, with the study days in America/Santiago. */
+/** Exactly the pilot sources, with the study days in America/Santiago. */
 function pilotStudy(spec: StudySpec): StudySpec {
   return {
     ...spec,
@@ -60,7 +60,15 @@ function pilotStudy(spec: StudySpec): StudySpec {
       ...spec.settings,
       DataCollection: {
         '@class': STUDY_SETTING_CLASSES.DataCollection,
-        modules: Object.fromEntries(COLLECTION_MODULES.map(({ value }) => [value, { enabled: PILOT_MODULES.has(value) }])),
+        version: 3,
+        android: {
+          sources: Object.fromEntries(
+            OFFERED_ANDROID_SOURCES.map(({ value }) => [value, { enabled: PILOT_ANDROID_SOURCES.has(value) }]),
+          ),
+        },
+        ios: {
+          sources: Object.fromEntries(OFFERED_IOS_SOURCES.map(({ value }) => [value, { enabled: false }])),
+        },
       },
       TimeUseDiary: { '@class': STUDY_SETTING_CLASSES.TimeUseDiary, timeZone: 'America/Santiago' },
     },
@@ -87,7 +95,7 @@ test.describe('Exports', () => {
             await row.getByRole('button', { name: 'More actions', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
             const dialog = page.getByRole('dialog');
-            await dialog.getByRole('button', { name: 'Usage Events', exact: true }).click();
+            await dialog.getByRole('button', { name: 'App usage events', exact: true }).click();
             await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('');
             await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('');
             const [, file] = await Promise.all([
@@ -162,7 +170,7 @@ test.describe('Exports', () => {
 
             const selected = ids.filter((id) => !dropped.includes(id));
             await page.getByRole('button', { name: `Download Data (${selected.length})` }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'Usage Events', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'App usage events', exact: true }).click();
             const { form, rows } = await downloadFromDialog(page, context);
             expect(form.getAll('participantId').sort()).toEqual(selected);
             expect([...new Set(rows.map((row) => row.participant_id))].sort()).toEqual(selected);
@@ -251,7 +259,7 @@ test.describe('Exports', () => {
                 return { start: result.form.get('startDate'), end: result.form.get('endDate'), rows: result.rows };
               };
               const usage = async (start: string, end: string) => {
-                const result = await download('Usage Events', start, end);
+                const result = await download('App usage events', start, end);
                 return { ...result, rows: result.rows.map((row) => row.client_event_id).sort() };
               };
               const named = (...names: RowName[]) => names.map((name) => eventIds[name]).sort();
@@ -278,9 +286,9 @@ test.describe('Exports', () => {
               });
 
               const diagnostics = async (start: string, end: string) => {
-                const csv = await download('Upload Diagnostics', start, end);
+                const csv = await download('Upload diagnostics', start, end);
                 // The same bounds as JSON: the API serves both formats from one request.
-                const query = new URLSearchParams({ dataType: 'UploadDiagnostics', responseType: 'json' });
+                const query = new URLSearchParams({ dataType: 'AndroidUploadDiagnostics', responseType: 'json' });
                 query.append('participantId', participant.participantId);
                 if (csv.start) query.set('startDate', csv.start);
                 if (csv.end) query.set('endDate', csv.end);
@@ -335,7 +343,7 @@ test.describe('Exports', () => {
           );
           await providers.flusherFor(study.client).flush();
 
-          const query = new URLSearchParams({ dataType: 'UsageEvents', participantId: participant.participantId });
+          const query = new URLSearchParams({ dataType: 'AndroidUsageEvents', participantId: participant.participantId });
           const headers = {
             Cookie: (await context.cookies()).map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),
             [HEADER_CSRF_TOKEN]: await currentCsrfToken(context),
@@ -359,7 +367,7 @@ test.describe('Exports', () => {
             const row = page.getByRole('row').filter({ hasText: participant.participantId });
             await row.getByRole('button', { name: 'More actions', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'Usage Events', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'App usage events', exact: true }).click();
             const { rows, bytes } = await downloadFromDialog(page, context);
             expect(new Set(rows.map((row) => row.client_event_id)).size).toBe(total);
             expect(rows).toHaveLength(total);

@@ -9,9 +9,23 @@ import { getCurrentLanguage } from '@/i18n/language-context';
 import { createTranslator } from '@/i18n/translator';
 import { sanitizeFilename } from '@/lib/download';
 import { EMPTY_PARTICIPANT_POLICY_FORM, participantPolicyToForm } from '@/lib/participant-policy';
-import { COLLECTION_MODULES, STUDY_FEATURES, type WithdrawalMode } from '@/lib/study-constants';
-import { moduleDraftsFromSetting } from '@/lib/study-form-helpers';
-import { portableModuleDraftSchema, type StudyFormData } from '@/lib/study-form-model';
+import {
+  type CollectionPlatform,
+  type CollectionSourceDescriptor,
+  isKnownHealthConnectRecordType,
+  OFFERED_ANDROID_SOURCES,
+  OFFERED_IOS_SOURCES,
+  STUDY_FEATURES,
+  type WithdrawalMode,
+} from '@/lib/study-constants';
+import { sourceDraftsFromSetting } from '@/lib/study-form-helpers';
+import {
+  DRAFT_FIELD_BY_OPTION,
+  portableAndroidSourceDraftSchema,
+  portableIosSourceDraftSchema,
+  type SourceDrafts,
+  type StudyFormData,
+} from '@/lib/study-form-model';
 
 // Portable study configuration: everything the study form edits, as one JSON document a
 // researcher can download from one study and load into another (on this server or any other
@@ -25,7 +39,9 @@ import { portableModuleDraftSchema, type StudyFormData } from '@/lib/study-form-
 //  - the `loaded*` carry-through fields (they describe the study being edited).
 
 export const STUDY_CONFIG_FORMAT = 'chronicle-study-config';
-export const STUDY_CONFIG_VERSION = 1;
+// Version 2: `sources` has an android section and an ios section of per-platform source drafts. A version 1 file
+// (one shared `modules` map) is refused as an unsupported version; there is no conversion.
+export const STUDY_CONFIG_VERSION = 2;
 export const STUDY_CONFIG_MAX_BYTES = 1_000_000;
 
 export class StudyConfigError extends Error {
@@ -43,7 +59,7 @@ export type PortableStudyConfig = Omit<
   StudyFormData,
   | 'loadedAppUsageFrequency'
   | 'loadedLimits'
-  | 'loadedModules'
+  | 'loadedSources'
   | 'loadedSettingLocks'
   | 'loadedParticipantPolicy'
   | 'loadedWithdrawalMode'
@@ -68,7 +84,7 @@ type CoveredField =
   | (typeof STRING_FIELDS)[number]
   | 'appUsageFrequency'
   | 'timeZone'
-  | 'modules'
+  | 'sources'
   | 'features'
   | 'participantPolicy'
   | 'withdrawalMode';
@@ -86,7 +102,7 @@ export function toPortableStudyConfig(form: StudyFormData): PortableStudyConfig 
   const portable = { ...form, participantPolicy: participantPolicyToForm(form.participantPolicy) };
   delete portable.loadedAppUsageFrequency;
   delete portable.loadedLimits;
-  delete portable.loadedModules;
+  delete portable.loadedSources;
   delete portable.loadedParticipantPolicy;
   delete portable.loadedSettingLocks;
   delete portable.loadedWithdrawalMode;
@@ -169,26 +185,60 @@ function parseEnvelope(text: string): Record<string, unknown> {
   return parsed.study;
 }
 
-function moduleDraftsFromFile(study: Record<string, unknown>): PortableStudyConfig['modules'] {
-  const modules = requireField(study, 'modules', isRecord);
-  const defaults = moduleDraftsFromSetting();
-  return Object.fromEntries(
-    COLLECTION_MODULES.map(({ value, alwaysOn }) => {
-      if (modules[value] === undefined) return [value, defaults[value]];
-      const parsed = portableModuleDraftSchema.safeParse(modules[value]);
-      if (!parsed.success || (alwaysOn && parsed.data.mode === 'disabled'))
-        fail('study_config.invalid_field', { field: `modules.${value}` });
-      return [value, parsed.data];
-    }),
-  ) as PortableStudyConfig['modules'];
+const SECTION_SOURCES: { [P in CollectionPlatform]: readonly CollectionSourceDescriptor[] } = {
+  android: OFFERED_ANDROID_SOURCES,
+  ios: OFFERED_IOS_SOURCES,
+};
+const DRAFT_SCHEMAS = { android: portableAndroidSourceDraftSchema, ios: portableIosSourceDraftSchema } as const;
+
+function fileSection(sources: Record<string, unknown>, platform: CollectionPlatform): Record<string, unknown> {
+  const section = sources[platform];
+  if (section === undefined) return {};
+  if (!isRecord(section)) fail('study_config.invalid_field', { field: `sources.${platform}` });
+  return section;
+}
+
+/** One source's draft from the file: its own platform's schema, only the fields its options fill, Required only where allowed. */
+function sourceDraftFromFile(source: CollectionSourceDescriptor, value: unknown, fallback: unknown) {
+  const field = `sources.${source.platform}.${source.value}`;
+  const parsed = DRAFT_SCHEMAS[source.platform].safeParse(value);
+  if (!parsed.success) fail('study_config.invalid_field', { field });
+  const accepted = new Set<string>(['mode', ...source.options.map((option) => DRAFT_FIELD_BY_OPTION[option])]);
+  if (
+    Object.keys(parsed.data).some((key) => !accepted.has(key)) ||
+    (source.alwaysOn && parsed.data.mode === 'disabled') ||
+    (!source.requiredAllowed && parsed.data.mode === 'required') ||
+    ('healthConnectRecordTypes' in parsed.data &&
+      parsed.data.healthConnectRecordTypes?.some((type) => !isKnownHealthConnectRecordType(type)))
+  )
+    fail('study_config.invalid_field', { field });
+  return { ...(fallback as object), ...parsed.data };
+}
+
+function sourceDraftsFromFile(study: Record<string, unknown>): SourceDrafts {
+  const sources = requireField(study, 'sources', isRecord);
+  const defaults = sourceDraftsFromSetting();
+  const drafts: Record<CollectionPlatform, Record<string, unknown>> = { android: {}, ios: {} };
+  for (const platform of ['android', 'ios'] as const) {
+    const section = fileSection(sources, platform);
+    const platformDefaults: Record<string, unknown> = defaults[platform];
+    for (const source of SECTION_SOURCES[platform]) {
+      const value = section[source.value];
+      drafts[platform][source.value] =
+        value === undefined
+          ? platformDefaults[source.value]
+          : sourceDraftFromFile(source, value, platformDefaults[source.value]);
+    }
+  }
+  return drafts as SourceDrafts;
 }
 
 /**
  * Parses a downloaded study configuration back into form state. Every field is type-checked;
  * a file this build cannot read (wrong format, newer version, wrong field type) is rejected
  * with a translated message rather than half-loaded. Values the dialog cannot show are not
- * taken from the file at all (including features it does not offer), and every
- * per-module map is completed from the generated contract so the form shows what it will save.
+ * taken from the file at all (including features it does not offer), and each platform's
+ * source map is completed from the generated contract so the form shows what it will save.
  * Value-level validation (email shape, required policy text, Health Connect scope) is the
  * form's own job once the values land.
  */
@@ -206,7 +256,7 @@ export function parseStudyConfig(text: string): PortableStudyConfig {
     APP_USAGE_FREQUENCIES.some((frequency) => frequency === value),
   );
   config.timeZone = optionalField(study, 'timeZone', isString);
-  config.modules = moduleDraftsFromFile(study);
+  config.sources = sourceDraftsFromFile(study);
   const policy = study.participantPolicy;
   if (policy !== undefined && !isRecord(policy)) fail('study_config.invalid_field', { field: 'participantPolicy' });
   config.participantPolicy = policy === undefined ? EMPTY_PARTICIPANT_POLICY_FORM : participantPolicyToForm(policy);
@@ -216,19 +266,28 @@ export function parseStudyConfig(text: string): PortableStudyConfig {
 }
 
 /**
- * Names what a readable file carries that parseStudyConfig does not take: features the dialog
- * does not offer, the non-portable fields, and module ids this build does not know. The import
- * status line lists them, so a copy is never saved believing it matches a source it does not.
+ * Names what a readable file carries that parseStudyConfig does not take: features the dialog does not offer, the
+ * non-portable fields, and source ids a section does not offer (unknown ids, reserved sources, and ids of the other
+ * platform, named with the section they were found in). The import status line lists them, so a copy is never saved
+ * believing it matches a source it does not.
  */
 export function ignoredStudyConfigEntries(text: string): string[] {
   const study = parseEnvelope(text);
   const features = isStringArray(study.features) ? study.features : [];
-  const moduleIds = isRecord(study.modules) ? Object.keys(study.modules) : [];
-  const known = new Set<string>(COLLECTION_MODULES.map((module) => module.value));
+  const sources = isRecord(study.sources) ? study.sources : {};
   return [
     ...features.filter((feature) => !OFFERED_FEATURES.has(feature)),
     ...(study.moduleDispositions !== undefined ? ['moduleDispositions'] : []),
-    ...moduleIds.filter((id) => !known.has(id)),
+    ...Object.keys(sources)
+      .filter((key) => !Object.hasOwn(SECTION_SOURCES, key))
+      .map((key) => `sources.${key}`),
+    ...(['android', 'ios'] as const).flatMap((platform) => {
+      const section = isRecord(sources[platform]) ? sources[platform] : {};
+      const offered = new Set<string>(SECTION_SOURCES[platform].map((source) => source.value));
+      return Object.keys(section)
+        .filter((id) => !offered.has(id))
+        .map((id) => `sources.${platform}.${id}`);
+    }),
   ];
 }
 
@@ -260,7 +319,7 @@ export function applyStudyConfig(current: StudyFormData, imported: PortableStudy
         .map((field) => [field, current[field]]),
     ),
     loadedLimits: current.loadedLimits,
-    loadedModules: current.loadedModules,
+    loadedSources: current.loadedSources,
     loadedParticipantPolicy: current.loadedParticipantPolicy,
   };
 }

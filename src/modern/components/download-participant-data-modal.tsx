@@ -5,10 +5,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SYNC_EXPORT_MAX_FILENAME_CHARS } from '@/generated/chronicle-contracts';
-import { type Translator, translateCatalog, useTranslator } from '@/i18n';
+import { platformName, type Translator, translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
 import { isReversedDateRange } from '@/lib/format';
-import { participantDataTypesForAvailability } from '@/lib/participant-data-types';
+import { type ParticipantDataTypeOption, participantDataTypesForAvailability } from '@/lib/participant-data-types';
+import { COLLECTION_PLATFORM_ORDER, type CollectionPlatform } from '@/lib/study-constants';
 import { toSyncExportSelection } from '@/lib/sync-export-selection';
 import {
   TIME_USE_DIARY_DATA_TYPE,
@@ -25,13 +26,15 @@ type DownloadParticipantDataModalProps = {
   participantIds: string[];
   studyId: string;
 };
-const TUD_TYPE = { value: 'TimeUseDiary' } as const;
+const TUD_TYPE = { value: 'TimeUseDiary', platform: null, source: null } as const;
 export const TUD_SUB_TYPE_LABELS = {
   DayTime: 'tud_exports.daytime',
   NightTime: 'tud_exports.nighttime',
   Summarized: 'tud_exports.summarized',
 } as const satisfies Record<TimeUseDiaryDataType, string>;
 const TUD_SUB_TYPES = TIME_USE_DIARY_DATA_TYPES.map((value) => ({ value, labelKey: TUD_SUB_TYPE_LABELS[value] }));
+
+type DownloadOption = Pick<ParticipantDataTypeOption, 'label' | 'platform' | 'source'> & { value: string };
 
 type DownloadDraft = {
   selectedType: string;
@@ -53,8 +56,9 @@ function useDownloadForm({ onClose, participantIds, studyId }: DownloadParticipa
   const typesQuery = useGetStudyExportAvailabilityQuery(studyId, { skip: !studyId });
   const { query: studyQuery, timeZone } = useStudyTimeZone(studyId);
   const { t } = useTranslator();
-  const options = [
-    ...participantDataTypesForAvailability(typesQuery.currentData?.dataTypes ?? []),
+  const dataTypeOptions = participantDataTypesForAvailability(typesQuery.currentData?.dataTypes ?? []);
+  const options: DownloadOption[] = [
+    ...dataTypeOptions,
     ...(typesQuery.currentData?.timeUseDiary ? [{ ...TUD_TYPE, label: t('download_modal.tud_label') }] : []),
   ];
   const [draft, setDraft] = useState<DownloadDraft>(() => ({
@@ -88,8 +92,9 @@ function useDownloadForm({ onClose, participantIds, studyId }: DownloadParticipa
       ...(draft.filename ? { filename: draft.filename } : {}),
     };
     try {
+      const dataType = dataTypeOptions.find(({ value }) => value === draft.selectedType)?.value;
       if (draft.selectedType === TUD_TYPE.value) await downloadTud({ ...args, dataType: draft.tudSubType }).unwrap();
-      else await downloadData({ ...args, dataType: draft.selectedType }).unwrap();
+      else if (dataType) await downloadData({ ...args, dataType }).unwrap();
       onClose();
     } catch (failure) {
       setError(getErrorMessage(failure, t('common.download_failed')));
@@ -114,27 +119,56 @@ function useDownloadForm({ onClose, participantIds, studyId }: DownloadParticipa
 }
 type DownloadForm = ReturnType<typeof useDownloadForm>;
 
+/** A source's export is named after its source; the others (surveys, the diary) by their own label. */
+function optionLabel(t: Translator['t'], option: DownloadOption): string {
+  if (option.value === TUD_TYPE.value) return option.label;
+  return option.source
+    ? translateCatalog(t, 'source', option.source, option.label)
+    : translateCatalog(t, 'data_type', option.value, option.label);
+}
+
+/** The options of one platform under its name, then the exports that belong to no platform. */
+function optionGroups(
+  options: readonly DownloadOption[],
+): { platform: CollectionPlatform | null; items: DownloadOption[] }[] {
+  return [...COLLECTION_PLATFORM_ORDER, null].flatMap((platform) => {
+    const items = options.filter((option) => option.platform === platform);
+    return items.length > 0 ? [{ platform, items }] : [];
+  });
+}
+
 function DownloadTypeFields({ form }: { form: DownloadForm }) {
   const { t } = useTranslator();
+  const groups = optionGroups(form.options);
+  // A heading per group only when more than one group is listed: one heading over every option says nothing.
+  const headed = groups.length > 1;
   return (
     <>
       <div className="space-y-2">
         <Label>{t('download_modal.data_type')}</Label>
-        <div className="flex flex-wrap gap-2">
-          {form.options.map((option) => (
-            <Button
-              key={option.value}
-              aria-pressed={form.draft.selectedType === option.value}
-              onClick={() => form.update('selectedType', option.value)}
-              size="sm"
-              variant={form.draft.selectedType === option.value ? 'selected' : 'outline'}
-            >
-              {option.value === TUD_TYPE.value
-                ? option.label
-                : translateCatalog(t, 'data_type', option.value, option.label)}
-            </Button>
-          ))}
-        </div>
+        {groups.map(({ platform, items }) => (
+          <div className="space-y-1.5" data-export-platform={platform ?? 'other'} key={platform ?? 'other'}>
+            {headed && (
+              // No CSS uppercase: it would print iOS as IOS.
+              <p className="text-xs font-semibold text-muted-foreground">
+                {platform ? platformName(t, platform) : t('download_modal.other_exports')}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {items.map((option) => (
+                <Button
+                  key={option.value}
+                  aria-pressed={form.draft.selectedType === option.value}
+                  onClick={() => form.update('selectedType', option.value)}
+                  size="sm"
+                  variant={form.draft.selectedType === option.value ? 'selected' : 'outline'}
+                >
+                  {optionLabel(t, option)}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
         {form.options.length === 0 && <p className="text-sm text-muted-foreground">{t('download_modal.no_types')}</p>}
       </div>
       {form.draft.selectedType === TUD_TYPE.value && (

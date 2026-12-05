@@ -4,7 +4,7 @@ import { useTranslator } from '@/i18n';
 import { useConfirmLeave } from '@/lib/use-confirm-leave';
 import {
   StudyDiscardConfirmation,
-  StudyPlayStoreConfirmation,
+  StudyPublicBuildConfirmation,
   StudySaveFooter,
   useStudyDialogControls,
 } from './study-form/dialog-controls';
@@ -55,7 +55,7 @@ export function StudyFormDialog({
   const submit = async (event: FormEvent, confirmed = false) => {
     event.preventDefault();
     const form = event.currentTarget.closest('form');
-    if (confirmed) controls.setShowPlayStoreConfirmation(false);
+    if (confirmed) controls.setShowPublicBuildConfirmation(false);
     controls.applySubmitOutcome(await submission.submit(confirmed), form);
   };
   const canAttemptSave = readyToSave && !submission.isSubmitting && !controls.feedback.settingsConflict;
@@ -89,10 +89,10 @@ export function StudyFormDialog({
               return Promise.resolve();
             }}
           />
-          <StudyPlayStoreConfirmation
-            open={controls.showPlayStoreConfirmation}
-            onOpenChange={controls.setShowPlayStoreConfirmation}
-            modules={submission.unsupportedPlayStoreModules}
+          <StudyPublicBuildConfirmation
+            open={controls.showPublicBuildConfirmation}
+            onOpenChange={controls.setShowPublicBuildConfirmation}
+            sources={submission.requiredMissingFromPublicBuilds}
             canAttemptSave={canAttemptSave}
             onConfirm={(event) => void submit(event, true)}
           />

@@ -8,8 +8,7 @@ import { SectionHeader } from '@/components/section-header';
 import { RouteSkeleton, StatePanel } from '@/components/state-panel';
 import { type StudyFormData, StudyFormDialog } from '@/components/study-form-dialog';
 import { StudyNotices } from '@/components/study-notices';
-import { Badge } from '@/components/ui/badge';
-import { translateCatalog, useTranslator } from '@/i18n';
+import { useTranslator } from '@/i18n';
 import { getErrorMessage, isRetryableHttpStatus } from '@/lib/errors';
 import {
   buildStudyParticipantPolicy,
@@ -25,7 +24,7 @@ import {
   buildWithdrawalSetting,
   studyLimitsUnchanged,
 } from '@/lib/study-form-helpers';
-import { studyFeatureLabel, studyNavigationActionError, studyNavigationFailedSteps } from '@/lib/study-navigation';
+import { studyNavigationActionError, studyNavigationFailedSteps } from '@/lib/study-navigation';
 import {
   STUDY_SAVE_STEP,
   StudySaveError,
@@ -250,39 +249,26 @@ function StudyNavigation({ modules }: { modules: string[] }) {
   const { t } = useTranslator();
   const visibleTabs = allStudyTabs.filter((tab) => tab.module === null || modules.includes(tab.module));
   return (
-    <>
-      {/* Module badges */}
-      {modules.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {modules.map((mod) => (
-            <Badge casing="natural" key={mod} variant="muted">
-              {translateCatalog(t, 'feature', mod, studyFeatureLabel(mod))}
-            </Badge>
-          ))}
-        </div>
-      )}
-      {/* Tab navigation — conditional on study modules */}
-      <nav className="flex gap-1 overflow-x-auto border-b border-border pb-px">
-        {visibleTabs.map(({ icon: Icon, labelKey, to }) => (
-          <NavLink
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
-                isActive
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground',
-              )
-            }
-            end={to === ''}
-            key={to}
-            to={to}
-          >
-            <Icon className="h-4 w-4" />
-            {t(labelKey)}
-          </NavLink>
-        ))}
-      </nav>
-    </>
+    <nav className="flex flex-wrap gap-1 border-b border-border pb-px">
+      {visibleTabs.map(({ icon: Icon, labelKey, to }) => (
+        <NavLink
+          className={({ isActive }) =>
+            cn(
+              'flex max-w-full items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors lg:px-4',
+              isActive
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground',
+            )
+          }
+          end={to === ''}
+          key={to}
+          to={to}
+        >
+          <Icon className="h-4 w-4 shrink-0" />
+          {t(labelKey)}
+        </NavLink>
+      ))}
+    </nav>
   );
 }
 

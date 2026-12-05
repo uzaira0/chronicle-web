@@ -355,8 +355,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Report a participant's acknowledgment of newly-enabled collection modules
-         * @description Records a participant's on-device acknowledgment of one or more newly-enabled collection modules — the device-side close of the consent loop. A module a researcher enables stays in PENDING_ACK (not collecting) until the participant acknowledges it on-device. Auth (`X-Api-Key`) and app-instance id (`X-Chronicle-Random-Device-Id`) ride the standard v4 android headers. The server stamps its own authoritative receipt time; the body's `acknowledgedAt` is advisory only.
+         * Report a participant's acknowledgment of collection sources
+         * @description Records a participant's on-device acknowledgment of one or more newly-enabled collection sources — the device-side close of the consent loop. A source a researcher enables stays in PENDING_ACK (not collecting) until the participant acknowledges it on-device. Auth (`X-Api-Key`) and app-instance id (`X-Chronicle-Random-Device-Id`) ride the standard v4 android headers. The server stamps its own authoritative receipt time; the body's `acknowledgedAt` is advisory only.
          */
         post: operations["reportCollectionAcknowledgmentV4"];
         delete?: never;
@@ -379,26 +379,6 @@ export interface paths {
          * @description Uploads the authenticated app instance's usage and lifecycle event batch. Every event carries a `clientEventId` assigned once on the phone; the server stores each ID at most once per study participant, so a retried batch never duplicates rows. The app-instance id is carried in `X-Chronicle-Random-Device-Id`; the participant- and device-bound API key is carried in `X-Api-Key`.
          */
         post: operations["uploadAndroidUsageEventDataV4"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/chronicle/v4/study/{studyId}/participant/{participantId}/android/sensors": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Android sensor data
-         * @description Uploads the authenticated app instance's Android sensor sample batch. The app-instance id is carried in `X-Chronicle-Random-Device-Id`; the participant- and device-bound API key is carried in `X-Api-Key`.
-         */
-        post: operations["uploadAndroidSensorDataV4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -436,7 +416,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Android battery telemetry
-         * @description Uploads the authenticated app instance's `battery_telemetry` sample batch. The app-instance id is carried in `X-Chronicle-Random-Device-Id`; the participant- and device-bound API key is carried in `X-Api-Key`.
+         * @description Uploads the authenticated app instance's `android_battery` sample batch. The app-instance id is carried in `X-Chronicle-Random-Device-Id`; the participant- and device-bound API key is carried in `X-Api-Key`.
          */
         post: operations["uploadBatteryTelemetryV4"];
         delete?: never;
@@ -457,11 +437,11 @@ export interface paths {
         /**
          * Upload Android interaction-salience events
          * @description Uploads a batch of interaction-salience events collected by the Android
-         *     `interaction_events` collection module. INTERACTION_METADATA-class data —
+         *     `android_accessibility_interaction` collection source. INTERACTION_METADATA-class data —
          *     content-free (screen-region grid cell + element role + foreground package),
          *     never element text. Auth (`X-Api-Key`) and the Chronicle app-instance id
          *     (`X-Chronicle-Random-Device-Id`) ride the standard v4 android headers — matching
-         *     every sibling android module (audio-activity, sleep, …). This replaces the
+         *     every sibling android source (audio-activity, sleep, …). This replaces the
          *     retired v3 `{sourceRandomDeviceId}`-in-path form; only v4 is server-implemented.
          */
         post: operations["uploadInteractionEvents"];
@@ -483,7 +463,7 @@ export interface paths {
         /**
          * Upload Android audio-activity events
          * @description Uploads a batch of audio-activity events collected by the Android
-         *     `audio_activity` collection module. Behavioral-metadata-class data —
+         *     `android_audio_activity` collection source. Behavioral-metadata-class data —
          *     mic-free by construction: it carries which app is producing audio, the
          *     playback/route/volume state and ringer/DND posture, but never any audio
          *     content or microphone capture. Auth (`X-Api-Key`) and the Chronicle
@@ -509,7 +489,7 @@ export interface paths {
         /**
          * Upload Android audio-content events
          * @description Uploads a batch of audio-content events collected by the Android
-         *     `audio_content` collection module. Media-content-class data — the
+         *     `android_audio_content` collection source. Media-content-class data — the
          *     opt-in track-metadata path: it carries the active media session's
          *     title / artist / album and play position for the foreground audio
          *     package, never the audio itself. Auth (`X-Api-Key`) and the Chronicle
@@ -535,7 +515,7 @@ export interface paths {
         /**
          * Upload Android notification-activity events
          * @description Uploads a batch of notification-activity events collected by the Android
-         *     `notification_activity` collection module. Behavioral-metadata-class data —
+         *     `android_notification_activity` collection source. Behavioral-metadata-class data —
          *     content-free by construction: it carries per-app notification posted/removed
          *     events with category and importance, but never any notification text or
          *     title. Auth (`X-Api-Key`) and the Chronicle app-instance id
@@ -559,8 +539,8 @@ export interface paths {
         put?: never;
         /**
          * Upload Android sleep events
-         * @description Uploads a batch of sleep samples collected by the Android `sleep` collection
-         *     module (Google Play Services Sleep API). Health-metrics-class data —
+         * @description Uploads a batch of sleep samples collected by the Android `android_sleep_segments` collection
+         *     source (Google Play Services Sleep API). Health-metrics-class data —
          *     content-free and mic-free by construction: a sleep label/confidence plus the
          *     coarse light/motion levels the on-device classifier reports. Auth (`X-Api-Key`)
          *     and the Chronicle app-instance id (`X-Chronicle-Random-Device-Id`) ride the standard
@@ -585,7 +565,7 @@ export interface paths {
         /**
          * Upload Android activity-recognition events
          * @description Uploads a batch of activity-recognition samples collected by the Android
-         *     `activity_recognition` collection module (Play Services Activity Recognition /
+         *     `android_activity_recognition` collection source (Play Services Activity Recognition /
          *     Activity Transition API). Behavioral-metadata-class data (default OFF) —
          *     content-free: an activity label plus confidence, no raw sensors or location.
          *     Auth (`X-Api-Key`) and the Chronicle app-instance id (`X-Chronicle-Random-Device-Id`)
@@ -610,7 +590,7 @@ export interface paths {
         /**
          * Upload Android Health Connect metrics
          * @description Uploads a batch of health-metric records read from the system Health Connect
-         *     store by the Android `health_connect` collection module. Health-metrics-class
+         *     store by the Android `android_health_connect` collection source. Health-metrics-class
          *     data, opt-in. Each record is an aggregated/instantaneous value (interpreted per
          *     metricType + unit); Chronicle only reads records the participant's own
          *     apps/wearables have written. Auth (`X-Api-Key`) and the Chronicle app-instance
@@ -635,7 +615,7 @@ export interface paths {
         /**
          * Upload Android connectivity-state events
          * @description Uploads a batch of connectivity-state samples collected by the Android
-         *     `connectivity_state` collection module. Device-state-metadata-class data
+         *     `android_connectivity` collection source. Device-state-metadata-class data
          *     (default OFF) — the active transport plus metered/validated flags only; no
          *     SSID, BSSID, IP, or cell identifiers (those would be a location proxy). Auth
          *     (`X-Api-Key`) and the Chronicle app-instance id (`X-Chronicle-Random-Device-Id`) ride
@@ -660,7 +640,7 @@ export interface paths {
         /**
          * Upload Android per-app network-usage events
          * @description Uploads a batch of per-app network-usage buckets collected by the Android
-         *     `app_network_usage` collection module (NetworkStatsManager).
+         *     `android_app_network_usage` collection source (NetworkStatsManager).
          *     Behavioral-metadata-class data (default OFF) — volume counts only: the
          *     transmitted/received byte counts for one app over one time bucket, with zero
          *     visibility into payloads, destinations, domains, or URLs. Auth (`X-Api-Key`)
@@ -686,7 +666,7 @@ export interface paths {
         /**
          * Upload Android device-settings snapshots
          * @description Uploads a batch of device-settings snapshots collected by the Android
-         *     `device_settings` collection module. Device-state-metadata-class data
+         *     `android_device_settings` collection source. Device-state-metadata-class data
          *     (default OFF) — a content-free, identity-free snapshot of display / sound /
          *     accessibility / system toggles; nothing reveals what the participant does, only
          *     how the device is configured. Auth (`X-Api-Key`) and the Chronicle app-instance
@@ -751,10 +731,70 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Report an iOS participant's acknowledgment of collection modules
-         * @description iOS counterpart of `reportCollectionAcknowledgmentV4` — records a participant's on-device acknowledgment (accept/decline) of consent-gated collection modules, closing the consent loop for the iOS collector. Same body, semantics, and append-only trail as the android route; the server stamps its own authoritative receipt time and the body's `acknowledgedAt` stays advisory. Auth (`X-Api-Key`) and app-instance id (`X-Chronicle-Random-Device-Id`) ride the standard v4 headers.
+         * Report an iOS participant's acknowledgment of collection sources
+         * @description iOS counterpart of `reportCollectionAcknowledgmentV4` — records a participant's on-device acknowledgment (accept/decline) of consent-gated collection sources, closing the consent loop for the iOS collector. Same body, semantics, and append-only trail as the android route; the server stamps its own authoritative receipt time and the body's `acknowledgedAt` stays advisory. Auth (`X-Api-Key`) and app-instance id (`X-Chronicle-Random-Device-Id`) ride the standard v4 headers.
          */
         post: operations["reportCollectionAcknowledgmentIosV4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/screen-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload iOS screen and lock state rows
+         * @description Uploads the authenticated app instance's ios_screen_state rows (IosScreenStateEvent), the only rows this endpoint accepts. The server checks consent for ios_screen_state alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
+         */
+        post: operations["uploadIosScreenStateV4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/motion-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload iOS motion activity rows
+         * @description Uploads the authenticated app instance's ios_motion_activity rows (IosMotionActivitySample), the only rows this endpoint accepts. The server checks consent for ios_motion_activity alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
+         */
+        post: operations["uploadIosMotionActivityV4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/pedometer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload iOS pedometer bins
+         * @description Uploads the authenticated app instance's ios_pedometer rows (IosPedometerBin), the only rows this endpoint accepts. The server checks consent for ios_pedometer alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
+         */
+        post: operations["uploadIosPedometerV4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -771,23 +811,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload iOS battery telemetry
-         * @description Uploads a batch of battery-telemetry samples collected by the iOS
-         *     `battery_telemetry` collection module. iOS exposes only charge level, a
-         *     coarse charging state, and Low Power Mode — no temperature, voltage, health,
-         *     or plug type — so the sample schema is deliberately slimmer than the Android
-         *     `BatterySample`; the missing hardware fields are stored as NULL, never
-         *     fabricated. Auth (`X-Api-Key`) and the Chronicle app-instance id
-         *     (`X-Chronicle-Random-Device-Id`) ride the standard v4 headers.
+         * Upload iOS battery rows
+         * @description Uploads the authenticated app instance's ios_battery rows (IosBatteryEvent), the only rows this endpoint accepts. The server checks consent for ios_battery alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
          */
-        post: operations["uploadIosBatteryTelemetry"];
+        post: operations["uploadIosBatteryV4"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/connectivity-state": {
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/network-path": {
         parameters: {
             query?: never;
             header?: never;
@@ -797,23 +831,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload iOS connectivity-state events
-         * @description Uploads a batch of connectivity-state samples collected by the iOS
-         *     `connectivity_state` collection module (NWPathMonitor). Device-state-metadata-class
-         *     data (default OFF) — the active transport plus metered/validated flags only; no
-         *     SSID, BSSID, IP, or cell identifiers. The sample schema is shared with the
-         *     android route (`AndroidConnectivityStateEvent` is platform-neutral despite its
-         *     historical name). Auth (`X-Api-Key`) and the Chronicle app-instance id
-         *     (`X-Chronicle-Random-Device-Id`) ride the standard v4 headers.
+         * Upload iOS network path rows
+         * @description Uploads the authenticated app instance's ios_network_path rows (IosNetworkPathEvent), the only rows this endpoint accepts. The server checks consent for ios_network_path alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
          */
-        post: operations["uploadIosConnectivityStateEvents"];
+        post: operations["uploadIosNetworkPathV4"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/health-connect": {
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/sound-classification": {
         parameters: {
             query?: never;
             header?: never;
@@ -823,17 +851,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload iOS HealthKit metrics
-         * @description Uploads a batch of health-metric records read from HealthKit by the iOS
-         *     realization of the `health_connect` collection module (the module id names the
-         *     concept — the participant's system health store — not the Android API).
-         *     Health-metrics-class data, opt-in. The record schema is shared with the android
-         *     route (`AndroidHealthMetricEvent` is platform-neutral despite its historical
-         *     name; `sourcePackage` carries the source app's bundle identifier on iOS). Auth
-         *     (`X-Api-Key`) and the Chronicle app-instance id (`X-Chronicle-Random-Device-Id`) ride
-         *     the standard v4 headers.
+         * Upload iOS sound classification windows
+         * @description Uploads the authenticated app instance's ios_sound_classification rows (IosSoundClassificationWindow), the only rows this endpoint accepts. The server checks consent for ios_sound_classification alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
          */
-        post: operations["uploadIosHealthMetrics"];
+        post: operations["uploadIosSoundClassificationV4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/user-identification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload iOS user identification answers
+         * @description Uploads the authenticated app instance's ios_user_identification rows (IosUserIdentificationPrompt), the only rows this endpoint accepts. The server checks consent for ios_user_identification alone: the source must be enabled in the study's ios section and accepted by the participant at the revision the batch cites. Each recordId is stored at most once per participant, so a retried batch never duplicates rows.
+         */
+        post: operations["uploadIosUserIdentificationV4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -864,7 +905,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a specific study setting */
+        /**
+         * Get a specific study setting
+         * @description Researcher read; needs read access to the study for every type, DataCollection included. Devices read their platform's projection from settings/collection/android or settings/collection/ios.
+         */
         get: operations["getStudySetting"];
         put?: never;
         post?: never;
@@ -883,6 +927,46 @@ export interface paths {
         patch: operations["updateStudySettings"];
         trace?: never;
     };
+    "/chronicle/v3/study/{studyId}/settings/collection/android": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the Android device projection of the study's data-collection setting
+         * @description The android section of the DataCollection setting as an Android device reads it: every active Android source with its effective setting. Readable without a credential, like the device read it replaces (settings/type/DataCollection is now researcher-only). An Android app reads nothing else.
+         */
+        get: operations["getAndroidCollectionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v3/study/{studyId}/settings/collection/ios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the iOS device projection of the study's data-collection setting
+         * @description The ios section of the DataCollection setting as an iOS device reads it: every active iOS source with its effective setting. Readable without a credential, like the device read it replaces (settings/type/DataCollection is now researcher-only). An iOS app reads nothing else.
+         */
+        get: operations["getIosCollectionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chronicle/v3/study/{studyId}/settings/audit": {
         parameters: {
             query?: never;
@@ -892,7 +976,7 @@ export interface paths {
         };
         /**
          * Get the settings-change audit trail for a study
-         * @description Append-only audit trail of every study-settings change: who changed which setting type, when, from where, plus the full before/after snapshot and a human-readable (module-granular for DataCollection) change summary. Most recent first.
+         * @description Append-only audit trail of every study-settings change: who changed which setting type, when, from where, plus the full before/after snapshot and a human-readable (source-granular for DataCollection) change summary. Most recent first.
          */
         get: operations["getStudySettingsAudit"];
         put?: never;
@@ -912,7 +996,7 @@ export interface paths {
         };
         /**
          * Get the participant collection-acknowledgment trail for a study
-         * @description Append-only record of when each participant acknowledged each newly-enabled collection module on-device. Surfaced in the web audit view alongside the settings audit; a sibling feed so the immutable settings-audit schema stays unchanged. Most recent first.
+         * @description Append-only record of when each participant acknowledged each newly-enabled collection source on-device. Surfaced in the web audit view alongside the settings audit; a sibling feed so the immutable settings-audit schema stays unchanged. Most recent first.
          */
         get: operations["getStudyCollectionAcknowledgments"];
         put?: never;
@@ -2479,7 +2563,7 @@ export interface components {
         /** @description Authoritative disclosure snapshot a participant reviews before enrollment. */
         EnrollmentManifest: {
             /** @enum {integer} */
-            schemaVersion: 1;
+            schemaVersion: 2;
             /** Format: uri */
             serverOrigin: string;
             /** Format: uuid */
@@ -2488,7 +2572,7 @@ export interface components {
             studyTitle: string;
             studyDescription: string;
             participantPolicy: components["schemas"]["StudyParticipantPolicy"];
-            collectionSettings: components["schemas"]["AndroidDataCollectionSetting"];
+            collectionSettings: components["schemas"]["PlatformCollectionSettings"];
             settingsVersion: number;
             /** Format: date-time */
             issuedAt: string;
@@ -2636,12 +2720,9 @@ export interface components {
             storage?: string | null;
         };
         /** @description Study setting selected by the @class name accepted by the server Jackson subtype registry. */
-        StudySetting: (components["schemas"]["AndroidDataCollectionSetting"] & {
+        StudySetting: (components["schemas"]["CollectionSettings"] & {
             /** @enum {string} */
-            "@class": "com.openlattice.chronicle.collection.AndroidDataCollectionSetting";
-        }) | (components["schemas"]["AndroidSensorSetting"] & {
-            /** @enum {string} */
-            "@class": "com.openlattice.chronicle.android.AndroidSensorSetting";
+            "@class": "com.openlattice.chronicle.collection.CollectionSettings";
         }) | (components["schemas"]["StudyNotificationSettings"] & {
             /** @enum {string} */
             "@class": "com.openlattice.chronicle.notifications.StudyNotificationSettings";
@@ -2661,7 +2742,7 @@ export interface components {
             /** @enum {string} */
             "@class": "com.openlattice.chronicle.study.AppUsageSurveySetting";
         });
-        /** @description Hardware-sensor sampling policy (chronicle-models AndroidSensorSetting). Every field is optional on input; the server applies the listed default. */
+        /** @description Hardware-sensor sampling policy (chronicle-models AndroidSensorSetting): the sensorPolicy of one android_sensor_* source, a plain nested object with no @class. Every field is optional on input; the server applies the listed default. */
         AndroidSensorSetting: {
             /** @description Enabled sensors; empty when omitted. */
             sensors?: components["schemas"]["AndroidSensorType"][];
@@ -2683,11 +2764,6 @@ export interface components {
              * @default 300
              */
             dutyCyclePeriodSeconds: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            "@class": "com.openlattice.chronicle.android.AndroidSensorSetting";
         };
         /** @enum {string} */
         AndroidSensorType: "accelerometer" | "gyroscope" | "magnetometer" | "gravity" | "linearAcceleration" | "rotationVector" | "stepCounter" | "light" | "proximity" | "significantMotion" | "tiltDetector" | "screenOrientation";
@@ -2701,10 +2777,42 @@ export interface components {
             appUsageFrequency: components["schemas"]["AppUsageFrequency"];
         };
         /**
-         * @description Stable lowercase snake_case identifier for a data collection module. Reserved IDs freeze the namespace for future modules. Unknown IDs are ignored on read, never fatal.
+         * @description The platform whose app collects a collection source.
          * @enum {string}
          */
-        CollectionModuleId: "usage_events" | "device_lifecycle" | "user_identification" | "upload_telemetry" | "sensor_availability" | "battery_telemetry" | "interaction_events" | "in_app_activity_class" | "sensor_accelerometer" | "sensor_gyroscope" | "sensor_magnetometer" | "sensor_gravity" | "sensor_linear_acceleration" | "sensor_rotation_vector" | "sensor_step_counter" | "sensor_light" | "sensor_proximity" | "sensor_significant_motion" | "sensor_tilt_detector" | "sensor_screen_orientation" | "time_use_diary" | "questionnaire" | "app_inventory" | "audio_activity" | "audio_content" | "notification_activity" | "sleep" | "activity_recognition" | "health_connect" | "connectivity_state" | "app_network_usage" | "device_settings" | "gaze_tracking" | "interaction_content" | "location" | "communication_log";
+        CollectionPlatform: "android" | "ios";
+        /**
+         * @description Android build flavour. Each flavour collects the sources whose ontology `flavours` list it; Google Play ships the open flavour.
+         * @enum {string}
+         */
+        AndroidFlavour: "amazon" | "open" | "research";
+        /**
+         * @description Build of the one iOS app (one bundle id). app_store carries only ios_screen_time and the Shortcuts action; research (TestFlight) carries every iOS source.
+         * @enum {string}
+         */
+        IosBuild: "app_store" | "research";
+        /**
+         * @description Android collection source id, from the ontology's AndroidCollectionSource. Each id is one Android API with its own upload path, request schema, table and export type (ontology annotations; docs/design/per-platform-collection-sources.md).
+         * @enum {string}
+         */
+        AndroidCollectionSource: "android_usage_events" | "android_usage_events_activity_class" | "android_device_lifecycle" | "android_user_identification" | "android_upload_diagnostics" | "android_sensor_availability" | "android_questionnaire" | "android_battery" | "android_sensor_accelerometer" | "android_sensor_gyroscope" | "android_sensor_magnetometer" | "android_sensor_gravity" | "android_sensor_linear_acceleration" | "android_sensor_rotation_vector" | "android_sensor_step_counter" | "android_sensor_light" | "android_sensor_proximity" | "android_sensor_significant_motion" | "android_sensor_tilt_detector" | "android_sensor_screen_orientation" | "android_accessibility_interaction" | "android_audio_activity" | "android_audio_content" | "android_notification_activity" | "android_sleep_segments" | "android_activity_recognition" | "android_health_connect" | "android_connectivity" | "android_app_network_usage" | "android_device_settings" | "android_app_inventory" | "android_accessibility_content" | "android_location" | "android_call_log" | "android_sms_log";
+        /**
+         * @description iOS collection source id, from the ontology's IosCollectionSource. Each id is one iOS API with its own upload path, request schema, table and export type.
+         * @enum {string}
+         */
+        IosCollectionSource: "ios_screen_time" | "ios_screen_state" | "ios_motion_activity" | "ios_pedometer" | "ios_battery" | "ios_network_path" | "ios_sound_classification" | "ios_user_identification" | "ios_healthkit";
+        /** @description A source id of either platform. The prefix (android_, ios_) names the platform. */
+        CollectionSource: components["schemas"]["AndroidCollectionSource"] | components["schemas"]["IosCollectionSource"];
+        /**
+         * @description Health Connect record types a study may list for android_health_connect. An empty list reads no records, even when the source is enabled.
+         * @enum {string}
+         */
+        HealthConnectRecordType: "steps" | "distance" | "heart_rate" | "total_calories_burned" | "active_calories_burned" | "floors_climbed" | "resting_heart_rate" | "oxygen_saturation" | "respiratory_rate" | "sleep" | "exercise" | "heart_rate_variability" | "body_temperature" | "skin_temperature";
+        /**
+         * @description HealthKit quantity types a study may list for ios_healthkit; each value is the HKQuantityTypeIdentifier raw value. An empty list reads nothing.
+         * @enum {string}
+         */
+        IosHealthKitQuantityType: "HKQuantityTypeIdentifierStepCount" | "HKQuantityTypeIdentifierDistanceWalkingRunning" | "HKQuantityTypeIdentifierFlightsClimbed" | "HKQuantityTypeIdentifierActiveEnergyBurned" | "HKQuantityTypeIdentifierBasalEnergyBurned" | "HKQuantityTypeIdentifierAppleExerciseTime" | "HKQuantityTypeIdentifierHeartRate" | "HKQuantityTypeIdentifierRestingHeartRate" | "HKQuantityTypeIdentifierHeartRateVariabilitySDNN" | "HKQuantityTypeIdentifierOxygenSaturation" | "HKQuantityTypeIdentifierRespiratoryRate" | "HKQuantityTypeIdentifierBodyTemperature" | "HKQuantityTypeIdentifierAppleSleepingWristTemperature";
         /** @description How often a collection or upload action runs. */
         CollectionCadence: {
             /**
@@ -2718,61 +2826,172 @@ export interface components {
              */
             jitterSeconds?: number;
         };
-        /** @description Per-module configuration entry inside an AndroidDataCollectionSetting. Carries no apiKey, signing secret, or participantId — pure configuration. */
-        CollectionModuleSetting: {
+        /** @description Which accessibility interactions android_accessibility_interaction records. Never element text. */
+        InteractionPolicy: {
+            /** @default 4 */
+            gridRows: number;
+            /** @default 3 */
+            gridCols: number;
+            /** @default true */
+            captureClicks: boolean;
+            /** @default true */
+            captureScrolls: boolean;
+            /** @default true */
+            captureElementPosition: boolean;
+        };
+        /** @description ios_pedometer bin length. The app queries CMPedometer once per bin. */
+        IosPedometerPolicy: {
+            /** @default 900 */
+            binSeconds: number;
+        };
+        /** @description ios_sound_classification duty cycle: the microphone is classified for windowSeconds once every periodSeconds. No audio is kept. */
+        IosSoundClassificationPolicy: {
+            /** @default 15 */
+            windowSeconds: number;
+            /** @default 300 */
+            periodSeconds: number;
+        };
+        /** @description Minutes of DeviceActivity usage that trigger the ios_user_identification prompt. */
+        IosUserIdentificationPolicy: {
+            /** @default 30 */
+            thresholdMinutes: number;
+        };
+        /** @description One Android source's entry in the android section. Besides enabled, required and consentEpoch it carries only the option fields the source's ontology `options` list (CollectionSourceOption); a write naming any other field is rejected with the source id and section. A source that accepts an option and omits it gets the option's default. */
+        AndroidSourceSetting: {
+            /** @description Whether the source collects. A privacy-sensitive source is never enabled implicitly. */
+            enabled: boolean;
+            /**
+             * @description Meaningful only when enabled. A required source must be accepted to take part; an explicit decline of it halts the participant's collection. An optional source is the participant's to accept or decline.
+             * @default false
+             */
+            required: boolean;
             /**
              * Format: int32
-             * @description Server-derived consent reset revision in device settings; ignored on settings writes.
+             * @description Server-derived: the settings revision that last reset consent for this source (a disable then re-enable). Present in device projections; ignored on writes.
              * @default 1
              */
             readonly consentEpoch: number;
-            /** @description Whether the module is active. Privacy-sensitive modules are never enabled implicitly. */
-            enabled: boolean;
-            /** @description Whether the module is mandatory for study participation (per-module consent design §3.1). Meaningful only when enabled. Required modules must be accepted to enroll and cannot be self-disabled in the Data Sharing surface; optional modules (the default) are participant-toggleable. Defaults false for legacy settings. */
-            required?: boolean;
             collectionCadence?: components["schemas"]["CollectionCadence"];
-            /** @description Per-sensor sampling policy (rate Hz + duty cycle). Only the per-sensor sensor_* modules populate this — each carries its own rate/duty (web-editable, mobile read-only); every non-sensor module leaves it null. */
-            sensorPolicy?: components["schemas"]["AndroidSensorSetting"] | null;
-            /** @description Exact Health Connect record families approved for this study; valid only on health_connect. */
-            healthConnectRecordTypes?: ("steps" | "distance" | "heart_rate" | "total_calories_burned" | "active_calories_burned" | "floors_climbed" | "resting_heart_rate" | "oxygen_saturation" | "respiratory_rate" | "sleep" | "exercise" | "heart_rate_variability" | "body_temperature" | "skin_temperature")[];
-            interactionPolicy?: {
-                /** @default 4 */
-                gridRows: number;
-                /** @default 3 */
-                gridCols: number;
-                /** @default true */
-                captureClicks: boolean;
-                /** @default true */
-                captureScrolls: boolean;
-                /** @default true */
-                captureElementPosition: boolean;
-            } | null;
+            sensorPolicy?: components["schemas"]["AndroidSensorSetting"];
+            interactionPolicy?: components["schemas"]["InteractionPolicy"];
+            healthConnectRecordTypes?: components["schemas"]["HealthConnectRecordType"][];
         };
+        /** @description One iOS source's entry in the ios section. Besides enabled, required and consentEpoch it carries only the option fields the source's ontology `options` list (CollectionSourceOption); a write naming any other field is rejected with the source id and section. A source that accepts an option and omits it gets the option's default. */
+        IosSourceSetting: {
+            /** @description Whether the source collects. A privacy-sensitive source is never enabled implicitly. */
+            enabled: boolean;
+            /**
+             * @description Meaningful only when enabled. A required source must be accepted to take part; an explicit decline of it halts the participant's collection. An optional source is the participant's to accept or decline.
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Format: int32
+             * @description Server-derived: the settings revision that last reset consent for this source (a disable then re-enable). Present in device projections; ignored on writes.
+             * @default 1
+             */
+            readonly consentEpoch: number;
+            pedometerPolicy?: components["schemas"]["IosPedometerPolicy"];
+            soundClassificationPolicy?: components["schemas"]["IosSoundClassificationPolicy"];
+            userIdentificationPolicy?: components["schemas"]["IosUserIdentificationPolicy"];
+            healthKitQuantityTypes?: components["schemas"]["IosHealthKitQuantityType"][];
+            /**
+             * @description ios_screen_state only. Keep the app running with background location so screen and lock changes are seen while the app is not in use; the app asks for Always location only while this is on, discards every position in the location callback, and never stores, queues, logs or uploads one. Off: changes are seen only while the app runs, and monitoring rows mark the gaps.
+             * @default true
+             */
+            keepRunningWithLocation: boolean;
+        };
+        /** @description The android section of CollectionSettings. It accepts only AndroidCollectionSource ids: a write naming an unknown id or an id of the other platform is rejected, naming the id and this section. An active Android source left out takes its default (the ontology's defaultEnabled), with every option at its default. */
+        AndroidCollectionSection: {
+            /** @description Per-source settings keyed by AndroidCollectionSource id. */
+            sources: {
+                [key: string]: components["schemas"]["AndroidSourceSetting"];
+            };
+        };
+        /** @description The ios section of CollectionSettings. It accepts only IosCollectionSource ids: a write naming an unknown id or an id of the other platform is rejected, naming the id and this section. An active iOS source left out takes its default (the ontology's defaultEnabled), with every option at its default. */
+        IosCollectionSection: {
+            /** @description Per-source settings keyed by IosCollectionSource id. */
+            sources: {
+                [key: string]: components["schemas"]["IosSourceSetting"];
+            };
+        };
+        /** @description The DataCollection study setting: an android section and an ios section, each accepting only its own platform's source ids. Researchers read and write it through settings/type/DataCollection; devices read only their platform's projection (AndroidCollectionSettings, IosCollectionSettings). */
+        CollectionSettings: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            "@class": "com.openlattice.chronicle.collection.CollectionSettings";
+            /**
+             * @description Shape of this setting.
+             * @enum {integer}
+             */
+            version?: 3;
+            /** @description Server-controlled revision of the setting's content. Defaults to 1. */
+            settingsVersion?: number;
+            android: components["schemas"]["AndroidCollectionSection"];
+            ios: components["schemas"]["IosCollectionSection"];
+        };
+        /** @description What an Android device reads (GET /chronicle/v3/study/{studyId}/settings/collection/android, and the enrollment manifest for an Android device): every active Android source with its effective setting (defaults filled in, consentEpoch set by the server). A device ignores an id it does not know, so a newer server can add sources. */
+        AndroidCollectionSettings: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            platform: "android";
+            /** @description CollectionSettings.version of the setting this projects. */
+            version: number;
+            /** @description Server-controlled revision of the DataCollection setting; uploads cite it. */
+            settingsVersion: number;
+            /** @description Effective setting of every active Android source, keyed by id. */
+            sources: {
+                [key: string]: components["schemas"]["AndroidSourceSetting"];
+            };
+        };
+        /** @description What an iOS device reads (GET /chronicle/v3/study/{studyId}/settings/collection/ios, and the enrollment manifest for an iOS device): every active iOS source with its effective setting (defaults filled in, consentEpoch set by the server). A device ignores an id it does not know, so a newer server can add sources. */
+        IosCollectionSettings: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            platform: "ios";
+            /** @description CollectionSettings.version of the setting this projects. */
+            version: number;
+            /** @description Server-controlled revision of the DataCollection setting; uploads cite it. */
+            settingsVersion: number;
+            /** @description Effective setting of every active iOS source, keyed by id. */
+            sources: {
+                [key: string]: components["schemas"]["IosSourceSetting"];
+            };
+        };
+        /** @description One platform's projection of the DataCollection setting. */
+        PlatformCollectionSettings: components["schemas"]["AndroidCollectionSettings"] | components["schemas"]["IosCollectionSettings"];
         /**
-         * @description What produced a participant's per-module consent decision snapshot.
+         * @description What produced a participant's per-source consent decision snapshot.
          * @enum {string}
          */
         CollectionConsentTrigger: "ENROLLMENT" | "PARTICIPANT_TOGGLE" | "SETTINGS_CHANGE" | "WITHDRAWAL";
-        /** @description A participant's on-device per-module consent decision snapshot — the request body the Android app POSTs when its consent picture changes. Records the modules accepted and declined in this snapshot plus what triggered the decision. */
-        CollectionAcknowledgment: {
-            /** @description The modules the participant accepted in this snapshot. */
-            acknowledgedModules: components["schemas"]["CollectionModuleId"][];
+        /** @description An Android participant's consent decision snapshot, POSTed to android/collection-ack whenever its consent picture changes. Only AndroidCollectionSource ids are accepted. `flavour` names the build that took the decision: a source that build does not collect is reported unavailable, never accepted or declined, and only such a source or a device-dependent one (hardware or an OS service the phone may lack) may be unavailable. */
+        AndroidCollectionAcknowledgment: {
+            flavour: components["schemas"]["AndroidFlavour"];
+            /** @description Sources the participant accepted in this snapshot. */
+            acknowledgedSources: components["schemas"]["AndroidCollectionSource"][];
+            /** @description Sources the participant declined in this snapshot (defaults empty). */
+            declinedSources?: components["schemas"]["AndroidCollectionSource"][];
+            /** @description Study-enabled sources this device cannot collect (defaults empty). Device evidence, not a decision. */
+            unavailableSources?: components["schemas"]["AndroidCollectionSource"][];
             /**
              * Format: date-time
-             * @description Device-reported wall-clock time of the decision. Advisory only — the server stamps its own authoritative receipt time on persist.
+             * @description Device-reported wall-clock time of the decision. Advisory only; the server stamps its own receipt time.
              */
             acknowledgedAt: string;
-            /** @description The modules the participant declined in this snapshot (defaults empty). */
-            declinedModules?: components["schemas"]["CollectionModuleId"][];
-            /** @description Enabled sensor modules the device reported as physically unavailable in this snapshot (defaults empty). Non-sensor modules are invalid here. */
-            unavailableModules?: components["schemas"]["CollectionModuleId"][];
-            /** @description What produced this decision (defaults ENROLLMENT for legacy payloads). */
+            /** @description What produced this decision (defaults ENROLLMENT). */
             trigger?: components["schemas"]["CollectionConsentTrigger"];
-            /** @description Optional app version string. The legacy limit is 64 UTF-16 code units; maxLength retains its Unicode code-point meaning. Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
+            /** @description Optional app version string, at most 64 UTF-16 code units. */
             appVersion?: string | null;
-            /** @description Server-controlled DataCollection revision whose policy was decided. */
+            /** @description DataCollection revision whose policy was decided. */
             settingsVersion?: number | null;
-            /** @description Study participant-policy version reviewed with this decision. */
+            /** @description Study participant-policy version reviewed with this decision; sent together with manifestDigest. */
             disclosureVersion?: string | null;
             /** @description Digest of the authoritative enrollment manifest reviewed by the participant. */
             manifestDigest?: string | null;
@@ -2782,24 +3001,55 @@ export interface components {
              */
             decisionSeq?: number | null;
         };
-        /** @description One append-only record in a study's participant collection-acknowledgment trail, surfaced to researchers alongside the immutable settings audit (design §5.3, §11). recordedAt is the server-stamped authoritative anchor; acknowledgedAt is the advisory device-reported time. */
+        /** @description An iOS participant's consent decision snapshot, POSTed to ios/collection-ack whenever its consent picture changes. Only IosCollectionSource ids are accepted. `build` names the build that took the decision: a source that build does not collect is reported unavailable, never accepted or declined, and only such a source or a device-dependent one (hardware or an OS service the phone may lack) may be unavailable. */
+        IosCollectionAcknowledgment: {
+            build: components["schemas"]["IosBuild"];
+            /** @description Sources the participant accepted in this snapshot. */
+            acknowledgedSources: components["schemas"]["IosCollectionSource"][];
+            /** @description Sources the participant declined in this snapshot (defaults empty). */
+            declinedSources?: components["schemas"]["IosCollectionSource"][];
+            /** @description Study-enabled sources this device cannot collect (defaults empty). Device evidence, not a decision. */
+            unavailableSources?: components["schemas"]["IosCollectionSource"][];
+            /**
+             * Format: date-time
+             * @description Device-reported wall-clock time of the decision. Advisory only; the server stamps its own receipt time.
+             */
+            acknowledgedAt: string;
+            /** @description What produced this decision (defaults ENROLLMENT). */
+            trigger?: components["schemas"]["CollectionConsentTrigger"];
+            /** @description Optional app version string, at most 64 UTF-16 code units. */
+            appVersion?: string | null;
+            /** @description DataCollection revision whose policy was decided. */
+            settingsVersion?: number | null;
+            /** @description Study participant-policy version reviewed with this decision; sent together with manifestDigest. */
+            disclosureVersion?: string | null;
+            /** @description Digest of the authoritative enrollment manifest reviewed by the participant. */
+            manifestDigest?: string | null;
+            /**
+             * Format: int64
+             * @description The phone's per-enrollment decision counter. It identifies a retried acknowledgment and orders decisions; uploads carry it in X-Chronicle-Collection-Decision. A client that sends none gets the next one.
+             */
+            decisionSeq?: number | null;
+        };
+        /** @description One append-only record in a study's participant collection-acknowledgment trail, shown to researchers beside the settings audit. recordedAt is the server-stamped anchor; acknowledgedAt is the advisory device time. Every source id in one entry belongs to `platform`. */
         CollectionAcknowledgmentEntry: {
-            /** @description Current consent evaluated by the server against authoritative module policies. */
-            currentConsentedModules?: components["schemas"]["CollectionModuleId"][];
             /** Format: uuid */
             id?: string;
             /** Format: uuid */
             studyId: string;
             participantId: string;
             sourceRandomDeviceId: string;
-            acknowledgedModules: components["schemas"]["CollectionModuleId"][];
+            platform: components["schemas"]["CollectionPlatform"];
+            /** @description The reporting build (an AndroidFlavour for android, an IosBuild for ios). anyOf, not oneOf: both enums contain research, and platform says which one applies. */
+            build: components["schemas"]["AndroidFlavour"] | components["schemas"]["IosBuild"];
+            acknowledgedSources: components["schemas"]["CollectionSource"][];
             /**
              * Format: date-time
              * @description Device-reported acknowledgment time (advisory).
              */
             acknowledgedAt: string;
-            /** @description The modules the participant declined in this snapshot (per-module consent design §3.3). */
-            declinedModules?: components["schemas"]["CollectionModuleId"][];
+            declinedSources?: components["schemas"]["CollectionSource"][];
+            unavailableSources?: components["schemas"]["CollectionSource"][];
             /** @description What produced this decision (enrollment / toggle / settings-change / withdrawal). */
             trigger?: components["schemas"]["CollectionConsentTrigger"];
             /**
@@ -2808,7 +3058,7 @@ export interface components {
              */
             recordedAt?: string;
             appVersion?: string | null;
-            /** @description Server-controlled DataCollection revision whose policy was decided. */
+            /** @description DataCollection revision whose policy was decided. */
             settingsVersion?: number | null;
             disclosureVersion?: string | null;
             manifestDigest?: string | null;
@@ -2817,25 +3067,10 @@ export interface components {
              * @description The decision counter the phone sent, or the one the server assigned.
              */
             decisionSeq?: number | null;
-            unavailableModules?: components["schemas"]["CollectionModuleId"][];
+            /** @description Current consent evaluated by the server against the authoritative source policies. */
+            currentConsentedSources?: components["schemas"]["CollectionSource"][];
         };
-        /** @description Generalized Android data collection setting, bound to the DataCollection study setting type. A polymorphic StudySetting subtype, added additively — it is returned from GET /settings/type/DataCollection and rides the existing @class-discriminated StudySetting mechanism. Missing modules use safe defaults; omitted sensors remain disabled. */
-        AndroidDataCollectionSetting: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            "@class": "com.openlattice.chronicle.collection.AndroidDataCollectionSetting";
-            /** @description Per-module settings, keyed by CollectionModuleId. Unknown IDs are dropped on read. */
-            modules?: {
-                [key: string]: components["schemas"]["CollectionModuleSetting"];
-            };
-            /** @description Schema discriminator for forward migration. Defaults to 2. */
-            version?: number;
-            /** @description Server-controlled revision of the actual settings content. Defaults to 1. */
-            settingsVersion?: number;
-        };
-        /** @description A single immutable entry in a study's settings-change audit trail. Records who changed which setting type, when, and from where, with the full before/after snapshot and a human-readable change summary (module-granular for DataCollection). The backing table is append-only (DELETE/UPDATE revoked from all application roles). */
+        /** @description A single immutable entry in a study's settings-change audit trail. Records who changed which setting type, when, and from where, with the full before/after snapshot and a human-readable change summary (source-granular for DataCollection). The backing table is append-only (DELETE/UPDATE revoked from all application roles). */
         StudySettingsAuditEntry: {
             /** Format: uuid */
             id?: string;
@@ -2897,10 +3132,10 @@ export interface components {
             /** @description Server-derived from the participant's decisions; null before any device recorded one. Ignored on registration. */
             consentState?: components["schemas"]["ParticipantConsentState"] | null;
         };
-        /** @description Required modules whose decline halts the whole study, and enabled modules still waiting for the participant's review. */
+        /** @description Required sources whose decline halts the participant's collection, and enabled sources still waiting for the participant's decision. Only sources of the platforms the participant has enrolled devices on count. */
         ParticipantConsentState: {
-            declinedRequiredModules: components["schemas"]["CollectionModuleId"][];
-            modulesAwaitingDecision: components["schemas"]["CollectionModuleId"][];
+            declinedRequiredSources: components["schemas"]["CollectionSource"][];
+            sourcesAwaitingDecision: components["schemas"]["CollectionSource"][];
         };
         /** @description A closed capture window `[start, end)` on the server's clock; end is null while it lasts. */
         CaptureWindow: {
@@ -3105,8 +3340,8 @@ export interface components {
             accuracy?: number | null;
         };
         /**
-         * @description One battery-telemetry sample produced by the Android `battery_telemetry`
-         *     collection module. DEVICE_STATE_METADATA-class data — carries no participant
+         * @description One battery-telemetry sample produced by the Android `android_battery`
+         *     collection source. DEVICE_STATE_METADATA-class data — carries no participant
          *     content. Units follow Android BatteryManager / ACTION_BATTERY_CHANGED.
          */
         BatterySample: {
@@ -3135,33 +3370,219 @@ export interface components {
             health: "UNKNOWN" | "GOOD" | "OVERHEAT" | "DEAD" | "OVER_VOLTAGE" | "UNSPECIFIED_FAILURE" | "COLD";
         };
         /**
-         * @description One battery-telemetry sample produced by the iOS `battery_telemetry`
-         *     collection module. DEVICE_STATE_METADATA-class data — carries no participant
-         *     content. Deliberately slimmer than the Android `BatterySample`: iOS exposes
-         *     only charge level, a coarse charging state (UIDevice.batteryState), and Low
-         *     Power Mode — temperature, voltage, health, and plug type do not exist on iOS
-         *     and are stored as NULL, never fabricated.
+         * @description How an iOS state row was observed: a change notification, or the state read when the app launched or resumed (so a gap before it is visible).
+         * @enum {string}
          */
-        IosBatterySample: {
-            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
-            /** @description Stable per-sample identifier, used for de-duplication on upload. */
-            id: string;
+        IosObservation: "notification" | "launch_snapshot";
+        /** @description One ios_screen_state row: a display or lock change from the Darwin notifications com.apple.iokit.hid.displayStatus and com.apple.springboard.lockstate (notify_register_dispatch, notify_get_state), cross-checked with UIApplication.protectedDataWillBecomeUnavailable/DidBecomeAvailable. monitoring rows mark when observation started and stopped, so coverage gaps are explicit. kind display takes state on/off, lock takes locked/unlocked, monitoring takes started/stopped; observedBy is set for display and lock and null for monitoring. */
+        IosScreenStateEvent: {
+            /**
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
             /**
              * Format: date-time
-             * @description Sample time in UTC.
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
              */
-            timestamp: string;
-            /** @description Device-default time-zone id at sample time. */
-            timezone: string;
-            /** @description Battery charge level as a percentage. */
-            levelPercent: number;
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /** @enum {string} */
+            kind: "display" | "lock" | "monitoring";
+            /** @enum {string} */
+            state: "on" | "off" | "locked" | "unlocked" | "started" | "stopped";
+            observedBy?: components["schemas"]["IosObservation"] | null;
+        };
+        /** @description One ios_motion_activity row: a CMMotionActivity from CMMotionActivityManager.queryActivityStarting (up to 7 days of history). The booleans are the activity's flags as iOS reports them; several can be true at once. */
+        IosMotionActivitySample: {
             /**
-             * @description Mapped from UIDevice.batteryState — unknown→UNKNOWN, unplugged→DISCHARGING, charging→CHARGING, full→FULL. NOT_CHARGING is never produced on iOS.
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /**
+             * Format: date-time
+             * @description CMMotionActivity.startDate.
+             */
+            startDate: string;
+            /** @enum {string} */
+            confidence: "low" | "medium" | "high";
+            stationary: boolean;
+            walking: boolean;
+            running: boolean;
+            automotive: boolean;
+            cycling: boolean;
+            unknown: boolean;
+        };
+        /** @description One ios_pedometer row: CMPedometer.queryPedometerData(from:to:) for one bin of pedometerPolicy.binSeconds. Optional measures are null when iOS gives none for the bin. */
+        IosPedometerBin: {
+            /**
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /** Format: date-time */
+            binStart: string;
+            /**
+             * Format: date-time
+             * @description After binStart.
+             */
+            binEnd: string;
+            /** Format: int64 */
+            steps: number;
+            distanceMeters?: number | null;
+            floorsAscended?: number | null;
+            floorsDescended?: number | null;
+            /** @description Seconds per meter (CMPedometerData.averageActivePace). */
+            averageActivePace?: number | null;
+        };
+        /** @description One ios_battery row: UIDevice.batteryLevel and batteryState with ProcessInfo.isLowPowerModeEnabled, recorded on their change notifications or read at launch. iOS has no temperature, voltage, health or plug type, so none is recorded. */
+        IosBatteryEvent: {
+            /**
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /** @description UIDevice.batteryLevel; null when iOS reports the level unknown (-1). */
+            level?: number | null;
+            /**
+             * @description UIDevice.batteryState.
              * @enum {string}
              */
-            chargingState: "UNKNOWN" | "CHARGING" | "DISCHARGING" | "NOT_CHARGING" | "FULL";
-            /** @description Whether Low Power Mode was active at sample time; omitted when unknown. */
-            lowPowerMode?: boolean | null;
+            state: "unknown" | "unplugged" | "charging" | "full";
+            lowPowerMode: boolean;
+            observedBy: components["schemas"]["IosObservation"];
+        };
+        /** @description One ios_network_path row: an NWPathMonitor path update. */
+        IosNetworkPathEvent: {
+            /**
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /**
+             * @description NWPath.status.
+             * @enum {string}
+             */
+            status: "satisfied" | "unsatisfied" | "requiresConnection";
+            /** @description Interface types the path can use (NWPath.usesInterfaceType). */
+            interfaces: ("wifi" | "cellular" | "wiredEthernet" | "loopback" | "other")[];
+            isExpensive: boolean;
+            isConstrained: boolean;
+        };
+        IosSoundLabel: {
+            /** @description SNClassifierIdentifier.version1 label identifier. */
+            identifier: string;
+            confidence: number;
+        };
+        /** @description One ios_sound_classification row: SNClassifySoundRequest(classifierIdentifier: .version1) over one duty-cycled microphone window. Only labels and confidences are kept; no audio. */
+        IosSoundClassificationWindow: {
+            /**
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /** Format: date-time */
+            windowStart: string;
+            windowSeconds: number;
+            labels: components["schemas"]["IosSoundLabel"][];
+        };
+        /** @description One ios_user_identification row: the in-app question of who is using the phone. answeredAt is null exactly when answer is no_answer; thresholdMinutes is set exactly when trigger is device_activity_threshold (DeviceActivityMonitor eventDidReachThreshold). */
+        IosUserIdentificationPrompt: {
+            /**
+             * Format: uuid
+             * @description Row id the phone assigns once; a retried batch carries the same id and the server stores it once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            /** Format: date-time */
+            promptedAt: string;
+            /** Format: date-time */
+            answeredAt?: string | null;
+            /** @enum {string} */
+            answer: "participant" | "someone_else" | "no_answer";
+            /** @enum {string} */
+            trigger: "device_activity_threshold" | "shortcuts_action" | "participant";
+            thresholdMinutes?: number | null;
+        };
+        /** @description Planned row of ios_healthkit, which is inactive for now: an HKQuantitySample from HKAnchoredObjectQuery or HKSampleQuery for a quantity type the study lists in healthKitQuantityTypes. No upload path accepts it until the source is turned on. */
+        IosHealthKitSample: {
+            /**
+             * Format: uuid
+             * @description HKSample.uuid, so a re-read of the same sample is stored once.
+             */
+            recordId: string;
+            /**
+             * Format: date-time
+             * @description Device time the row was recorded, with the device's UTC offset at that moment, as captured.
+             */
+            recordedAt: string;
+            /** @description The device's IANA time-zone id when the row was recorded (TimeZone.current.identifier). */
+            zone: string;
+            producerVersion?: components["schemas"]["BatterySample"]["producerVersion"] | null;
+            typeIdentifier: components["schemas"]["IosHealthKitQuantityType"];
+            /** Format: date-time */
+            startDate: string;
+            /**
+             * Format: date-time
+             * @description Not before startDate.
+             */
+            endDate: string;
+            /** @description The quantity in `unit`. */
+            value: number;
+            /** @description HKUnit.unitString the value is expressed in. */
+            unit: string;
+            /** @description HKSource.bundleIdentifier of the app or device that wrote the sample. */
+            sourceBundleId: string;
         };
         /**
          * @description One interaction-salience event produced by the Android `interaction_events`
@@ -3353,7 +3774,7 @@ export interface components {
         };
         /**
          * @description One notification-activity event produced by the Android
-         *     `notification_activity` collection module. Behavioral-metadata-class
+         *     `android_notification_activity` collection source. Behavioral-metadata-class
          *     data — content-free by construction: it carries per-app notification
          *     posted/removed events with category and importance, but never any
          *     notification text or title.
@@ -3380,7 +3801,7 @@ export interface components {
             importance?: number | null;
         };
         /**
-         * @description One sleep sample produced by the Android `sleep` collection module (Play
+         * @description One sleep sample produced by the Android `android_sleep_segments` collection source (Play
          *     Services Sleep API). Health-metrics-class, content-free and mic-free: a sleep
          *     label/confidence plus the coarse light/motion levels the on-device classifier
          *     reports. No raw sensor stream leaves the device.
@@ -3444,7 +3865,7 @@ export interface components {
         };
         /**
          * @description One health metric read from the system Health Connect store by the Android
-         *     `health_connect` collection module. Health-metrics-class, opt-in. Each sample
+         *     `android_health_connect` collection source. Health-metrics-class, opt-in. Each sample
          *     is a single aggregated/instantaneous record over [startMillis, endMillis].
          */
         AndroidHealthMetricEvent: {
@@ -3481,7 +3902,7 @@ export interface components {
         };
         /**
          * @description One content-free connectivity-state sample produced by the Android
-         *     `connectivity_state` collection module. Device-state-metadata-class (default
+         *     `android_connectivity` collection source. Device-state-metadata-class (default
          *     OFF): the active transport plus metered/validated flags. No SSID, BSSID, IP, or
          *     cell identifiers are captured.
          */
@@ -3575,7 +3996,7 @@ export interface components {
         };
         /**
          * @description One content-free device-settings snapshot produced by the Android
-         *     `device_settings` collection module. Device-state-metadata-class (default OFF):
+         *     `android_device_settings` collection source. Device-state-metadata-class (default OFF):
          *     a curated set of display / sound / accessibility / system toggles. Every field
          *     is content-free and identity-free; all are nullable so a partial snapshot still
          *     serializes.
@@ -3698,7 +4119,7 @@ export interface components {
              * @enum {string|null}
              */
             interactionPointerCaptureCapability?: "PLATFORM_API_UNAVAILABLE" | "REQUIRES_INPUT_INTERCEPTION" | null;
-            /** @description Every AndroidSensorType the device has, checked whether or not a sensor module is enabled; a type missing here is one the device lacks. */
+            /** @description Every AndroidSensorType the device has, checked whether or not a sensor source is enabled; a type missing here is one the device lacks. */
             availableSensors?: components["schemas"]["AndroidSensorType"][];
             /** Format: date-time */
             reportedAt?: string | null;
@@ -4259,7 +4680,7 @@ export interface components {
             msg: string;
         };
         /** @enum {string} */
-        ParticipantDataType: "UsageEvents" | "AppUsageSurvey" | "IOSScreenTime" | "AndroidSensor" | "SensorAvailability" | "BatteryTelemetry" | "InteractionEvents" | "AudioActivity" | "AudioContent" | "NotificationActivity" | "SleepEvents" | "ActivityRecognition" | "HealthMetrics" | "ConnectivityState" | "AppNetworkUsage" | "DeviceSettings" | "UploadDiagnostics";
+        ParticipantDataType: "AndroidUsageEvents" | "AndroidUsageEventsActivityClass" | "AndroidDeviceLifecycle" | "AndroidUserIdentification" | "AndroidUploadDiagnostics" | "AndroidSensorAvailability" | "AndroidBattery" | "AndroidSensorAccelerometer" | "AndroidSensorGyroscope" | "AndroidSensorMagnetometer" | "AndroidSensorGravity" | "AndroidSensorLinearAcceleration" | "AndroidSensorRotationVector" | "AndroidSensorStepCounter" | "AndroidSensorLight" | "AndroidSensorProximity" | "AndroidSensorSignificantMotion" | "AndroidSensorTiltDetector" | "AndroidSensorScreenOrientation" | "AndroidAccessibilityInteraction" | "AndroidAudioActivity" | "AndroidAudioContent" | "AndroidNotificationActivity" | "AndroidSleepSegments" | "AndroidActivityRecognition" | "AndroidHealthConnect" | "AndroidConnectivity" | "AndroidAppNetworkUsage" | "AndroidDeviceSettings" | "IosScreenTime" | "IosScreenState" | "IosMotionActivity" | "IosPedometer" | "IosBattery" | "IosNetworkPath" | "IosSoundClassification" | "IosUserIdentification" | "AppUsageSurvey";
         Question: {
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             title: string;
@@ -5225,7 +5646,10 @@ export interface operations {
     };
     getEnrollmentPreviewV4: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The enrolling device's platform; the manifest carries that platform's collection projection. */
+                platform: components["schemas"]["CollectionPlatform"];
+            };
             header: {
                 /** @description One-time invitation credential. Preview validates it without consuming it. */
                 "X-Chronicle-Enrollment-Code": string;
@@ -5483,7 +5907,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CollectionAcknowledgment"];
+                "application/json": components["schemas"]["AndroidCollectionAcknowledgment"];
             };
         };
         responses: {
@@ -5543,45 +5967,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            406: components["responses"]["NotAcceptable"];
-            429: components["responses"]["TooManyRequests"];
-            503: components["responses"]["CollectionClockUnavailable"];
-        };
-    };
-    uploadAndroidSensorDataV4: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
-                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
-                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
-                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
-            };
-            path: {
-                studyId: components["parameters"]["studyId"];
-                participantId: components["parameters"]["participantId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AndroidSensorSample"][];
-            };
-        };
-        responses: {
-            /** @description Number of records uploaded */
-            200: {
-                headers: {
-                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": number;
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["CollectionClockUnavailable"];
@@ -6174,7 +6559,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CollectionAcknowledgment"];
+                "application/json": components["schemas"]["IosCollectionAcknowledgment"];
             };
         };
         responses: {
@@ -6195,14 +6580,18 @@ export interface operations {
             503: components["responses"]["CollectionClockUnavailable"];
         };
     };
-    uploadIosBatteryTelemetry: {
+    uploadIosScreenStateV4: {
         parameters: {
             query?: never;
             header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
                 /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
                 "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
-                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
-                "X-Chronicle-Random-Device-Id": string;
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
             };
             path: {
                 studyId: components["parameters"]["studyId"];
@@ -6212,21 +6601,21 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IosBatterySample"][];
+                "application/json": components["schemas"]["IosScreenStateEvent"][];
             };
         };
         responses: {
-            /** @description Number of samples uploaded */
+            /** @description Accepted and deliberately discarded record ids */
             200: {
                 headers: {
                     "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": number;
+                    "application/json": components["schemas"]["UploadReceipt"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ExactReceiptBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -6235,14 +6624,18 @@ export interface operations {
             503: components["responses"]["CollectionClockUnavailable"];
         };
     };
-    uploadIosConnectivityStateEvents: {
+    uploadIosMotionActivityV4: {
         parameters: {
             query?: never;
             header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
                 /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
                 "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
-                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
-                "X-Chronicle-Random-Device-Id": string;
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
             };
             path: {
                 studyId: components["parameters"]["studyId"];
@@ -6252,21 +6645,21 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AndroidConnectivityStateEvent"][];
+                "application/json": components["schemas"]["IosMotionActivitySample"][];
             };
         };
         responses: {
-            /** @description Number of events uploaded */
+            /** @description Accepted and deliberately discarded record ids */
             200: {
                 headers: {
                     "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": number;
+                    "application/json": components["schemas"]["UploadReceipt"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ExactReceiptBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -6275,14 +6668,18 @@ export interface operations {
             503: components["responses"]["CollectionClockUnavailable"];
         };
     };
-    uploadIosHealthMetrics: {
+    uploadIosPedometerV4: {
         parameters: {
             query?: never;
             header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
                 /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
                 "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
-                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
-                "X-Chronicle-Random-Device-Id": string;
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
             };
             path: {
                 studyId: components["parameters"]["studyId"];
@@ -6292,21 +6689,197 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AndroidHealthMetricEvent"][];
+                "application/json": components["schemas"]["IosPedometerBin"][];
             };
         };
         responses: {
-            /** @description Number of records uploaded */
+            /** @description Accepted and deliberately discarded record ids */
             200: {
                 headers: {
                     "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": number;
+                    "application/json": components["schemas"]["UploadReceipt"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ExactReceiptBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
+        };
+    };
+    uploadIosBatteryV4: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
+                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
+                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
+            };
+            path: {
+                studyId: components["parameters"]["studyId"];
+                participantId: components["parameters"]["participantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IosBatteryEvent"][];
+            };
+        };
+        responses: {
+            /** @description Accepted and deliberately discarded record ids */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadReceipt"];
+                };
+            };
+            400: components["responses"]["ExactReceiptBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
+        };
+    };
+    uploadIosNetworkPathV4: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
+                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
+                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
+            };
+            path: {
+                studyId: components["parameters"]["studyId"];
+                participantId: components["parameters"]["participantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IosNetworkPathEvent"][];
+            };
+        };
+        responses: {
+            /** @description Accepted and deliberately discarded record ids */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadReceipt"];
+                };
+            };
+            400: components["responses"]["ExactReceiptBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
+        };
+    };
+    uploadIosSoundClassificationV4: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
+                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
+                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
+            };
+            path: {
+                studyId: components["parameters"]["studyId"];
+                participantId: components["parameters"]["participantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IosSoundClassificationWindow"][];
+            };
+        };
+        responses: {
+            /** @description Accepted and deliberately discarded record ids */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadReceipt"];
+                };
+            };
+            400: components["responses"]["ExactReceiptBadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
+        };
+    };
+    uploadIosUserIdentificationV4: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
+                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
+                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
+                /** @description Immutable settings revision recorded when this queue batch was captured. */
+                "X-Chronicle-Collection-Version"?: components["parameters"]["collectionVersionHeader"];
+                /** @description Sequence number of the phone's latest collection decision when this queue batch was captured. */
+                "X-Chronicle-Collection-Decision"?: components["parameters"]["collectionDecisionHeader"];
+            };
+            path: {
+                studyId: components["parameters"]["studyId"];
+                participantId: components["parameters"]["participantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IosUserIdentificationPrompt"][];
+            };
+        };
+        responses: {
+            /** @description Accepted and deliberately discarded record ids */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadReceipt"];
+                };
+            };
+            400: components["responses"]["ExactReceiptBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -6435,6 +7008,64 @@ export interface operations {
                     "application/json": components["schemas"]["StudySettingsPreconditionFailure"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAndroidCollectionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studyId: components["parameters"]["studyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Android projection */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    /** @description The study's current settings revision, quoted (e.g. `"7"`). */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AndroidCollectionSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getIosCollectionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studyId: components["parameters"]["studyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The iOS projection */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    /** @description The study's current settings revision, quoted (e.g. `"7"`). */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IosCollectionSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
             429: components["responses"]["TooManyRequests"];
         };
     };

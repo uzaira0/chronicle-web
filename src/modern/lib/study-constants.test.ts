@@ -1,82 +1,174 @@
 import { describe, expect, it } from 'bun:test';
-import { ANDROID_SENSOR_MODULE_IDS, COLLECTION_MODULE_ID } from '@/generated/chronicle-contracts';
 
 import {
-  ACTIVE_COLLECTION_MODULE_IDS,
+  ACTIVE_ANDROID_COLLECTION_SOURCES,
+  ACTIVE_IOS_COLLECTION_SOURCES,
+  ANDROID_COLLECTION_SOURCE,
+  ANDROID_COLLECTION_SOURCE_CONTRACTS,
+  ANDROID_FLAVOURS_SOURCES,
   ANDROID_SENSOR_MAPPINGS,
-  COLLECTION_MODULE_IDS as CONTRACT_COLLECTION_MODULE_IDS,
+  CONSENT_GATED_ANDROID_COLLECTION_SOURCES,
+  CONSENT_GATED_IOS_COLLECTION_SOURCES,
   STUDY_FEATURES as CONTRACT_STUDY_FEATURES,
-  INACTIVE_COLLECTION_MODULE_IDS,
+  DEFAULT_ENABLED_ANDROID_COLLECTION_SOURCES,
+  DEFAULT_ENABLED_IOS_COLLECTION_SOURCES,
+  INTERVAL_GATED_ANDROID_COLLECTION_SOURCES,
+  IOS_BUILDS_SOURCES,
+  IOS_COLLECTION_SOURCE_CONTRACTS,
   PARTICIPANT_DATA_TYPES,
 } from '../generated/chronicle-contracts';
 import {
   ANDROID_SENSOR_TYPES,
-  COLLECTION_MODULE_GROUP_ORDER,
-  COLLECTION_MODULES,
+  COLLECTION_SOURCE_GROUP_ORDER,
+  type CollectionSourceDescriptor,
+  collectionSource,
+  collectionSourceEnabled,
+  collectionSourcePlatform,
+  collectionSourceRequired,
   DEFAULT_COLLECTION_INTERVAL_SECONDS,
-  INTERVAL_CONFIGURABLE_MODULES,
+  INTERVAL_CONFIGURABLE_SOURCES,
+  OFFERED_ANDROID_SOURCES,
+  OFFERED_IOS_SOURCES,
+  OFFERED_SOURCES,
   STUDY_FEATURES,
   type StudyModule,
 } from './study-constants';
 
-describe('generated contract coverage (tranche 4)', () => {
-  it('mirrors every participant export category from chronicle-models', () => {
-    expect(PARTICIPANT_DATA_TYPES).toEqual([
-      'UsageEvents',
-      'AppUsageSurvey',
-      'IOSScreenTime',
-      'AndroidSensor',
-      'SensorAvailability',
-      'BatteryTelemetry',
-      'InteractionEvents',
-      'AudioActivity',
-      'AudioContent',
-      'NotificationActivity',
-      'SleepEvents',
-      'ActivityRecognition',
-      'HealthMetrics',
-      'ConnectivityState',
-      'AppNetworkUsage',
-      'DeviceSettings',
-      'UploadDiagnostics',
+const CONTRACTS = new Map<string, { permission: string; options: readonly string[] }>(
+  [...ANDROID_COLLECTION_SOURCE_CONTRACTS, ...IOS_COLLECTION_SOURCE_CONTRACTS].map((contract) => [
+    contract.id,
+    contract,
+  ]),
+);
+const ALL_OFFERED: readonly CollectionSourceDescriptor[] = [...OFFERED_ANDROID_SOURCES, ...OFFERED_IOS_SOURCES];
+const ids = (sources: readonly { value: string }[]) => sources.map((source) => source.value).sort();
+
+describe('offered collection sources, per platform', () => {
+  it('each platform offers exactly its active generated sources, and only its own ids', () => {
+    expect(ids(OFFERED_ANDROID_SOURCES)).toEqual([...ACTIVE_ANDROID_COLLECTION_SOURCES].sort());
+    expect(ids(OFFERED_IOS_SOURCES)).toEqual([...ACTIVE_IOS_COLLECTION_SOURCES].sort());
+    for (const source of OFFERED_ANDROID_SOURCES) {
+      expect(source.platform).toBe('android');
+      expect(source.value.startsWith('android_')).toBe(true);
+    }
+    for (const source of OFFERED_IOS_SOURCES) {
+      expect(source.platform).toBe('ios');
+      expect(source.value.startsWith('ios_')).toBe(true);
+    }
+    expect(OFFERED_SOURCES).toEqual({ android: OFFERED_ANDROID_SOURCES, ios: OFFERED_IOS_SOURCES });
+  });
+
+  it('never offers a reserved source', () => {
+    const reserved = [...ANDROID_COLLECTION_SOURCE_CONTRACTS, ...IOS_COLLECTION_SOURCE_CONTRACTS]
+      .filter((contract) => !contract.active)
+      .map((contract) => contract.id);
+    expect(reserved.length).toBeGreaterThan(0);
+    for (const id of reserved) expect(collectionSource(id)).toBeUndefined();
+  });
+
+  it('every source has a name, what one row records and the platform feature, in plain words', () => {
+    for (const source of ALL_OFFERED) {
+      for (const text of [source.label, source.records, source.feature]) {
+        expect(text.trim()).toBe(text);
+        expect(text.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('a permission is described exactly where the contract names one', () => {
+    for (const source of ALL_OFFERED) {
+      const contract = CONTRACTS.get(source.value);
+      expect(source.permission === null).toBe(Boolean(contract?.permission.startsWith('None')));
+    }
+  });
+
+  it('joins defaults, consent gating, builds and options from the generated contract', () => {
+    const enabled = ids(ALL_OFFERED.filter((source) => source.defaultEnabled));
+    expect(enabled).toEqual(
+      [...DEFAULT_ENABLED_ANDROID_COLLECTION_SOURCES, ...DEFAULT_ENABLED_IOS_COLLECTION_SOURCES].sort(),
+    );
+    const gated = ids(ALL_OFFERED.filter((source) => source.consentGated));
+    expect(gated).toEqual(
+      [...CONSENT_GATED_ANDROID_COLLECTION_SOURCES, ...CONSENT_GATED_IOS_COLLECTION_SOURCES]
+        .filter((id) => collectionSource(id))
+        .sort(),
+    );
+    for (const source of ALL_OFFERED) {
+      expect(source.requiredAllowed).toBe(source.consentGated);
+      expect([...source.options] as string[]).toEqual([...(CONTRACTS.get(source.value)?.options ?? [])]);
+    }
+    for (const source of OFFERED_ANDROID_SOURCES) {
+      for (const [flavour, sources] of Object.entries(ANDROID_FLAVOURS_SOURCES)) {
+        expect((source.builds as readonly string[]).includes(flavour)).toBe(
+          (sources as readonly string[]).includes(source.value),
+        );
+      }
+      expect(source.publicBuild).toBe((source.builds as readonly string[]).includes('open'));
+    }
+    for (const source of OFFERED_IOS_SOURCES) {
+      for (const [build, sources] of Object.entries(IOS_BUILDS_SOURCES)) {
+        expect((source.builds as readonly string[]).includes(build)).toBe(
+          (sources as readonly string[]).includes(source.value),
+        );
+      }
+      expect(source.publicBuild).toBe((source.builds as readonly string[]).includes('app_store'));
+    }
+  });
+
+  it('gives every source its own export type, and those plus the survey are every participant data type', () => {
+    const exportTypes = ALL_OFFERED.flatMap((source) => (source.exportType ? [source.exportType] : []));
+    expect(new Set(exportTypes).size).toBe(exportTypes.length);
+    expect([...exportTypes, 'AppUsageSurvey'].sort()).toEqual([...PARTICIPANT_DATA_TYPES].sort());
+    // Only the questionnaire reminders upload no rows of their own.
+    expect(ALL_OFFERED.filter((source) => !source.exportType).map((source) => source.value)).toEqual([
+      ANDROID_COLLECTION_SOURCE.QUESTIONNAIRE,
     ]);
   });
 
-  it('every active generated module id has exactly one descriptor with a non-empty label and description', () => {
-    const byId = new Map(COLLECTION_MODULES.map((module) => [module.value as string, module]));
-    expect(byId.size).toBe(COLLECTION_MODULES.length); // no duplicate descriptors
-    for (const moduleId of ACTIVE_COLLECTION_MODULE_IDS) {
-      const descriptor = byId.get(moduleId);
-      expect(descriptor).toBeDefined();
-      expect(descriptor?.label.trim().length).toBeGreaterThan(0);
-      expect(descriptor?.description.trim().length).toBeGreaterThan(0);
-    }
-    // And nothing beyond the active set is offered.
-    expect(COLLECTION_MODULES).toHaveLength(ACTIVE_COLLECTION_MODULE_IDS.length);
+  it('only the upload diagnostics are always on', () => {
+    expect(ALL_OFFERED.filter((source) => source.alwaysOn).map((source) => source.value)).toEqual([
+      ANDROID_COLLECTION_SOURCE.UPLOAD_DIAGNOSTICS,
+    ]);
   });
 
-  it('no descriptor exists for inactive/retired module ids', () => {
-    const offered = new Set<string>(COLLECTION_MODULES.map((module) => module.value));
-    for (const moduleId of INACTIVE_COLLECTION_MODULE_IDS) {
-      expect(offered.has(moduleId)).toBe(false);
+  it('describes device lifecycle as the power, battery, memory and network events the app records', () => {
+    const lifecycle = collectionSource(ANDROID_COLLECTION_SOURCE.DEVICE_LIFECYCLE);
+    expect(lifecycle?.records).not.toMatch(/boot|shut ?down/i);
+    for (const word of ['Charger', 'battery low', 'low memory', 'battery saver', 'network']) {
+      expect(lifecycle?.records).toContain(word);
     }
   });
 
-  it('descriptor defaultEnabled mirrors the generated active defaults', () => {
-    // Derived by construction, asserted anyway so a join regression cannot slip through.
-    const enabledByDefault = COLLECTION_MODULES.filter((m) => m.defaultEnabled).map((m) => m.value as string);
-    expect(enabledByDefault.sort()).toEqual(
-      [
-        COLLECTION_MODULE_ID.usage_events,
-        COLLECTION_MODULE_ID.device_lifecycle,
-        COLLECTION_MODULE_ID.upload_telemetry,
-        COLLECTION_MODULE_ID.sensor_availability,
-        COLLECTION_MODULE_ID.questionnaire,
-        COLLECTION_MODULE_ID.battery_telemetry,
-      ].sort(),
+  it('renders the per-sensor sources in the generated displayOrder', () => {
+    const expected = ANDROID_SENSOR_MAPPINGS.filter((mapping) => mapping.active)
+      .slice()
+      .sort((left, right) => left.displayOrder - right.displayOrder)
+      .map((mapping) => mapping.collectionSource);
+    expect(OFFERED_ANDROID_SOURCES.filter((source) => source.sensorType).map((source) => source.value)).toEqual(
+      expected,
     );
   });
 
+  it('collectionSourcePlatform reads the platform from the id', () => {
+    expect(collectionSourcePlatform('android_battery')).toBe('android');
+    expect(collectionSourcePlatform('ios_battery')).toBe('ios');
+    expect(collectionSourcePlatform('usage_events')).toBeNull();
+  });
+
+  it('an omitted source reads as its default; Required counts only where the source can be required', () => {
+    const screenTime = collectionSource('ios_screen_time');
+    const diagnostics = collectionSource(ANDROID_COLLECTION_SOURCE.UPLOAD_DIAGNOSTICS);
+    if (!screenTime || !diagnostics) throw new Error('missing sources');
+    expect(collectionSourceEnabled(screenTime, undefined)).toBe(true);
+    expect(collectionSourceEnabled(screenTime, { enabled: false })).toBe(false);
+    expect(collectionSourceRequired(screenTime, { enabled: true, required: true })).toBe(true);
+    expect(collectionSourceRequired(screenTime, { enabled: false, required: true })).toBe(false);
+    expect(diagnostics.requiredAllowed).toBe(false);
+    expect(collectionSourceRequired(diagnostics, { enabled: true, required: true })).toBe(false);
+  });
+});
+
+describe('generated contract coverage', () => {
   it('every offered STUDY_FEATURES value is a generated StudyFeature with a non-empty label', () => {
     const contractFeatures = new Set<string>(CONTRACT_STUDY_FEATURES);
     for (const feature of STUDY_FEATURES) {
@@ -97,42 +189,6 @@ describe('generated contract coverage (tranche 4)', () => {
     expect(ANDROID_SENSOR_TYPES.map((sensor) => sensor.value)).toEqual(expected);
     for (const sensor of ANDROID_SENSOR_TYPES) {
       expect(sensor.label.trim().length).toBeGreaterThan(0);
-    }
-  });
-
-  it('COLLECTION_MODULES renders per-sensor modules in the generated displayOrder', () => {
-    const expected = ANDROID_SENSOR_MAPPINGS.filter((mapping) => mapping.active)
-      .slice()
-      .sort((left, right) => left.displayOrder - right.displayOrder)
-      .map((mapping) => mapping.collectionModuleId);
-    const rendered = COLLECTION_MODULES.filter((m) => m.sensorType).map((m) => m.value);
-    expect(rendered).toEqual(expected);
-  });
-});
-
-describe('COLLECTION_MODULES LinkML contract alignment', () => {
-  it('offers only module ids present in the generated LinkML contract', () => {
-    const contractIds = new Set<string>(CONTRACT_COLLECTION_MODULE_IDS);
-    for (const module of COLLECTION_MODULES) {
-      expect(contractIds.has(module.value)).toBe(true);
-    }
-  });
-
-  it('does not offer reserved or retired backend module ids as study toggles', () => {
-    type ContractCollectionModuleId = (typeof CONTRACT_COLLECTION_MODULE_IDS)[number];
-    const offeredIds: ReadonlySet<string> = new Set(COLLECTION_MODULES.map((module) => module.value));
-    const reservedOrRetired: ReadonlyArray<ContractCollectionModuleId> = [
-      COLLECTION_MODULE_ID.time_use_diary,
-      COLLECTION_MODULE_ID.app_inventory,
-      COLLECTION_MODULE_ID.gaze_tracking,
-      COLLECTION_MODULE_ID.interaction_content,
-      COLLECTION_MODULE_ID.location,
-      COLLECTION_MODULE_ID.communication_log,
-    ];
-
-    for (const moduleId of reservedOrRetired) {
-      expect(CONTRACT_COLLECTION_MODULE_IDS).toContain(moduleId);
-      expect(offeredIds.has(moduleId)).toBe(false);
     }
   });
 });
@@ -279,67 +335,26 @@ describe('ANDROID_SENSOR_TYPES', () => {
   });
 });
 
-describe('COLLECTION_MODULES grouping', () => {
-  it('every descriptor has a group that is in COLLECTION_MODULE_GROUP_ORDER', () => {
-    const groups = new Set(COLLECTION_MODULE_GROUP_ORDER);
-    for (const module of COLLECTION_MODULES) {
-      expect(typeof module.group).toBe('string');
-      expect(module.group.length).toBeGreaterThan(0);
-      expect(groups.has(module.group)).toBe(true);
-    }
+describe('collection source grouping', () => {
+  it('every source has a group in COLLECTION_SOURCE_GROUP_ORDER', () => {
+    const groups = new Set<string>(COLLECTION_SOURCE_GROUP_ORDER);
+    for (const source of ALL_OFFERED) expect(groups.has(source.group)).toBe(true);
   });
 
-  it('every module belongs to exactly one group and the union of groups equals all module ids', () => {
-    const allModuleIds = COLLECTION_MODULES.map((m) => m.value).sort();
-    const unioned: string[] = [];
-    for (const group of COLLECTION_MODULE_GROUP_ORDER) {
-      for (const module of COLLECTION_MODULES.filter((m) => m.group === group)) {
-        unioned.push(module.value);
-      }
-    }
-    // Exactly one group per module => no duplicates and same count as the descriptor list.
-    expect(new Set(unioned).size).toBe(unioned.length);
-    expect(unioned.sort()).toEqual(allModuleIds);
+  it('COLLECTION_SOURCE_GROUP_ORDER has no duplicates and every group is non-empty', () => {
+    expect(new Set(COLLECTION_SOURCE_GROUP_ORDER).size).toBe(COLLECTION_SOURCE_GROUP_ORDER.length);
+    for (const group of COLLECTION_SOURCE_GROUP_ORDER) expect(group.length).toBeGreaterThan(0);
   });
 
-  it('COLLECTION_MODULE_GROUP_ORDER has no duplicates and every group is non-empty', () => {
-    expect(new Set(COLLECTION_MODULE_GROUP_ORDER).size).toBe(COLLECTION_MODULE_GROUP_ORDER.length);
-    for (const group of COLLECTION_MODULE_GROUP_ORDER) {
-      expect(group.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('every per-sensor module is in the "Hardware Sensors" group', () => {
-    for (const module of COLLECTION_MODULES) {
-      if (module.sensorType) {
-        expect(module.group).toBe('Hardware Sensors');
-      }
-    }
-    // And the Hardware Sensors group is exactly the per-sensor modules.
-    const hardwareGroup = COLLECTION_MODULES.filter((m) => m.group === 'Hardware Sensors').map((m) => m.value);
-    expect([...hardwareGroup].sort()).toEqual([...ANDROID_SENSOR_MODULE_IDS].sort());
+  it('the "Hardware Sensors" group is exactly the Android per-sensor sources', () => {
+    const hardware = OFFERED_ANDROID_SOURCES.filter((source) => source.group === 'Hardware Sensors');
+    expect(ids(hardware)).toEqual(ids(OFFERED_ANDROID_SOURCES.filter((source) => source.sensorType)));
   });
 });
 
-describe('INTERVAL_CONFIGURABLE_MODULES', () => {
-  it('is exactly the five pull/periodic modules', () => {
-    expect([...INTERVAL_CONFIGURABLE_MODULES].map(String).sort()).toEqual(
-      [
-        COLLECTION_MODULE_ID.app_network_usage,
-        COLLECTION_MODULE_ID.battery_telemetry,
-        COLLECTION_MODULE_ID.connectivity_state,
-        COLLECTION_MODULE_ID.device_settings,
-        COLLECTION_MODULE_ID.health_connect,
-      ].sort(),
-    );
-  });
-
-  it('every interval-configurable module id is a real (non-sensor) collection module', () => {
-    const ids = new Set(COLLECTION_MODULES.map((m) => m.value));
-    for (const moduleId of INTERVAL_CONFIGURABLE_MODULES) {
-      expect(ids.has(moduleId)).toBe(true);
-      expect((ANDROID_SENSOR_MODULE_IDS as readonly string[]).includes(moduleId)).toBe(false);
-    }
+describe('INTERVAL_CONFIGURABLE_SOURCES', () => {
+  it('is exactly the generated interval-gated Android sources', () => {
+    expect([...INTERVAL_CONFIGURABLE_SOURCES].sort()).toEqual([...INTERVAL_GATED_ANDROID_COLLECTION_SOURCES].sort());
   });
 
   it('DEFAULT_COLLECTION_INTERVAL_SECONDS is the 15-min floor as a string', () => {

@@ -165,7 +165,7 @@ describe('createTranslator — _one plural forms', () => {
   test('a count of one picks the _one row, as a number or the string the pages pass', () => {
     expect(es.t('participants.selected_count', { count: '1' })).toBe('1 seleccionado');
     expect(es.t('participants.selected_count', { count: 1 })).toBe('1 seleccionado');
-    expect(es.t('modules_panel.required_count', { count: '1' })).toBe('1 obligatorio');
+    expect(es.t('sources_panel.required_count', { count: '1' })).toBe('1 obligatoria');
     expect(es.t('participants.show_more', { count: 1, hidden: 1, step: 50 })).toBe('Mostrar 50 más (1 oculto)');
   });
 

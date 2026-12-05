@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import fc from 'fast-check';
 import { STUDY_FEATURES } from '@/generated/chronicle-contracts';
 import type { StudyFormData } from '@/lib/study-form-model';
-import { moduleDraftsWith } from '@/test/module-drafts';
+import { sourceDraftsWith } from '@/test/source-drafts';
 
 import exactDayLimits from '../test/golden/exact-day-study-limits.json';
 import { buildStudyLimits, buildStudyPayload, daysToStudyDuration, studyDurationToDays } from './study-form-helpers';
@@ -10,7 +10,7 @@ import { buildStudyLimits, buildStudyPayload, daysToStudyDuration, studyDuration
 const MAX_TEST_DURATION_DAYS = Math.max(...exactDayLimits.map(({ duration }) => duration.days));
 
 const formArb: fc.Arbitrary<StudyFormData> = fc.record({
-  modules: fc.constant(moduleDraftsWith()),
+  sources: fc.constant(sourceDraftsWith()),
   contact: fc.string({ maxLength: 50 }),
   dataRetentionDays: fc.oneof(fc.constant(''), fc.nat({ max: 10000 }).map(String)),
   description: fc.string({ maxLength: 100 }),
@@ -311,7 +311,7 @@ describe('study-form-helpers properties', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 10000 }), (days) => {
         const form = {
-          modules: moduleDraftsWith(),
+          sources: sourceDraftsWith(),
           contact: '',
           dataRetentionDays: '',
           description: '',

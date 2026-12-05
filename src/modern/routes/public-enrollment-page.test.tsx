@@ -13,10 +13,10 @@ const ACCESS_CODE = 'Abc_123-'.repeat(8);
 const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.bcm.chronicle';
 const originalFetch = globalThis.fetch;
 
-function previewResponse() {
+function previewResponse(platform: 'android' | 'ios' = 'android') {
   return {
     manifest: {
-      collectionSettings: { settingsVersion: 7 },
+      collectionSettings: { platform, version: 3, settingsVersion: 7, sources: {} },
       expiresAt: '2099-09-01T12:00:00Z',
       issuedAt: '2026-08-17T12:00:00Z',
       participantId: 'participant-7',
@@ -38,7 +38,7 @@ function previewResponse() {
         withdrawalUrl: 'https://public-study.example.org/withdrawal',
       },
       withdrawalMode: 'ERASE',
-      schemaVersion: 1,
+      schemaVersion: 2,
       serverOrigin: 'https://public-study.example.org',
       settingsVersion: 7,
       studyDescription: 'A study of daily technology use.',
@@ -59,6 +59,15 @@ const INVALID_ANDROID_PREVIEW_MUTATIONS: Array<[string, (preview: ReturnType<typ
     },
   ],
   ['mismatched collection revisions', (preview) => (preview.manifest.collectionSettings.settingsVersion = 8)],
+  ['an old manifest schema', (preview) => (preview.manifest.schemaVersion = 1)],
+  ['an old collection settings version', (preview) => (preview.manifest.collectionSettings.version = 2)],
+  ['the other platform projection', (preview) => (preview.manifest.collectionSettings.platform = 'ios')],
+  [
+    'an iOS source in the Android projection',
+    (preview) => {
+      preview.manifest.collectionSettings.sources = { ios_battery: { enabled: true } };
+    },
+  ],
   ['invalid policy effective date', (preview) => (preview.manifest.participantPolicy.effectiveAt = 'not-a-date')],
   [
     'policy effective date without offset',
@@ -165,7 +174,7 @@ describe('PublicEnrollmentPage', () => {
 
     const [requestUrl, requestInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(requestUrl).toBe(
-      `https://public-study.example.org/chronicle/v4/study/${STUDY_ID}/participant/participant-7/enrollment-preview`,
+      `https://public-study.example.org/chronicle/v4/study/${STUDY_ID}/participant/participant-7/enrollment-preview?platform=android`,
     );
     expect(requestUrl).not.toContain(ACCESS_CODE);
     expect(new Headers(requestInit.headers).get('X-Chronicle-Enrollment-Code')).toBe(ACCESS_CODE);
@@ -282,10 +291,15 @@ describe('PublicEnrollmentPage', () => {
       configurable: true,
       value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
     });
-    globalThis.fetch = mock(() => Promise.resolve(Response.json(previewResponse()))) as unknown as typeof fetch;
+    const fetchMock = mock(() => Promise.resolve(Response.json(previewResponse('ios'))));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
     try {
       render(<PublicEnrollmentPage />);
       const openApp = await screen.findByRole('link', { name: 'Open Chronicle for iPhone or iPad' });
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/enrollment-preview?platform=ios'),
+        expect.anything(),
+      );
       expect(openApp.getAttribute('href')).toBe(
         `chronicle-test://enroll?studyId=${STUDY_ID}&participantId=participant-7` +
           `&serverUrl=https%3A%2F%2Fpublic-study.example.org#accessCode=${ACCESS_CODE}`,
@@ -488,7 +502,7 @@ describe('PublicEnrollmentPage', () => {
   // A reload, a tab Android discarded while the participant was in Google Play, or a return through history arrives
   // without the access code the first load removed from the address. The tab keeps the invitation for that.
   describe('returning to the invitation in the same tab', () => {
-    const PREVIEW_PATH = `/chronicle/v4/study/${STUDY_ID}/participant/participant-7/enrollment-preview`;
+    const PREVIEW_PATH = `/chronicle/v4/study/${STUDY_ID}/participant/participant-7/enrollment-preview?platform=android`;
     const STRIPPED = `https://public-study.example.org/chronicle/enroll?studyId=${STUDY_ID}&participantId=participant-7`;
 
     function server(...statuses: number[]) {

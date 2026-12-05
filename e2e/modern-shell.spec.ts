@@ -1,3 +1,5 @@
+import en from '../src/modern/i18n/en/translation.json';
+import es from '../src/modern/i18n/es/translation.json';
 import { SESSION_PATH, STABLE_AUTHENTICATED_SESSION, STABLE_UNAUTHENTICATED_SESSION } from './dsl/constants';
 import { expect, test } from './fixtures/browser-test';
 import { SEEDED_STUDY, seedStudyRoutes } from './fixtures/study-api';
@@ -208,6 +210,84 @@ test.describe('modern shell', () => {
     await expect(page).toHaveURL(/\/studies\/test-study$/);
     await expect(page.getByRole('heading', { name: SEEDED_STUDY.title })).toBeVisible();
     await expect(page.getByRole('heading', { name: STUDY_UNAVAILABLE_HEADING })).toBeHidden();
+  });
+
+  for (const [language, copy] of Object.entries({ en, es })) {
+    test(`shows study modules only in Capabilities and their navigation tabs (${language})`, async ({ page }) => {
+      await page.addInitScript((code) => localStorage.setItem('chronicle.language', code), language);
+      await page.route(`**/study/${SEEDED_STUDY.id}`, (route) =>
+        route.fulfill({ json: { ...SEEDED_STUDY, modules: { ...SEEDED_STUDY.modules, TIME_USE_DIARY: {} } } }),
+      );
+
+      const main = page.getByRole('main');
+      await page.goto(`/studies/${SEEDED_STUDY.id}`);
+      await expect(main.getByText(copy.study_details.capabilities, { exact: true })).toBeVisible();
+      const diaryTab = main.getByRole('link', { name: copy.study_layout.tab_tud, exact: true });
+      await expect(diaryTab).toBeVisible();
+      for (const label of Object.values(copy.catalog.feature)) {
+        await expect(main.getByText(label, { exact: true }).and(main.locator(':not(nav *)'))).toHaveCount(1);
+      }
+
+      await main.locator('section[data-collection-platform="ios"] summary').click();
+      const pedometer = main.getByText(copy.catalog.source.ios_pedometer, { exact: true });
+      await expect(pedometer).toHaveCount(1);
+      await expect(pedometer).toBeVisible();
+
+      await main.getByRole('link', { name: copy.study_layout.tab_participants, exact: true }).click();
+      await expect(page).toHaveURL(/\/participants$/);
+      await expect(diaryTab).toBeVisible();
+      for (const label of Object.values(copy.catalog.feature)) {
+        await expect(main.getByText(label, { exact: true }).and(main.locator(':not(nav *)'))).toHaveCount(0);
+      }
+    });
+  }
+
+  test('fits study navigation and expanded participant rows at phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const prefix = `/chronicle/api/web/study/${SEEDED_STUDY.id}`;
+    await page.route(`**/limits/study/${SEEDED_STUDY.id}`, (route) => route.fulfill({ json: {} }));
+    await page.route((url) => url.pathname.startsWith(`${prefix}/`), (route) => {
+      const path = new URL(route.request().url()).pathname.slice(prefix.length);
+      const rows: Record<string, unknown> = {
+        '/settings/locks': [],
+        '/pending-enrollments': [],
+        '/participants/stats': {},
+        '/devices': {},
+        '/participants/ios/upload-status': {},
+        '/android/sensors/availability': [],
+        '/participants/android/diagnostics': { items: [] },
+        '/participants': [{ participantId: 'pilot-01', participationStatus: 'ENROLLED', participantNotes: 'Uses Android and iOS.' }],
+        '/settings/acknowledgments': [{
+          id: 'pilot-ack', studyId: SEEDED_STUDY.id, participantId: 'pilot-01',
+          platform: 'ios', build: 'research', acknowledgedSources: ['ios_screen_time'],
+          sourceRandomDeviceId: 'pilot-device', recordedAt: '2026-12-02T14:00:00Z',
+        }],
+      };
+      return path in rows ? route.fulfill({ json: rows[path] }) : route.fallback();
+    });
+    await page.goto(`/studies/${SEEDED_STUDY.id}/participants`);
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: /expand.*pilot-01/i }).click();
+    await expect(main.getByRole('region', { name: en.settings_audit.consent_title })).toBeVisible();
+    const check = await main.evaluate((element) => ({
+      nav: element.querySelector('nav')?.scrollWidth,
+      navWidth: element.querySelector('nav')?.clientWidth,
+      overflowingTables: [...element.querySelectorAll('.eq-table-wrap')].filter(
+        (table) => table.scrollWidth > table.clientWidth,
+      ).length,
+      overflowingSortHeaders: [...element.querySelectorAll('th[aria-sort]')].filter(
+        (header) => header.scrollWidth > header.clientWidth,
+      ).length,
+    }));
+    expect(check.nav).toBe(check.navWidth);
+    expect(check.overflowingTables).toBe(0);
+    expect(check.overflowingSortHeaders).toBe(0);
+
+    await page.addStyleTag({ content: 'html { font-size: 125%; }' });
+    await main.getByRole('button', { name: 'Edit study', exact: true }).click();
+    const modes = page.getByRole('dialog').locator('[data-source-mode="android_usage_events"]');
+    await expect(modes).toBeVisible();
+    expect(await modes.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   });
 
   test('loads the /chronicle direct study detail route in the modern shell', async ({ page }) => {

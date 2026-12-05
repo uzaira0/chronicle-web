@@ -6,12 +6,15 @@ import {
   fetchBaseQuery,
 } from '@reduxjs/toolkit/query/react';
 import {
-  COLLECTION_MODULE_IDS,
-  type CollectionModuleId,
+  ANDROID_COLLECTION_SOURCES,
+  type AndroidCollectionSource,
   IDEMPOTENCY_KEY_HEADER,
+  IOS_COLLECTION_SOURCES,
+  type IosCollectionSource,
   PARTICIPANT_FORM_DATE_HEADER,
   PARTICIPATION_STATUS,
   PARTICIPATION_STATUSES,
+  type ParticipantDataType,
   type ParticipationStatus,
   RESEARCHER_CSRF_HEADER,
   STUDY_LIFECYCLE_STATUSES,
@@ -35,7 +38,7 @@ import {
 } from '@/lib/participant-access';
 import type { StudyParticipantPolicySetting } from '@/lib/participant-policy';
 import { anySignal, REQUEST_TIMEOUT_MS, timeoutSignal } from '@/lib/request-timeout';
-import type { WithdrawalMode } from '@/lib/study-constants';
+import type { StoredSourceSetting, WithdrawalMode } from '@/lib/study-constants';
 import type { SyncExportSelection } from '@/lib/sync-export-selection';
 import type { components } from '@/types/chronicle-api.generated';
 import {
@@ -129,13 +132,15 @@ type StudySettings = Record<string, unknown> & {
   TimeUseDiary?: { timeZone?: string } & Record<string, unknown>;
 };
 
-type CollectionModuleSettingSummary = Partial<components['schemas']['CollectionModuleSetting']> &
-  Record<string, unknown>;
-
-// AndroidDataCollectionSetting from GET /settings/type/DataCollection.
-// Stored settings remain sparse; omitted modules use the Android catalog defaults.
-export type DataCollectionSettingSummary = Omit<components['schemas']['AndroidDataCollectionSetting'], 'modules'> & {
-  modules?: Record<string, CollectionModuleSettingSummary>;
+// CollectionSettings (version 3) from GET /settings/type/DataCollection: an android section and an ios section,
+// each keyed by its own platform's source ids. Stored settings remain sparse; an omitted source takes its ontology
+// default. Entries are read loosely so a source or option a newer server adds is shown, not dropped.
+type CollectionSectionSummary = { sources?: Record<string, StoredSourceSetting> };
+export type DataCollectionSettingSummary = Partial<
+  Pick<components['schemas']['CollectionSettings'], '@class' | 'version' | 'settingsVersion'>
+> & {
+  android?: CollectionSectionSummary;
+  ios?: CollectionSectionSummary;
 };
 
 /** The server's reading of the participant's decisions; the dashboard shows it and never re-derives it. */
@@ -230,7 +235,7 @@ export type CollectionAcknowledgmentEntry = components['schemas']['CollectionAck
       | 'sourceRandomDeviceId'
       | 'acknowledgedAt'
       | 'recordedAt'
-      | 'acknowledgedModules'
+      | 'acknowledgedSources'
     >
   >;
 
@@ -384,15 +389,20 @@ function normalizeParticipantTags(value: unknown): string[] {
   return value as string[];
 }
 
+const KNOWN_SOURCE_IDS = new Set<string>([...ANDROID_COLLECTION_SOURCES, ...IOS_COLLECTION_SOURCES]);
+
 function normalizeConsentState(value: unknown): ParticipantConsentState | null {
   if (!isRecord(value)) return null;
-  const modules = (list: unknown) =>
+  const sources = (list: unknown) =>
     Array.isArray(list)
-      ? list.filter((id): id is CollectionModuleId => COLLECTION_MODULE_IDS.some((known) => known === id))
+      ? (list as unknown[]).filter(
+          (id): id is AndroidCollectionSource | IosCollectionSource =>
+            typeof id === 'string' && KNOWN_SOURCE_IDS.has(id),
+        )
       : [];
   return {
-    declinedRequiredModules: modules(value.declinedRequiredModules),
-    modulesAwaitingDecision: modules(value.modulesAwaitingDecision),
+    declinedRequiredSources: sources(value.declinedRequiredSources),
+    sourcesAwaitingDecision: sources(value.sourcesAwaitingDecision),
   };
 }
 
@@ -1327,7 +1337,8 @@ export const studyOperationsApi = createApi({
     downloadParticipantData: builder.mutation<
       null,
       {
-        dataType: string;
+        // One export type per collection source (the ontology's exportType), plus AppUsageSurvey.
+        dataType: ParticipantDataType;
         participantIds: SyncExportSelection;
         studyId: string;
         startDate?: string;

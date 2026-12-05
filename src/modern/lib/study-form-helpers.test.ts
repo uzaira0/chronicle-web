@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { ACTIVE_COLLECTION_MODULE_IDS as ACTIVE_MODULE_IDS, STUDY_FEATURES } from '@/generated/chronicle-contracts';
+import {
+  ACTIVE_ANDROID_COLLECTION_SOURCES,
+  ACTIVE_IOS_COLLECTION_SOURCES,
+  STUDY_FEATURES,
+} from '@/generated/chronicle-contracts';
+import { OFFERED_ANDROID_SOURCES, OFFERED_IOS_SOURCES } from '@/lib/study-constants';
 import type { StudyFormData } from '@/lib/study-form-model';
-import { moduleDraftsWith } from '@/test/module-drafts';
+import { sourceDraftsWith } from '@/test/source-drafts';
 
 import {
   buildDataCollectionSetting,
@@ -10,6 +15,7 @@ import {
   daysToStudyDuration,
   healthConnectScopeMissing,
   invalidStudyLimitFields,
+  sourceDraftsFromSetting,
   studyDurationToDays,
   toggleHealthConnectRecordType,
 } from './study-form-helpers';
@@ -22,7 +28,7 @@ function makeForm(overrides: Partial<StudyFormData> = {}): StudyFormData {
     description: ' A study description ',
     features: [] as string[],
     group: ' neuro ',
-    modules: moduleDraftsWith(),
+    sources: sourceDraftsWith(),
     studyDurationDays: '',
     title: ' My Study ',
     version: ' 1.0 ',
@@ -60,29 +66,37 @@ describe('daysToStudyDuration()', () => {
 
 describe('buildStudyPayload()', () => {
   it.each(['', '0', '-1', '1.5', '15junk', 'NaN'])('rejects invalid enabled collection numbers: %s', (invalid) => {
-    for (const modules of [
-      moduleDraftsWith({ device_settings: { mode: 'optional', intervalSeconds: invalid } }),
-      moduleDraftsWith({
-        sensor_accelerometer: {
-          mode: 'optional',
-          sensorPolicy: { rateHz: invalid, dutyActive: '30', dutyPeriod: '300' },
-        },
-      }),
-      moduleDraftsWith({
-        interaction_events: {
-          mode: 'optional',
-          interaction: {
-            gridRows: invalid,
-            gridCols: '3',
-            captureClicks: true,
-            captureScrolls: true,
-            captureElementPosition: true,
+    for (const sources of [
+      sourceDraftsWith({ android: { android_device_settings: { mode: 'optional', intervalSeconds: invalid } } }),
+      sourceDraftsWith({
+        android: {
+          android_sensor_accelerometer: {
+            mode: 'optional',
+            sensorPolicy: { rateHz: invalid, dutyActive: '30', dutyPeriod: '300' },
           },
         },
       }),
+      sourceDraftsWith({
+        android: {
+          android_accessibility_interaction: {
+            mode: 'optional',
+            interaction: {
+              gridRows: invalid,
+              gridCols: '3',
+              captureClicks: true,
+              captureScrolls: true,
+              captureElementPosition: true,
+            },
+          },
+        },
+      }),
+      sourceDraftsWith({ ios: { ios_pedometer: { mode: 'optional', pedometerBinSeconds: invalid } } }),
+      sourceDraftsWith({
+        ios: { ios_user_identification: { mode: 'optional', userIdentificationThresholdMinutes: invalid } },
+      }),
     ])
       expect(() =>
-        buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'], modules })),
+        buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'], sources })),
       ).toThrow();
   });
 
@@ -107,325 +121,308 @@ describe('buildStudyPayload()', () => {
 });
 
 describe('buildDataCollectionSetting()', () => {
-  it('keeps a zero active duty cycle and ignores incomplete disabled module fields', () => {
-    const setting = buildDataCollectionSetting(
+  const on = (sources = sourceDraftsWith()) => makeForm({ features: ['CHRONICLE_DATA_COLLECTION'], sources });
+
+  it('writes CollectionSettings version 3 with an android and an ios section', () => {
+    const result = buildDataCollectionSetting(on());
+    expect(result['@class']).toBe('com.openlattice.chronicle.collection.CollectionSettings');
+    expect(result.version).toBe(3);
+    expect(Object.keys(result).sort()).toEqual(['@class', 'android', 'ios', 'version']);
+  });
+
+  it('writes every active source of each platform in its own section, with explicit enabled and required', () => {
+    const result = buildDataCollectionSetting(on());
+    expect(Object.keys(result.android.sources).sort()).toEqual([...ACTIVE_ANDROID_COLLECTION_SOURCES].sort());
+    expect(Object.keys(result.ios.sources).sort()).toEqual([...ACTIVE_IOS_COLLECTION_SOURCES].sort());
+    for (const entry of [...Object.values(result.android.sources), ...Object.values(result.ios.sources)]) {
+      expect(typeof entry.enabled).toBe('boolean');
+      expect(typeof entry.required).toBe('boolean');
+    }
+  });
+
+  it('writes each source only the options its contract names', () => {
+    const result = buildDataCollectionSetting(
+      on(
+        sourceDraftsWith({
+          android: {
+            android_sensor_light: { mode: 'optional' },
+            android_accessibility_interaction: { mode: 'optional' },
+            android_health_connect: { mode: 'optional', healthConnectRecordTypes: ['steps'] },
+          },
+          ios: { ios_pedometer: { mode: 'optional' }, ios_sound_classification: { mode: 'optional' } },
+        }),
+      ),
+    );
+    const sections = { android: OFFERED_ANDROID_SOURCES, ios: OFFERED_IOS_SOURCES } as const;
+    for (const platform of ['android', 'ios'] as const) {
+      for (const source of sections[platform]) {
+        const entry = result[platform].sources[source.value] ?? {};
+        const extra = Object.keys(entry).filter((key) => key !== 'enabled' && key !== 'required');
+        const allowed = new Set<string>(source.options);
+        for (const key of extra) expect(allowed.has(key)).toBe(true);
+      }
+    }
+  });
+
+  it('never writes Required for a source that cannot be required, and keeps the always-on source on', () => {
+    const sources = sourceDraftsWith({
+      android: { android_upload_diagnostics: { mode: 'disabled' }, android_sensor_availability: { mode: 'required' } },
+    });
+    const result = buildDataCollectionSetting(on(sources));
+    expect(result.android.sources.android_upload_diagnostics).toMatchObject({ enabled: true, required: false });
+    expect(result.android.sources.android_sensor_availability).toMatchObject({ enabled: true, required: false });
+  });
+
+  it('honors Required on a consent-gated source of either platform', () => {
+    const result = buildDataCollectionSetting(
+      on(
+        sourceDraftsWith({
+          android: { android_usage_events: { mode: 'required' } },
+          ios: { ios_screen_time: { mode: 'required' } },
+        }),
+      ),
+    );
+    expect(result.android.sources.android_usage_events).toMatchObject({ enabled: true, required: true });
+    expect(result.ios.sources.ios_screen_time).toMatchObject({ enabled: true, required: true });
+  });
+
+  it('applies the contract defaults with the default drafts', () => {
+    const result = buildDataCollectionSetting(on());
+    expect(result.android.sources.android_battery?.enabled).toBe(true);
+    expect(result.android.sources.android_usage_events?.enabled).toBe(true);
+    expect(result.android.sources.android_sensor_accelerometer?.enabled).toBe(false);
+    expect(result.android.sources.android_user_identification?.enabled).toBe(false);
+    expect(result.ios.sources.ios_screen_time?.enabled).toBe(true);
+    expect(result.ios.sources.ios_sound_classification?.enabled).toBe(false);
+    for (const entry of Object.values(result.ios.sources)) expect(entry.required).toBe(false);
+  });
+
+  it('preserves source choices when CHRONICLE_DATA_COLLECTION is not a feature', () => {
+    const form = makeForm({
+      features: [],
+      sources: sourceDraftsWith({
+        android: { android_battery: { mode: 'required' } },
+        ios: { ios_pedometer: { mode: 'optional' } },
+      }),
+    });
+    const off = buildDataCollectionSetting(form);
+    expect(off).toEqual(buildDataCollectionSetting({ ...form, features: ['CHRONICLE_DATA_COLLECTION'] }));
+    expect(off.android.sources.android_battery).toMatchObject({ enabled: true, required: true });
+    expect(off.ios.sources.ios_pedometer).toMatchObject({ enabled: true });
+  });
+
+  it('writes no disable disposition: disabling a source flushes what the phone already holds', () => {
+    const result = buildDataCollectionSetting(
+      on(sourceDraftsWith({ android: { android_battery: { mode: 'disabled' } } })),
+    );
+    expect(result.android.sources.android_battery).not.toHaveProperty('disableDisposition');
+  });
+
+  it('keeps a zero active duty cycle and ignores incomplete disabled source fields', () => {
+    const result = buildDataCollectionSetting(
       makeForm({
-        modules: moduleDraftsWith({
-          sensor_accelerometer: { mode: 'optional', sensorPolicy: { rateHz: '5', dutyActive: '0', dutyPeriod: '300' } },
-          device_settings: { mode: 'disabled', intervalSeconds: '' },
-          interaction_events: { mode: 'disabled', interaction: { gridRows: '', gridCols: '' } },
+        sources: sourceDraftsWith({
+          android: {
+            android_sensor_accelerometer: {
+              mode: 'optional',
+              sensorPolicy: { rateHz: '5', dutyActive: '0', dutyPeriod: '300' },
+            },
+            android_device_settings: { mode: 'disabled', intervalSeconds: '' },
+            android_accessibility_interaction: { mode: 'disabled', interaction: { gridRows: '', gridCols: '' } },
+          },
         }),
       }),
     );
-    expect(setting.modules.sensor_accelerometer?.sensorPolicy).toMatchObject({ dutyCycleActiveSeconds: 0 });
-    expect(setting.modules.device_settings).not.toHaveProperty('collectionCadence');
-    expect(setting.modules.interaction_events).not.toHaveProperty('interactionPolicy');
+    expect(result.android.sources.android_sensor_accelerometer?.sensorPolicy).toMatchObject({
+      dutyCycleActiveSeconds: 0,
+    });
+    expect(result.android.sources.android_device_settings).not.toHaveProperty('collectionCadence');
+    expect(result.android.sources.android_accessibility_interaction).not.toHaveProperty('interactionPolicy');
   });
 
   it('rejects an active duty cycle longer than its period', () => {
     expect(() =>
       buildDataCollectionSetting(
         makeForm({
-          modules: moduleDraftsWith({
-            sensor_accelerometer: { mode: 'optional', sensorPolicy: { dutyActive: '301', dutyPeriod: '300' } },
+          sources: sourceDraftsWith({
+            android: {
+              android_sensor_accelerometer: {
+                mode: 'optional',
+                sensorPolicy: { dutyActive: '301', dutyPeriod: '300' },
+              },
+            },
           }),
         }),
       ),
     ).toThrow(/cannot exceed/);
   });
 
-  it('preserves module choices when CHRONICLE_DATA_COLLECTION is not a feature', () => {
-    expect(
-      buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_SURVEYS'] })).modules.usage_events?.enabled,
-    ).toBe(true);
-  });
-
-  it('emits the @class marker and version 2 (carries the per-module required flag)', () => {
-    const result = buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'] }));
-    expect(result?.['@class']).toBe('com.openlattice.chronicle.collection.AndroidDataCollectionSetting');
-    expect(result?.version).toBe(2);
-  });
-
-  it('includes every active module with explicit boolean enabled and required flags', () => {
-    const result = buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'] }));
-    const modules = result?.modules ?? {};
-    expect(Object.keys(modules).sort()).toEqual([...ACTIVE_MODULE_IDS].sort());
-    for (const id of ACTIVE_MODULE_IDS) {
-      // enabled + required must always be sent — the backend CollectionModuleSetting has
-      // no default for enabled; required defaults optional (false).
-      expect(typeof modules[id]?.enabled).toBe('boolean');
-      expect(typeof modules[id]?.required).toBe('boolean');
-    }
-  });
-
-  it('defaults every module to optional (required=false) with the default draft', () => {
-    const result = buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'] }));
-    const modules = result?.modules ?? {};
-    for (const id of ACTIVE_MODULE_IDS) {
-      expect(modules[id]?.required).toBe(false);
-    }
-  });
-
-  it('honors an explicit required flag for an enabled module', () => {
+  it('attaches a plain sensorPolicy naming its one sensor to an enabled sensor source', () => {
     const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ usage_events: { mode: 'required' } }),
-      }),
-    );
-    const usage = result?.modules?.usage_events as { enabled: boolean; required: boolean };
-    expect(usage.enabled).toBe(true);
-    expect(usage.required).toBe(true);
-  });
-
-  it('retains a required draft when the feature is off', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: [],
-        modules: moduleDraftsWith({ battery_telemetry: { mode: 'required' } }),
-      }),
-    );
-    const battery = result?.modules?.battery_telemetry as { enabled: boolean; required: boolean };
-    expect(battery.enabled).toBe(true);
-    expect(battery.required).toBe(true);
-  });
-
-  it('emits interaction_events policy capturing element bounds with legacy alias by default', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ interaction_events: { mode: 'optional' } }),
-      }),
-    );
-    const policy = result?.modules?.interaction_events?.interactionPolicy as {
-      gridRows: number;
-      gridCols: number;
-      captureClicks: boolean;
-      captureScrolls: boolean;
-      captureElementPosition: boolean;
-    };
-    expect(policy.gridRows).toBe(4);
-    expect(policy.gridCols).toBe(3);
-    expect(policy.captureElementPosition).toBe(true);
-  });
-
-  it('disables element bounds and legacy alias together', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          interaction_events: { interaction: { captureElementPosition: false }, mode: 'optional' },
-        }),
-      }),
-    );
-    const policy = result?.modules?.interaction_events?.interactionPolicy as {
-      captureElementPosition: boolean;
-    };
-    expect(policy.captureElementPosition).toBe(false);
-  });
-
-  it('applies privacy-class defaults with the default draft', () => {
-    const result = buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'] }));
-    const modules = result?.modules ?? {};
-    expect(modules.battery_telemetry?.enabled).toBe(true);
-    expect(modules.usage_events?.enabled).toBe(true);
-    // Privacy-sensitive modules (every per-sensor module + user_identification) default to off.
-    expect(modules.sensor_accelerometer?.enabled).toBe(false);
-    expect(modules.user_identification?.enabled).toBe(false);
-  });
-
-  it('honors explicit module mode overrides', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          battery_telemetry: { mode: 'disabled' },
-          sensor_accelerometer: { mode: 'optional' },
-        }),
-      }),
-    );
-    const modules = result?.modules ?? {};
-    expect(modules.battery_telemetry?.enabled).toBe(false);
-    expect(modules.sensor_accelerometer?.enabled).toBe(true);
-  });
-
-  it('writes no disable disposition: disabling a module flushes what the phone already holds', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ battery_telemetry: { mode: 'disabled' } }),
-      }),
-    );
-    expect(result?.modules?.battery_telemetry).not.toHaveProperty('disableDisposition');
-  });
-
-  it('attaches a per-sensor sensorPolicy (rate + duty) to an enabled sensor module', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          sensor_accelerometer: {
-            sensorPolicy: { rateHz: '10', dutyActive: '20', dutyPeriod: '200' },
-            mode: 'optional',
+      on(
+        sourceDraftsWith({
+          android: {
+            android_sensor_accelerometer: {
+              sensorPolicy: { rateHz: '10', dutyActive: '20', dutyPeriod: '200' },
+              mode: 'optional',
+            },
           },
         }),
-      }),
+      ),
     );
-    const accel = result?.modules?.sensor_accelerometer as {
-      enabled: boolean;
-      sensorPolicy?: {
-        '@class': string;
-        dutyCycleActiveSeconds: number;
-        dutyCyclePeriodSeconds: number;
-        samplingRateHz: number;
-        sensors: string[];
-      };
-    };
-    expect(accel.enabled).toBe(true);
-    expect(accel.sensorPolicy?.['@class']).toBe('com.openlattice.chronicle.android.AndroidSensorSetting');
-    expect(accel.sensorPolicy?.sensors).toEqual(['accelerometer']);
-    expect(accel.sensorPolicy?.samplingRateHz).toBe(10);
-    expect(accel.sensorPolicy?.dutyCycleActiveSeconds).toBe(20);
-    expect(accel.sensorPolicy?.dutyCyclePeriodSeconds).toBe(200);
+    expect(result.android.sources.android_sensor_accelerometer).toEqual({
+      enabled: true,
+      required: false,
+      sensorPolicy: {
+        sensors: ['accelerometer'],
+        samplingRateHz: 10,
+        dutyCycleActiveSeconds: 20,
+        dutyCyclePeriodSeconds: 200,
+      },
+    });
   });
 
-  it('defaults a sensor module sensorPolicy to 5 Hz / 30 s / 300 s when unset', () => {
+  it('defaults a sensor source sensorPolicy to 5 Hz / 30 s / 300 s and omits it when the source is off', () => {
     const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ sensor_light: { mode: 'optional' } }),
-      }),
-    );
-    const light = result?.modules?.sensor_light as {
-      sensorPolicy?: { dutyCycleActiveSeconds: number; dutyCyclePeriodSeconds: number; samplingRateHz: number };
-    };
-    expect(light.sensorPolicy?.samplingRateHz).toBe(5);
-    expect(light.sensorPolicy?.dutyCycleActiveSeconds).toBe(30);
-    expect(light.sensorPolicy?.dutyCyclePeriodSeconds).toBe(300);
-  });
-
-  it('omits sensorPolicy on a disabled sensor module', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ sensor_accelerometer: { mode: 'disabled' } }),
-      }),
-    );
-    const accel = result?.modules?.sensor_accelerometer as { sensorPolicy?: unknown };
-    expect(accel.sensorPolicy).toBeUndefined();
-  });
-
-  it('emits collectionCadence.intervalSeconds from the module draft for an interval-configurable enabled module', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ connectivity_state: { intervalSeconds: '1800', mode: 'optional' } }),
-      }),
-    );
-    const connectivity = result?.modules?.connectivity_state as { collectionCadence?: { intervalSeconds: number } };
-    expect(connectivity.collectionCadence).toEqual({ intervalSeconds: 1800 });
-  });
-
-  it('defaults collectionCadence.intervalSeconds to 900 when unset for an interval-configurable module', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ device_settings: { mode: 'optional' } }),
-      }),
-    );
-    const deviceSettings = result?.modules?.device_settings as { collectionCadence?: { intervalSeconds: number } };
-    expect(deviceSettings.collectionCadence?.intervalSeconds).toBe(900);
-  });
-
-  it('emits collectionCadence with NO @class key (CollectionCadence is a plain, non-polymorphic object)', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ battery_telemetry: { intervalSeconds: '600', mode: 'optional' } }),
-      }),
-    );
-    const battery = result?.modules?.battery_telemetry as { collectionCadence?: Record<string, unknown> };
-    expect(battery.collectionCadence).toBeDefined();
-    expect(Object.keys(battery.collectionCadence ?? {})).toEqual(['intervalSeconds']);
-    expect('@class' in (battery.collectionCadence ?? {})).toBe(false);
-    // jitterSeconds is intentionally not sent.
-    expect('jitterSeconds' in (battery.collectionCadence ?? {})).toBe(false);
-  });
-
-  it('does NOT emit collectionCadence for a non-interval-configurable module', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          usage_events: { intervalSeconds: '1200', mode: 'optional' },
-          sensor_accelerometer: { intervalSeconds: '1200', mode: 'optional' },
+      on(
+        sourceDraftsWith({
+          android: { android_sensor_light: { mode: 'optional' }, android_sensor_gyroscope: { mode: 'disabled' } },
         }),
-        // Even if stale interval state is present, non-interval modules must not emit it.
-      }),
+      ),
     );
-    const usage = result?.modules?.usage_events as { collectionCadence?: unknown };
-    const accel = result?.modules?.sensor_accelerometer as { collectionCadence?: unknown };
-    expect(usage.collectionCadence).toBeUndefined();
-    expect(accel.collectionCadence).toBeUndefined();
+    expect(result.android.sources.android_sensor_light?.sensorPolicy).toMatchObject({
+      samplingRateHz: 5,
+      dutyCycleActiveSeconds: 30,
+      dutyCyclePeriodSeconds: 300,
+    });
+    expect(result.android.sources.android_sensor_gyroscope?.sensorPolicy).toBeUndefined();
   });
 
-  it('preserves collectionCadence on a disabled interval-configurable module', () => {
+  it('writes a plain collectionCadence for an interval-gated source, kept while it is off', () => {
     const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({ connectivity_state: { mode: 'disabled' } }),
-      }),
-    );
-    const connectivity = result?.modules?.connectivity_state as { collectionCadence?: unknown };
-    expect(connectivity.collectionCadence).toEqual({ intervalSeconds: 900 });
-  });
-
-  it('persists only the exact selected Health Connect record types on the health_connect module', () => {
-    const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          health_connect: { healthConnectRecordTypes: ['steps', 'heart_rate', 'sleep'], mode: 'optional' },
+      on(
+        sourceDraftsWith({
+          android: {
+            android_connectivity: { intervalSeconds: '1800', mode: 'optional' },
+            android_device_settings: { mode: 'optional' },
+            android_app_network_usage: { mode: 'disabled' },
+          },
         }),
-      }),
+      ),
     );
-    expect(result?.modules?.health_connect?.healthConnectRecordTypes).toEqual(['steps', 'heart_rate', 'sleep']);
-    expect(result?.modules?.usage_events?.healthConnectRecordTypes).toBeUndefined();
+    expect(result.android.sources.android_connectivity?.collectionCadence).toEqual({ intervalSeconds: 1800 });
+    expect(result.android.sources.android_device_settings?.collectionCadence).toEqual({ intervalSeconds: 900 });
+    expect(result.android.sources.android_app_network_usage?.collectionCadence).toEqual({ intervalSeconds: 900 });
+    expect(result.android.sources.android_usage_events).not.toHaveProperty('collectionCadence');
   });
 
-  it('rejects an enabled Health Connect module with an empty record scope', () => {
+  it('writes the interaction policy capturing element bounds by default, and its switches', () => {
+    const result = buildDataCollectionSetting(
+      on(
+        sourceDraftsWith({
+          android: {
+            android_accessibility_interaction: { mode: 'optional', interaction: { captureElementPosition: false } },
+          },
+        }),
+      ),
+    );
+    expect(result.android.sources.android_accessibility_interaction?.interactionPolicy).toEqual({
+      gridRows: 4,
+      gridCols: 3,
+      captureClicks: true,
+      captureScrolls: true,
+      captureElementPosition: false,
+    });
+  });
+
+  it('persists only the exact selected Health Connect record types, and an empty list when off', () => {
+    const selected = buildDataCollectionSetting(
+      on(
+        sourceDraftsWith({
+          android: {
+            android_health_connect: {
+              healthConnectRecordTypes: ['steps', 'heart_rate', 'future_metric'],
+              mode: 'optional',
+            },
+          },
+        }),
+      ),
+    );
+    expect(selected.android.sources.android_health_connect?.healthConnectRecordTypes).toEqual([
+      'steps',
+      'heart_rate',
+      'future_metric',
+    ]);
+    const off = buildDataCollectionSetting(
+      on(
+        sourceDraftsWith({
+          android: { android_health_connect: { healthConnectRecordTypes: ['steps'], mode: 'disabled' } },
+        }),
+      ),
+    );
+    expect(off.android.sources.android_health_connect?.healthConnectRecordTypes).toEqual([]);
+  });
+
+  it('rejects an enabled Health Connect source with an empty record scope', () => {
     expect(() =>
       buildDataCollectionSetting(
-        makeForm({
-          features: ['CHRONICLE_DATA_COLLECTION'],
-          modules: moduleDraftsWith({ health_connect: { healthConnectRecordTypes: [], mode: 'optional' } }),
-        }),
+        on(
+          sourceDraftsWith({ android: { android_health_connect: { healthConnectRecordTypes: [], mode: 'optional' } } }),
+        ),
       ),
     ).toThrow('Select at least one Health Connect record type');
   });
 
-  it('clears a stale Health Connect scope when the module is disabled', () => {
+  it('writes the iOS options: pedometer bins, sound windows, the identification threshold and keep running', () => {
     const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          health_connect: { healthConnectRecordTypes: ['steps', 'sleep'], mode: 'disabled' },
+      on(
+        sourceDraftsWith({
+          ios: {
+            ios_pedometer: { mode: 'optional', pedometerBinSeconds: '600' },
+            ios_sound_classification: {
+              mode: 'optional',
+              soundClassification: { windowSeconds: '5', periodSeconds: '120' },
+            },
+            ios_user_identification: { mode: 'optional', userIdentificationThresholdMinutes: '30' },
+            ios_screen_state: { mode: 'optional', keepRunningWithLocation: false },
+          },
         }),
-      }),
+      ),
     );
-    expect(result?.modules?.health_connect?.healthConnectRecordTypes).toEqual([]);
+    expect(result.ios.sources.ios_pedometer).toEqual({
+      enabled: true,
+      required: false,
+      pedometerPolicy: { binSeconds: 600 },
+    });
+    expect(result.ios.sources.ios_sound_classification?.soundClassificationPolicy).toEqual({
+      windowSeconds: 5,
+      periodSeconds: 120,
+    });
+    expect(result.ios.sources.ios_user_identification?.userIdentificationPolicy).toEqual({ thresholdMinutes: 30 });
+    expect(result.ios.sources.ios_screen_state).toEqual({
+      enabled: true,
+      required: false,
+      keepRunningWithLocation: false,
+    });
   });
 
-  it('preserves a future server record type during an unrelated edit instead of silently dropping scope', () => {
+  it('accepts a sound window as long as its period, the longest window its bounds allow', () => {
     const result = buildDataCollectionSetting(
-      makeForm({
-        features: ['CHRONICLE_DATA_COLLECTION'],
-        modules: moduleDraftsWith({
-          health_connect: { healthConnectRecordTypes: ['steps', 'future_metric'], mode: 'optional' },
+      on(
+        sourceDraftsWith({
+          ios: {
+            ios_sound_classification: {
+              mode: 'optional',
+              soundClassification: { windowSeconds: '60', periodSeconds: '60' },
+            },
+          },
         }),
-      }),
+      ),
     );
-    expect(result?.modules?.health_connect?.healthConnectRecordTypes).toEqual(['steps', 'future_metric']);
+    expect(result.ios.sources.ios_sound_classification?.soundClassificationPolicy).toEqual({
+      windowSeconds: 60,
+      periodSeconds: 60,
+    });
   });
 });
 
@@ -654,53 +651,96 @@ describe('buildStudyLimits() — additional variations', () => {
   });
 });
 
-// `modules` is written whole, so a dashboard rebuilding it from its own COLLECTION_MODULES
-// list would delete any module a newer server introduced.
-describe('buildDataCollectionSetting() — unknown modules', () => {
-  it('carries a module this build does not know about through untouched', () => {
+// Each section's `sources` is written whole, so a dashboard rebuilding it from its own source list would reset any
+// source a newer server introduced.
+describe('buildDataCollectionSetting() — sources this build does not offer', () => {
+  it('carries an unknown source of a platform through untouched in that platform section', () => {
     const result = buildDataCollectionSetting(
       makeForm({
         features: ['CHRONICLE_DATA_COLLECTION'],
-        loadedModules: { future_module: { enabled: true, required: true } },
+        loadedSources: {
+          android: { android_future_source: { enabled: true, required: true } },
+          ios: { ios_future_source: { enabled: false } },
+        },
       }),
     );
-    expect(result?.modules.future_module).toEqual({ enabled: true, required: true });
+    expect(result.android.sources.android_future_source).toEqual({ enabled: true, required: true });
+    expect(result.ios.sources.ios_future_source).toEqual({ enabled: false });
   });
 
-  it('lets the form win for a module it does know about', () => {
+  it('never writes a foreign-platform id into a section', () => {
     const result = buildDataCollectionSetting(
       makeForm({
         features: ['CHRONICLE_DATA_COLLECTION'],
-        loadedModules: { usage_events: { enabled: false, stale: true } },
-        modules: moduleDraftsWith({ usage_events: { mode: 'optional' } }),
+        loadedSources: {
+          android: { ios_screen_time: { enabled: true }, ios_future_source: { enabled: true }, usage_events: {} },
+          ios: { android_usage_events: { enabled: true }, android_future_source: { enabled: true } },
+        },
       }),
     );
-    expect(result?.modules.usage_events).toMatchObject({ enabled: true });
-    expect(result?.modules.usage_events?.stale).toBeUndefined();
+    expect(Object.keys(result.android.sources).every((id) => id.startsWith('android_'))).toBe(true);
+    expect(Object.keys(result.ios.sources).every((id) => id.startsWith('ios_'))).toBe(true);
+  });
+
+  it('lets the form win for a source it does offer', () => {
+    const result = buildDataCollectionSetting(
+      makeForm({
+        features: ['CHRONICLE_DATA_COLLECTION'],
+        loadedSources: { android: { android_usage_events: { enabled: false, stale: true } } },
+        sources: sourceDraftsWith({ android: { android_usage_events: { mode: 'optional' } } }),
+      }),
+    );
+    expect(result.android.sources.android_usage_events).toEqual({ enabled: true, required: false });
   });
 
   it('ignores non-object loaded entries', () => {
     const result = buildDataCollectionSetting(
-      makeForm({ features: ['CHRONICLE_DATA_COLLECTION'], loadedModules: { junk: 'nope' } }),
+      makeForm({ features: ['CHRONICLE_DATA_COLLECTION'], loadedSources: { android: { android_junk: 'nope' } } }),
     );
-    expect(result?.modules.junk).toBeUndefined();
+    expect(result.android.sources.android_junk).toBeUndefined();
   });
 });
 
-describe('feature-off collection choices', () => {
-  it('retains known and unknown choices so enabling the feature can resume them', () => {
-    const form = makeForm({
-      features: [],
-      modules: moduleDraftsWith({ usage_events: { mode: 'required' }, sensor_light: { mode: 'optional' } }),
-      loadedModules: { future_optional: { enabled: true, required: true } },
+describe('sourceDraftsFromSetting()', () => {
+  it('reads each section into its own platform, ignoring ids of the other platform', () => {
+    const drafts = sourceDraftsFromSetting({
+      android: { sources: { android_battery: { enabled: false }, ios_battery: { enabled: true } } },
+      ios: { sources: { ios_battery: { enabled: true, required: true }, android_battery: { enabled: true } } },
     });
-    const off = buildDataCollectionSetting(form);
-    const on = buildDataCollectionSetting({ ...form, features: ['CHRONICLE_DATA_COLLECTION'] });
-    expect(off).toEqual(on);
-    expect(off.modules.usage_events).toMatchObject({ enabled: true, required: true });
-    expect(off.modules.sensor_light).toMatchObject({ enabled: true, required: false });
-    expect(off.modules.future_optional).toMatchObject({ enabled: true, required: true });
-    expect(off.modules.upload_telemetry?.enabled).toBe(true);
+    expect(Object.keys(drafts.android).sort()).toEqual(OFFERED_ANDROID_SOURCES.map((source) => source.value).sort());
+    expect(Object.keys(drafts.ios).sort()).toEqual(OFFERED_IOS_SOURCES.map((source) => source.value).sort());
+    expect(drafts.android.android_battery.mode).toBe('disabled');
+    expect(drafts.ios.ios_battery.mode).toBe('required');
+  });
+
+  it('reads Required only where the source can be required', () => {
+    const drafts = sourceDraftsFromSetting({
+      android: { sources: { android_sensor_availability: { enabled: true, required: true } } },
+    });
+    expect(drafts.android.android_sensor_availability.mode).toBe('optional');
+  });
+
+  it('round-trips both sections through the write path', () => {
+    const sources = sourceDraftsWith({
+      android: {
+        android_usage_events: { mode: 'required' },
+        android_sensor_light: { mode: 'optional', sensorPolicy: { rateHz: '12', dutyActive: '15', dutyPeriod: '120' } },
+        android_connectivity: { mode: 'optional', intervalSeconds: '1200' },
+        android_health_connect: { mode: 'optional', healthConnectRecordTypes: ['steps', 'sleep'] },
+      },
+      ios: {
+        ios_screen_time: { mode: 'required' },
+        ios_pedometer: { mode: 'optional', pedometerBinSeconds: '300' },
+        ios_sound_classification: {
+          mode: 'optional',
+          soundClassification: { windowSeconds: '3', periodSeconds: '600' },
+        },
+        ios_user_identification: { mode: 'optional', userIdentificationThresholdMinutes: '45' },
+        ios_screen_state: { mode: 'optional', keepRunningWithLocation: false },
+      },
+    });
+    const written = buildDataCollectionSetting(makeForm({ features: ['CHRONICLE_DATA_COLLECTION'], sources }));
+    expect(sourceDraftsFromSetting(written)).toEqual(sources);
   });
 });
 
@@ -721,9 +761,9 @@ it.each([
   ['disabled', [], false],
   ['optional', ['future_metric'], false],
 ] as const)('checks Health Connect scope for %s with %j', (mode, selected, expected) => {
-  const draft = moduleDraftsWith({
-    health_connect: { mode, ...(selected ? { healthConnectRecordTypes: [...selected] } : {}) },
-  }).health_connect;
+  const draft = sourceDraftsWith({
+    android: { android_health_connect: { mode, ...(selected ? { healthConnectRecordTypes: [...selected] } : {}) } },
+  }).android.android_health_connect;
   if (!selected) delete draft.healthConnectRecordTypes;
   expect(healthConnectScopeMissing(draft)).toBe(expected);
 });

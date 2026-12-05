@@ -1,4 +1,4 @@
-import { WITHDRAWAL_MODE, type WithdrawalMode } from '@/generated/chronicle-contracts';
+import { type CollectionPlatform, WITHDRAWAL_MODE, type WithdrawalMode } from '@/generated/chronicle-contracts';
 import { createTranslator, getCurrentLanguage } from '@/i18n';
 import { isRetryableHttpStatus } from '@/lib/errors';
 import {
@@ -194,10 +194,18 @@ function validateManifestTimes(manifest: Record<string, unknown>): string {
   return expiresAt;
 }
 
-function validateCollectionSettings(manifest: Record<string, unknown>): void {
-  if (!isRecord(manifest.collectionSettings)) throw fail('enrollment.invalid_collection_settings');
+function validateCollectionSettings(manifest: Record<string, unknown>, platform: CollectionPlatform): void {
+  const settings = manifest.collectionSettings;
+  if (
+    !isRecord(settings) ||
+    settings.platform !== platform ||
+    settings.version !== 3 ||
+    !isRecord(settings.sources) ||
+    Object.keys(settings.sources).some((id) => !id.startsWith(`${platform}_`))
+  )
+    throw fail('enrollment.invalid_collection_settings');
   const manifestSettingsVersion = manifest.settingsVersion;
-  const collectionSettingsVersion = manifest.collectionSettings.settingsVersion;
+  const collectionSettingsVersion = settings.settingsVersion;
   if (
     !Number.isInteger(manifestSettingsVersion) ||
     !Number.isInteger(collectionSettingsVersion) ||
@@ -230,16 +238,17 @@ export function validateEnrollmentPreview(
   payload: unknown,
   invitation: EnrollmentInvitation,
   expectedServerOrigin: string,
+  platform: CollectionPlatform,
 ): EnrollmentPreview {
   if (!isRecord(payload) || !isRecord(payload.manifest)) throw fail('enrollment.unsupported_preview');
   const manifest = payload.manifest;
   const digest = payload.manifestDigest;
   if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) throw fail('enrollment.invalid_manifest_digest');
-  if (manifest.schemaVersion !== 1) throw fail('enrollment.unsupported_preview');
+  if (manifest.schemaVersion !== 2) throw fail('enrollment.unsupported_preview');
 
   validateManifestIdentity(manifest, invitation, expectedServerOrigin);
   const expiresAt = validateManifestTimes(manifest);
-  validateCollectionSettings(manifest);
+  validateCollectionSettings(manifest, platform);
 
   if (!isRecord(manifest.participantPolicy)) throw fail('enrollment.invalid_participant_policy');
   const policy = manifest.participantPolicy;

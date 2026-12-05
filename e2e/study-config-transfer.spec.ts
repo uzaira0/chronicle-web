@@ -4,27 +4,30 @@
 // second study's persisted configuration equals the first one's.
 //
 // Two full server round trips are what make this an integration proof rather than a form
-// test: the export reads what the backend actually stored (limits, settings, modules), and
+// test: the export reads what the backend actually stored (limits, settings, sources), and
 // the comparison at the end reads what the backend stored for the imported copy.
 
 import { readFile } from 'node:fs/promises';
 import type { Browser, Locator, Page } from '@playwright/test';
 import english from '../src/modern/i18n/en/translation.json' with { type: 'json' };
-import { COLLECTION_MODULES } from '../src/modern/lib/study-constants';
+import { OFFERED_ANDROID_SOURCES } from '../src/modern/lib/study-constants';
 import { PROXY_BASE_URL_DEFAULT } from './dsl/constants';
 import { apiPost } from './dsl/di/api-client';
 import { ParticipantScope } from './dsl/scopes/participant-scope';
 import type { PersonaScope } from './dsl/scopes/persona-scope';
 
 import { expect, chronicleTest as test } from './fixtures/chronicle-test';
-import { PILOT_MODULES, fillRequiredParticipantPolicy, headerCreateStudyButton, setStudyFeature } from './fixtures/study-form';
+import { PILOT_ANDROID_SOURCES, fillRequiredParticipantPolicy, headerCreateStudyButton, setStudyFeature } from './fixtures/study-form';
 
 type ExportedConfig = {
   format: string;
   version: number;
   study: Record<string, unknown> & {
     title: string;
-    modules?: Record<string, { mode: string; intervalSeconds: string; healthConnectRecordTypes?: string[] }>;
+    sources?: {
+      android: Record<string, { mode: string; intervalSeconds?: string; healthConnectRecordTypes?: string[] }>;
+      ios: Record<string, { mode: string }>;
+    };
     participantPolicy?: Record<string, string>;
   };
 };
@@ -37,7 +40,7 @@ async function exportFromEditDialog(page: Page, dialog: Locator): Promise<{ conf
   const path = await file.path();
   const config = JSON.parse(await readFile(path, 'utf8')) as ExportedConfig;
   expect(config.format).toBe('chronicle-study-config');
-  expect(config.version).toBe(1);
+  expect(config.version).toBe(2);
   return { config, path };
 }
 
@@ -56,7 +59,7 @@ const PUBLIC_SERVER = { allowPrivateServerUrl: true, serverUrl: 'https://localho
 
 type PreviewManifest = {
   manifest: {
-    collectionSettings: { modules?: Record<string, { enabled?: boolean }> };
+    collectionSettings: { platform: string; sources: Record<string, { enabled?: boolean }> };
     participantId: string;
     studyId: string;
     studyTitle: string;
@@ -86,13 +89,14 @@ async function openInvitation(browser: Browser): Promise<{ page: Page; close: ()
 async function expectInvitationPreview(
   browser: Browser,
   link: string,
-  expected: { participantId: string; studyId: string; title: string; modules: ReadonlySet<string> },
+  expected: { participantId: string; studyId: string; title: string; sources: ReadonlySet<string> },
 ): Promise<void> {
   const { close, page } = await openInvitation(browser);
   try {
-    const response = page.waitForResponse((candidate) => candidate.url().endsWith('/enrollment-preview'));
+    const response = page.waitForResponse((candidate) => candidate.url().endsWith('/enrollment-preview?platform=android'));
     await page.goto(link);
     const { manifest } = (await (await response).json()) as PreviewManifest;
+    expect(manifest.collectionSettings.platform).toBe('android');
     await expect(page.getByText('Verified response from the study server')).toBeVisible();
     await expect(page.getByRole('heading', { name: expected.title })).toBeVisible();
     expect({ participantId: manifest.participantId, studyId: manifest.studyId, title: manifest.studyTitle }).toEqual({
@@ -101,11 +105,11 @@ async function expectInvitationPreview(
       title: expected.title,
     });
     expect(
-      Object.entries(manifest.collectionSettings.modules ?? {})
-        .filter(([, module]) => module.enabled)
+      Object.entries(manifest.collectionSettings.sources)
+        .filter(([, source]) => source.enabled)
         .map(([id]) => id)
         .sort(),
-    ).toEqual([...expected.modules].sort());
+    ).toEqual([...expected.sources].sort());
     const handoff = new URL(
       (await page.getByRole('link', { name: 'Open Chronicle for Android' }).getAttribute('href')) ?? '',
     );
@@ -144,7 +148,7 @@ async function verifyInvitationLink(
   persona: PersonaScope,
   browser: Browser,
   qr: Locator,
-  expected: { participantId: string; studyId: string; title: string; modules: ReadonlySet<string> },
+  expected: { participantId: string; studyId: string; title: string; sources: ReadonlySet<string> },
 ): Promise<void> {
   const page = persona.page;
   await persona.context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -191,7 +195,7 @@ async function verifyPilotParticipantControls(
   await expect(qr.getByRole('button', { name: 'Copy enrollment link' })).toBeEnabled();
   const studyId = new URL(page.url()).pathname.split('/')[2];
   if (!studyId) throw new Error('Expected a saved study');
-  await verifyInvitationLink(persona, browser, qr, { modules: pilot, participantId: participant, studyId, title });
+  await verifyInvitationLink(persona, browser, qr, { sources: pilot, participantId: participant, studyId, title });
   const enrolled = new ParticipantScope(persona.ctx, 'test_admin', persona.api, persona.context, studyId, participant);
   await enrolled.device(persona.ctx.providers.data.androidDevice(), async (device) => {
     await device.upload(persona.ctx.providers.data.usageEvents(1), async (data) => {
@@ -205,9 +209,9 @@ async function verifyPilotParticipantControls(
   await expect(row).toContainText('1 reported local day');
   await row.getByRole('button', { name: `Expand row for ${participant}` }).click();
   const consent = page.getByRole('table', { name: 'Participant consent decisions' });
-  // The table names each module as the dashboard catalog does (the id when the catalog has no name).
-  const modules: Record<string, string> = english.catalog.module;
-  for (const id of pilot) await expect(consent).toContainText(modules[id] ?? id);
+  // The table names each source as the dashboard catalog does (the id when the catalog has no name).
+  const sources: Record<string, string> = english.catalog.source;
+  for (const id of pilot) await expect(consent).toContainText(sources[id] ?? id);
   await row.getByRole('button', { name: `Collapse row for ${participant}` }).click();
   for (const [action, status] of [
     ['Pause enrollment', 'Paused'],
@@ -224,41 +228,44 @@ async function verifyPilotParticipantControls(
   }
 }
 
-// Each module row's Required/Optional/Disabled control is a fieldset whose legend is
-// "<module label> collection mode", so it is addressable as a named group.
-function moduleMode(dialog: Locator, moduleLabel: string, mode: 'Required' | 'Optional' | 'Disabled'): Locator {
-  return dialog.getByRole('group', { name: `${moduleLabel} collection mode` }).getByRole('radio', { name: mode });
+// Each source row's Required/Optional/Disabled control is a fieldset whose legend is
+// "<source label> (<platform>) collection mode", so it is addressable as a named group.
+function sourceMode(dialog: Locator, sourceLabel: string, mode: 'Required' | 'Optional' | 'Disabled'): Locator {
+  return dialog.getByRole('group', { name: `${sourceLabel} collection mode` }).getByRole('radio', { name: mode });
 }
 
-// Module rows live in native <details> groups that open only when a module in them is already
-// enabled, so a default-off module's controls are hidden until the group is expanded.
-async function expandModuleGroup(dialog: Locator, groupLabel: string): Promise<void> {
+// Source rows live in native <details> groups that open only when a source in them is already
+// enabled, so a default-off source's controls are hidden until the group is expanded. Both platform
+// sections have groups of the same name ("Device State"), so the group is found inside its platform's section.
+async function expandSourceGroup(dialog: Locator, groupLabel: string, platform: 'android' | 'ios' = 'android'): Promise<void> {
   // The summary reads "<group> · <n> on"; anchor on the separator so "Health" cannot match a
-  // module row's text.
-  const summary = dialog.locator('summary', { hasText: new RegExp(`^${groupLabel} · `) });
+  // source row's text.
+  const summary = dialog
+    .locator(`[data-collection-platform="${platform}"]`)
+    .locator('summary', { hasText: new RegExp(`^${groupLabel} · `) });
   await expect(summary).toBeVisible();
   if (!(await summary.evaluate((el) => (el.parentElement as HTMLDetailsElement).open))) {
     await summary.click();
   }
 }
 
-async function setModuleMode(
+async function setSourceMode(
   dialog: Locator,
   groupLabel: string,
-  moduleLabel: string,
+  sourceLabel: string,
   mode: 'Required' | 'Optional' | 'Disabled',
 ): Promise<void> {
-  await expandModuleGroup(dialog, groupLabel);
+  await expandSourceGroup(dialog, groupLabel);
   // The radio itself is visually hidden; its label is the click target.
   await dialog
-    .getByRole('group', { name: `${moduleLabel} collection mode` })
+    .getByRole('group', { name: `${sourceLabel} collection mode` })
     .locator('label', { hasText: mode })
     .click();
-  await expect(moduleMode(dialog, moduleLabel, mode)).toBeChecked();
+  await expect(sourceMode(dialog, sourceLabel, mode)).toBeChecked();
 }
 
-// Health Connect and Device Settings are not collected by the Play Store app, so the save asks first.
-async function createWithPlayStoreModules(page: Page, dialog: Locator): Promise<void> {
+// Health Connect is Required and only the Android research build collects it, so the save asks first.
+async function createWithResearchOnlyRequired(page: Page, dialog: Locator): Promise<void> {
   await dialog.getByRole('button', { name: 'Create study', exact: true }).click();
   await page.getByRole('button', { name: 'Save anyway', exact: true }).click();
   await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
@@ -275,14 +282,14 @@ async function configureSourceStudy(page: Page, sourceTitle: string, runId: stri
   await fillRequiredParticipantPolicy(create, runId);
   await setStudyFeature(create, 'Data collection', true);
   await setStudyFeature(create, 'Time use diary', true);
-  await setModuleMode(create, 'Health', 'Health Connect', 'Required');
+  await setSourceMode(create, 'Health', 'Health Connect (Android)', 'Required');
   await create.getByLabel('Steps', { exact: true }).check();
   await create.getByLabel('Heart rate', { exact: true }).check();
-  await setModuleMode(create, 'Device State', 'Device Settings', 'Optional');
-  await create.locator('input[id$="-interval-device_settings"]').fill('1800');
+  await setSourceMode(create, 'Device State', 'Device settings (Android)', 'Optional');
+  await create.locator('input[name="collection-android_device_settings-intervalSeconds"]').fill('1800');
   await create.getByLabel('Study duration (days)', { exact: true }).fill('120');
   await create.getByLabel('Data retention (days)', { exact: true }).fill('365');
-  await createWithPlayStoreModules(page, create);
+  await createWithResearchOnlyRequired(page, create);
 }
 
 test.describe('study configuration transfer', () => {
@@ -300,18 +307,19 @@ test.describe('study configuration transfer', () => {
             await headerCreateStudyButton(page).click();
             const create = page.getByRole('dialog');
             const { config } = await exportFromEditDialog(page, create);
-            const pilot = PILOT_MODULES;
+            const pilot = PILOT_ANDROID_SOURCES;
             config.study.title = `Pilot ${allRequired} ${Date.now()}`;
             config.study.features = ['CHRONICLE_DATA_COLLECTION'];
-            for (const module of COLLECTION_MODULES) {
-              const draft = config.study.modules?.[module.value];
+            for (const source of OFFERED_ANDROID_SOURCES) {
+              const draft = config.study.sources?.android[source.value];
               if (draft)
-                draft.mode = pilot.has(module.value)
-                  ? module.consentGated && (allRequired || module.value === 'usage_events')
+                draft.mode = pilot.has(source.value)
+                  ? source.requiredAllowed && (allRequired || source.value === 'android_usage_events')
                     ? 'required'
                     : 'optional'
                   : 'disabled';
             }
+            for (const draft of Object.values(config.study.sources?.ios ?? {})) draft.mode = 'disabled';
             await create.getByTestId('study-config-file').setInputFiles({
               name: 'pilot.json',
               mimeType: 'application/json',
@@ -323,19 +331,20 @@ test.describe('study configuration transfer', () => {
             await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/);
             const edit = await openEditDialog(page);
             await edit.getByLabel('Description').fill('Pilot edited settings');
-            await edit.locator('input[id$="-interval-battery_telemetry"]').fill('1800');
+            await edit.locator('input[name="collection-android_battery-intervalSeconds"]').fill('1800');
             await edit.getByRole('button', { name: 'Save changes', exact: true }).click();
             await expect(edit).toBeHidden();
             const source = await openEditDialog(page);
             const { config: saved, path } = await exportFromEditDialog(page, source);
             expect(
-              Object.entries(saved.study.modules ?? {})
+              Object.entries(saved.study.sources?.android ?? {})
                 .filter(([, draft]) => draft.mode !== 'disabled')
                 .map(([id]) => id)
                 .sort(),
             ).toEqual([...pilot].sort());
+            expect(Object.values(saved.study.sources?.ios ?? {}).every((draft) => draft.mode === 'disabled')).toBe(true);
             expect(saved.study.description).toBe('Pilot edited settings');
-            expect(saved.study.modules?.battery_telemetry?.intervalSeconds).toBe('1800');
+            expect(saved.study.sources?.android.android_battery?.intervalSeconds).toBe('1800');
             await source.getByRole('button', { name: 'Cancel' }).click();
             await persona.openStudiesList();
             await headerCreateStudyButton(page).click();
@@ -381,13 +390,13 @@ test.describe('study configuration transfer', () => {
           expect(exported.study.features).toEqual(
             expect.arrayContaining(['CHRONICLE_DATA_COLLECTION', 'TIME_USE_DIARY']),
           );
-          expect(exported.study.modules?.health_connect?.mode).toBe('required');
-          expect([...(exported.study.modules?.health_connect?.healthConnectRecordTypes ?? [])].sort()).toEqual([
+          expect(exported.study.sources?.android.android_health_connect?.mode).toBe('required');
+          expect([...(exported.study.sources?.android.android_health_connect?.healthConnectRecordTypes ?? [])].sort()).toEqual([
             'heart_rate',
             'steps',
           ]);
-          expect(exported.study.modules?.device_settings?.mode).toBe('optional');
-          expect(exported.study.modules?.device_settings?.intervalSeconds).toBe('1800');
+          expect(exported.study.sources?.android.android_device_settings?.mode).toBe('optional');
+          expect(exported.study.sources?.android.android_device_settings?.intervalSeconds).toBe('1800');
           expect(exported.study.participantPolicy?.version).toBe(`e2e-${runId}`);
           await sourceDialog.getByRole('button', { name: 'Cancel' }).click();
           await expect(sourceDialog).toBeHidden();
@@ -399,13 +408,13 @@ test.describe('study configuration transfer', () => {
           await expect(importDialog.getByLabel('Study name')).toHaveValue(sourceTitle);
           await expect(importDialog.getByLabel('Contact email')).toHaveValue('source@chronicle.test');
           await expect(importDialog.getByLabel('Study duration (days)', { exact: true })).toHaveValue('120');
-          await expandModuleGroup(importDialog, 'Health');
-          await expect(moduleMode(importDialog, 'Health Connect', 'Required')).toBeChecked();
+          await expandSourceGroup(importDialog, 'Health');
+          await expect(sourceMode(importDialog, 'Health Connect (Android)', 'Required')).toBeChecked();
           await expect(importDialog.getByLabel('Heart rate', { exact: true })).toBeChecked();
-          await expect(importDialog.locator('input[id$="-interval-device_settings"]')).toHaveValue('1800');
+          await expect(importDialog.locator('input[name="collection-android_device_settings-intervalSeconds"]')).toHaveValue('1800');
           await expect(importDialog.getByLabel('Policy version')).toHaveValue(`e2e-${runId}`);
           await importDialog.getByLabel('Study name').fill(copyTitle);
-          await createWithPlayStoreModules(page, importDialog);
+          await createWithResearchOnlyRequired(page, importDialog);
           expect(page.url()).not.toBe(sourceUrl);
           const copyDialog = await openEditDialog(page);
           const { config: reExported } = await exportFromEditDialog(page, copyDialog);
@@ -425,7 +434,7 @@ test.describe('study configuration transfer', () => {
   }) => {
     test.setTimeout(300_000);
     const runId = Math.random().toString(36).slice(2, 8);
-    const pilot = PILOT_MODULES;
+    const pilot = PILOT_ANDROID_SOURCES;
     await scenario(async (s) => {
       await s.asUser('test_admin', async (auth) => {
         await auth.asPersona('expert-researcher', async (persona) => {
@@ -445,16 +454,17 @@ test.describe('study configuration transfer', () => {
             withdrawalMode: defaults.study.withdrawalMode === 'ERASE' ? 'KEEP_PRIOR_DATA' : 'ERASE',
           };
           const file: ExportedConfig = { ...defaults, study: { ...defaults.study, ...chosen } };
-          for (const module of COLLECTION_MODULES) {
-            const draft = file.study.modules?.[module.value];
+          for (const source of OFFERED_ANDROID_SOURCES) {
+            const draft = file.study.sources?.android[source.value];
             if (draft)
-              draft.mode = !pilot.has(module.value)
+              draft.mode = !pilot.has(source.value)
                 ? 'disabled'
-                : module.consentGated && module.value === 'usage_events'
+                : source.requiredAllowed && source.value === 'android_usage_events'
                   ? 'required'
                   : 'optional';
           }
-          const battery = file.study.modules?.battery_telemetry;
+          for (const draft of Object.values(file.study.sources?.ios ?? {})) draft.mode = 'disabled';
+          const battery = file.study.sources?.android.android_battery;
           if (battery) battery.intervalSeconds = '1800';
           await create.getByTestId('study-config-file').setInputFiles({
             buffer: Buffer.from(JSON.stringify(file)),
@@ -469,9 +479,9 @@ test.describe('study configuration transfer', () => {
 
           const { config: saved, path } = await exportFromEditDialog(page, await openEditDialog(page));
           expect(saved.study).toMatchObject(chosen);
-          expect(saved.study.modules?.battery_telemetry?.intervalSeconds).toBe('1800');
+          expect(saved.study.sources?.android.android_battery?.intervalSeconds).toBe('1800');
           expect(
-            Object.entries(saved.study.modules ?? {})
+            Object.entries(saved.study.sources?.android ?? {})
               .filter(([, draft]) => draft.mode !== 'disabled')
               .map(([id]) => id)
               .sort(),
@@ -506,17 +516,19 @@ test.describe('study configuration transfer', () => {
             `locked-${runId}`,
           );
           await enrolled.device(persona.ctx.providers.data.androidDevice(), () => Promise.resolve());
-          const restoredBattery = restored.study.modules?.battery_telemetry;
-          if (!restoredBattery) throw new Error('Expected the pilot battery module in the restored configuration');
+          const restoredSources = restored.study.sources;
+          const restoredBattery = restoredSources?.android.android_battery;
+          if (!restoredSources || !restoredBattery)
+            throw new Error('Expected the pilot battery source in the restored configuration');
           const changed: ExportedConfig = {
             ...restored,
             study: {
               ...restored.study,
               description: 'Changed after enrollment',
               // A changed collection value, so the save cut off at its collection-settings write is detectable.
-              modules: {
-                ...restored.study.modules,
-                battery_telemetry: { ...restoredBattery, intervalSeconds: '3600' },
+              sources: {
+                ...restoredSources,
+                android: { ...restoredSources.android, android_battery: { ...restoredBattery, intervalSeconds: '3600' } },
               },
               participantPolicy: { ...restored.study.participantPolicy, version: `changed-${runId}` },
               studyDurationDays: '60',

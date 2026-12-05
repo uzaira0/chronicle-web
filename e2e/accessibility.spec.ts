@@ -400,11 +400,11 @@ async function seedAuthenticatedTableRoutes(page: import('@playwright/test').Pag
       version: '1',
     },
     [`/study/${studyId}/lifecycle`]: 'ACTIVE',
-    [`/study/${studyId}/settings/type/DataCollection`]: { modules: {}, version: 1 },
+    [`/study/${studyId}/settings/type/DataCollection`]: { '@class': 'com.openlattice.chronicle.collection.CollectionSettings', version: 3, android: { sources: {} }, ios: { sources: {} } },
     [`/survey/${studyId}/questionnaire`]: [
       { id: 'fixture-questionnaire', title: 'Fixture questionnaire', active: true, questions: [{ title: 'How?' }] },
     ],
-    [`/study/${studyId}/export/availability`]: { dataTypes: ['UsageEvents'], timeUseDiary: true },
+    [`/study/${studyId}/export/availability`]: { dataTypes: ['AndroidUsageEvents'], timeUseDiary: true },
     [`/study/${studyId}/settings/audit`]: [
       {
         id: 'fixture-audit',
@@ -425,8 +425,10 @@ async function seedAuthenticatedTableRoutes(page: import('@playwright/test').Pag
         sourceRandomDeviceId: 'fixture-device',
         acknowledgedAt: '2026-10-03T12:00:00Z',
         recordedAt: '2026-10-03T12:00:01Z',
-        acknowledgedModules: ['APP_USAGE'],
-        declinedModules: ['LOCATION'],
+        platform: 'android',
+        build: 'open',
+        acknowledgedSources: ['android_usage_events'],
+        declinedSources: ['android_battery'],
         trigger: 'ENROLLMENT',
       },
     ],

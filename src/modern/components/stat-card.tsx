@@ -3,13 +3,15 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 type StatCardProps = {
+  /** `natural` keeps the label's own case: the eyebrow's CSS uppercase prints iOS as IOS. */
+  casing?: 'eyebrow' | 'natural';
   className?: string;
   label: ReactNode;
   tone?: 'default' | 'muted';
   value: ReactNode;
 };
 
-export function StatCard({ className, label, tone = 'muted', value }: StatCardProps) {
+export function StatCard({ casing = 'eyebrow', className, label, tone = 'muted', value }: StatCardProps) {
   return (
     <div
       className={cn(
@@ -18,7 +20,14 @@ export function StatCard({ className, label, tone = 'muted', value }: StatCardPr
         className,
       )}
     >
-      <p className="text-2xs font-semibold uppercase tracking-eyebrow text-muted-foreground">{label}</p>
+      <p
+        className={cn(
+          'font-semibold text-muted-foreground',
+          casing === 'eyebrow' ? 'text-2xs uppercase tracking-eyebrow' : 'text-xs',
+        )}
+      >
+        {label}
+      </p>
       <p className="mt-2 text-2xl font-semibold tabular-nums text-foreground">{value}</p>
     </div>
   );

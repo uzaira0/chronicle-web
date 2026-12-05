@@ -18,8 +18,8 @@ import { SESSION_STATUS, sessionReducer } from '@/state/session-slice';
 import { forgetSettingsRevision } from '@/state/settings-revision';
 import { studyOperationsApi } from '@/state/study-operations-api';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
-import { moduleDraftsWith } from '@/test/module-drafts';
 import { VALID_PARTICIPANT_POLICY } from '@/test/participant-policy';
+import { sourceDraftsWith } from '@/test/source-drafts';
 
 const realFormModule = await import('@/components/study-form-dialog');
 const RealStudyFormDialog = realFormModule.StudyFormDialog;
@@ -43,7 +43,7 @@ const StudyFormDialog = (props: StudyFormDialogProps) => {
               group: '',
               version: '',
               features: ['CHRONICLE_DATA_COLLECTION'],
-              modules: moduleDraftsWith(),
+              sources: sourceDraftsWith(),
               participantPolicy: VALID_PARTICIPANT_POLICY,
               studyDurationDays: '12',
               dataRetentionDays: '24',

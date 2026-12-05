@@ -6,7 +6,7 @@ import tailwindcss from '@tailwindcss/postcss';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import postcss from 'postcss';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { COLLECTION_MODULE_ID, PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
+import { ANDROID_COLLECTION_SOURCE, PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import english from '@/i18n/en/translation.json';
 import type {
   AndroidDeviceSensorAvailability,
@@ -111,7 +111,7 @@ await mock.module('@/state/study-operations-api', () => ({
   ],
   useDownloadParticipantTudDataMutation: mutation,
   useGetStudyExportAvailabilityQuery: () => ({
-    currentData: { dataTypes: ['UsageEvents'], timeUseDiary: false },
+    currentData: { dataTypes: ['AndroidUsageEvents'], timeUseDiary: false },
     isError: false,
     isFetching: false,
   }),
@@ -278,14 +278,16 @@ describe('StudyParticipantsPage pagination', () => {
     expect((await dialog.findByRole('alert')).textContent).toContain(message);
   });
 
-  const accelerometerModule = COLLECTION_MODULE_ID.sensor_accelerometer;
-  const lightModule = COLLECTION_MODULE_ID.sensor_light;
+  const accelerometerSource = ANDROID_COLLECTION_SOURCE.SENSOR_ACCELEROMETER;
+  const lightSource = ANDROID_COLLECTION_SOURCE.SENSOR_LIGHT;
   const currentSettingsVersion = 2;
   const latestAcknowledgment: CollectionAcknowledgmentEntry = {
-    currentConsentedModules: [accelerometerModule],
+    currentConsentedSources: [accelerometerSource],
     acknowledgedAt: '2026-10-07T12:00:00Z',
-    acknowledgedModules: [accelerometerModule],
-    declinedModules: [lightModule],
+    platform: 'android',
+    build: 'research',
+    acknowledgedSources: [accelerometerSource],
+    declinedSources: [lightSource],
     id: 'latest',
     participantId: 'p-000',
     recordedAt: '2026-10-07T12:00:00Z',
@@ -300,10 +302,10 @@ describe('StudyParticipantsPage pagination', () => {
   };
 
   test('participant details show usage consent without a hardware sensor report', () => {
-    acknowledgments.push({ ...latestAcknowledgment, acknowledgedModules: [COLLECTION_MODULE_ID.usage_events] });
+    acknowledgments.push({ ...latestAcknowledgment, acknowledgedSources: [ANDROID_COLLECTION_SOURCE.USAGE_EVENTS] });
     renderPage();
     fireEvent.click(screen.getByLabelText('Expand row for p-000'));
-    expect(screen.getByText('App Usage Events')).toBeTruthy();
+    expect(screen.getByText('App usage events')).toBeTruthy();
     expect(screen.getByText(latestAcknowledgment.sourceRandomDeviceId)).toBeTruthy();
   });
 
@@ -314,8 +316,8 @@ describe('StudyParticipantsPage pagination', () => {
     unavailable: boolean;
   }[] = [
     {
-      name: 'per-module decline-only delta',
-      decision: { ...latestAcknowledgment, acknowledgedModules: [], trigger: 'PARTICIPANT_TOGGLE' },
+      name: 'per-source decline-only delta',
+      decision: { ...latestAcknowledgment, acknowledgedSources: [], trigger: 'PARTICIPANT_TOGGLE' },
       consented: true,
       unavailable: false,
     },
@@ -323,10 +325,10 @@ describe('StudyParticipantsPage pagination', () => {
       name: 'withdrawal after acceptance',
       decision: {
         ...latestAcknowledgment,
-        acknowledgedModules: [],
-        declinedModules: [accelerometerModule, lightModule],
+        acknowledgedSources: [],
+        declinedSources: [accelerometerSource, lightSource],
         trigger: 'WITHDRAWAL' as const,
-        currentConsentedModules: [],
+        currentConsentedSources: [],
       },
       consented: false,
       unavailable: false,
@@ -338,28 +340,28 @@ describe('StudyParticipantsPage pagination', () => {
       unavailable: false,
     },
     {
-      name: 'unavailable module in the latest snapshot',
-      decision: { ...latestAcknowledgment, declinedModules: [], unavailableModules: [lightModule] },
+      name: 'unavailable source in the latest snapshot',
+      decision: { ...latestAcknowledgment, declinedSources: [], unavailableSources: [lightSource] },
       consented: true,
       unavailable: true,
     },
   ];
   test.each(decisions)(
-    'shows DataCollection sensor consent for $name using per-module history',
+    'shows DataCollection sensor consent for $name using per-source history',
     ({ decision, consented, unavailable }) => {
       dataCollectionSetting = {
-        '@class': 'com.openlattice.chronicle.collection.AndroidDataCollectionSetting',
-        version: 2,
+        '@class': 'com.openlattice.chronicle.collection.CollectionSettings',
+        version: 3,
         settingsVersion: currentSettingsVersion,
-        modules: { [accelerometerModule]: { enabled: true }, [lightModule]: { enabled: true } },
+        android: { sources: { [accelerometerSource]: { enabled: true }, [lightSource]: { enabled: true } } },
       };
       sensorAvailability.push(sensorReport);
       acknowledgments.push(decision, {
         ...latestAcknowledgment,
         id: 'older',
         recordedAt: '2026-10-06T12:00:00Z',
-        acknowledgedModules: [accelerometerModule, lightModule],
-        declinedModules: [],
+        acknowledgedSources: [accelerometerSource, lightSource],
+        declinedSources: [],
       });
       renderPage();
       expandFirstRow();
@@ -380,15 +382,15 @@ describe('StudyParticipantsPage pagination', () => {
   );
 
   test('a study sensor missing from the one available list shows as not available on the device', () => {
-    const gyroscopeModule = COLLECTION_MODULE_ID.sensor_gyroscope;
+    const gyroscopeSource = ANDROID_COLLECTION_SOURCE.SENSOR_GYROSCOPE;
     dataCollectionSetting = {
-      '@class': 'com.openlattice.chronicle.collection.AndroidDataCollectionSetting',
-      version: 2,
+      '@class': 'com.openlattice.chronicle.collection.CollectionSettings',
+      version: 3,
       settingsVersion: currentSettingsVersion,
-      modules: { [accelerometerModule]: { enabled: true }, [gyroscopeModule]: { enabled: true } },
+      android: { sources: { [accelerometerSource]: { enabled: true }, [gyroscopeSource]: { enabled: true } } },
     };
     sensorAvailability.push(sensorReport);
-    acknowledgments.push({ ...latestAcknowledgment, acknowledgedModules: [accelerometerModule, gyroscopeModule] });
+    acknowledgments.push({ ...latestAcknowledgment, acknowledgedSources: [accelerometerSource, gyroscopeSource] });
     renderPage();
     expandFirstRow();
     const missing = screen.getByText('Not available on device (1)').parentElement;
@@ -610,10 +612,10 @@ describe('StudyParticipantsPage pagination', () => {
     ].sort();
     fireEvent.click(screen.getByRole('button', { name: `Download data (${expected.length})` }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Usage Events' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'App usage events' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /^Download$/ }));
     await waitFor(() => expect(downloadRequests).toHaveLength(1));
-    expect(downloadRequests[0]?.dataType).toBe('UsageEvents');
+    expect(downloadRequests[0]?.dataType).toBe('AndroidUsageEvents');
     expect([...(downloadRequests[0]?.participantIds ?? [])].sort()).toEqual(expected);
   });
 

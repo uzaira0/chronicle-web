@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type ZodType, z } from 'zod';
-import { COLLECTION_MODULE_ID, COLLECTION_MODULE_IDS, PARTICIPATION_STATUSES } from '@/generated/chronicle-contracts';
+import {
+  ANDROID_COLLECTION_SOURCES,
+  IOS_COLLECTION_SOURCES,
+  PARTICIPATION_STATUSES,
+} from '@/generated/chronicle-contracts';
 import {
   normalizeParticipantList,
   normalizeQuestionnaireRecord,
@@ -24,13 +28,13 @@ const StudySummaryGoldenSchema = z
       .passthrough(),
     settings: z
       .object({
-        DataCollection: z
-          .object({
-            modules: z.record(z.string(), z.unknown()),
-            settingsVersion: z.number(),
-            version: z.number(),
-          })
-          .passthrough(),
+        DataCollection: z.strictObject({
+          '@class': z.literal('com.openlattice.chronicle.collection.CollectionSettings'),
+          android: z.strictObject({ sources: z.partialRecord(z.enum(ANDROID_COLLECTION_SOURCES), z.unknown()) }),
+          ios: z.strictObject({ sources: z.partialRecord(z.enum(IOS_COLLECTION_SOURCES), z.unknown()) }),
+          settingsVersion: z.number(),
+          version: z.literal(3),
+        }),
       })
       .passthrough(),
     startedAt: z.string(),
@@ -49,9 +53,10 @@ const CandidateGoldenSchema = z
   })
   .passthrough();
 
+const COLLECTION_SOURCE_IDS = [...ANDROID_COLLECTION_SOURCES, ...IOS_COLLECTION_SOURCES] as const;
 const ConsentStateGoldenSchema = z.object({
-  declinedRequiredModules: z.array(z.enum(COLLECTION_MODULE_IDS)),
-  modulesAwaitingDecision: z.array(z.enum(COLLECTION_MODULE_IDS)),
+  declinedRequiredSources: z.array(z.enum(COLLECTION_SOURCE_IDS)),
+  sourcesAwaitingDecision: z.array(z.enum(COLLECTION_SOURCE_IDS)),
 });
 
 const ParticipantGoldenSchema = z.object({
@@ -141,9 +146,11 @@ describe('golden file tests — API response shape contracts', () => {
       expect(golden.modules).toHaveProperty('TIME_USE_DIARY');
     });
 
-    it('settings contains generalized collection modules', () => {
+    // The server stores a study that names no source as CollectionSettings.defaults(): two empty platform sections.
+    it('settings carry the per-platform CollectionSettings sections', () => {
       const golden = readGolden('backend-study', StudySummaryGoldenSchema);
-      expect(golden.settings.DataCollection.modules).toHaveProperty(COLLECTION_MODULE_ID.sensor_accelerometer);
+      expect(Object.keys(golden.settings.DataCollection.android.sources)).toEqual([]);
+      expect(Object.keys(golden.settings.DataCollection.ios.sources)).toEqual([]);
     });
 
     it('optional date fields are strings when present', () => {

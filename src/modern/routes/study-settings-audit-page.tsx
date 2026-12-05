@@ -11,9 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { StudySettingType } from '@/generated/chronicle-contracts';
-import { moduleNames, type Translator, useTranslator } from '@/i18n';
+import { sourceNames, type Translator, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDisplayDateTime } from '@/lib/format';
+import { COLLECTION_PLATFORM_ORDER } from '@/lib/study-constants';
 import {
   type StudySettingsAuditEntry,
   useGetStudyCollectionAcknowledgmentsQuery,
@@ -35,23 +36,34 @@ function settingLabel(settingKey: string, t: Translator['t']): string {
   return Object.hasOwn(SETTING_LABELS, settingKey) ? t(SETTING_LABELS[settingKey as StudySettingType]) : settingKey;
 }
 
-const MODULE_CHANGE_LABELS = {
-  added: 'settings_audit.modules_added_disabled',
-  disabled: 'settings_audit.modules_disabled',
-  enabled: 'settings_audit.modules_enabled',
-  reconfigured: 'settings_audit.modules_reconfigured',
-  removed: 'settings_audit.modules_removed',
+const SOURCE_CHANGE_LABELS = {
+  added: 'settings_audit.sources_added_disabled',
+  disabled: 'settings_audit.sources_disabled',
+  enabled: 'settings_audit.sources_enabled',
+  reconfigured: 'settings_audit.sources_reconfigured',
+  removed: 'settings_audit.sources_removed',
 } as const;
-type ModuleChange = keyof typeof MODULE_CHANGE_LABELS;
-type ModuleConfig = { enabled?: unknown } | undefined;
+type SourceChange = keyof typeof SOURCE_CHANGE_LABELS;
+type SourceEntry = { enabled?: unknown } | undefined;
 
-function collectionModules(value: unknown): Record<string, ModuleConfig> | null {
-  const modules = value && typeof value === 'object' && 'modules' in value ? value.modules : null;
-  return modules && typeof modules === 'object' ? (modules as Record<string, ModuleConfig>) : null;
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-/** Classified as StudySettingsAuditService.describeModuleChange does for the stored English summary. */
-function moduleChange(before: ModuleConfig, after: ModuleConfig): ModuleChange {
+/**
+ * Both platforms' `sources` maps of a recorded DataCollection value, keyed by source id (ids carry their platform, so
+ * one map loses nothing), or null when the value is not shaped per platform.
+ */
+function collectionSources(value: unknown): Record<string, SourceEntry> | null {
+  const setting = record(value);
+  if (!setting) return null;
+  const platforms = COLLECTION_PLATFORM_ORDER.map((platform) => record(record(setting[platform])?.sources));
+  if (platforms.every((sources) => sources === null)) return null;
+  return Object.assign({}, ...platforms.map((sources) => sources ?? {})) as Record<string, SourceEntry>;
+}
+
+/** Classified as StudySettingsAuditService classifies one entry of a DataCollection change. */
+function sourceChange(before: SourceEntry, after: SourceEntry): SourceChange {
   if (!before) return after?.enabled === true ? 'enabled' : 'added';
   if (!after) return 'removed';
   if (before.enabled === false && after.enabled === true) return 'enabled';
@@ -65,19 +77,19 @@ function moduleChange(before: ModuleConfig, after: ModuleConfig): ModuleChange {
  */
 function changeSummary(entry: StudySettingsAuditEntry, t: Translator['t']): string {
   if (entry.beforeValue == null) return t('settings_audit.summary_first');
-  const before = collectionModules(entry.beforeValue);
-  const after = collectionModules(entry.afterValue);
+  const before = collectionSources(entry.beforeValue);
+  const after = collectionSources(entry.afterValue);
   if (entry.settingKey !== 'DataCollection' || !before || !after) return t('settings_audit.summary_updated');
-  const changes = new Map<ModuleChange, string[]>();
+  const changes = new Map<SourceChange, string[]>();
   for (const id of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
     if (JSON.stringify(before[id]) === JSON.stringify(after[id])) continue;
-    const change = moduleChange(before[id], after[id]);
+    const change = sourceChange(before[id], after[id]);
     changes.set(change, [...(changes.get(change) ?? []), id]);
   }
   if (changes.size === 0) return t('settings_audit.summary_updated');
   return [...changes]
-    .map(([change, ids]) => t(MODULE_CHANGE_LABELS[change], { modules: moduleNames(t, ids) }))
-    .join('; ');
+    .map(([change, ids]) => t(SOURCE_CHANGE_LABELS[change], { sources: sourceNames(t, ids) }))
+    .join(' · ');
 }
 
 function SettingsAuditEntryRows({

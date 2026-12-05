@@ -59,15 +59,15 @@ describe('StudyParticipantsPage - collection state', () => {
 
   // The server reads the decisions; the row shows its reading instead of a quiet "Enrolled".
   test('an enrolled participant who declined a required data type shows collection stopped and the next step', () => {
-    renderRow({ declinedRequiredModules: ['battery_telemetry'], modulesAwaitingDecision: [] });
+    renderRow({ declinedRequiredSources: ['android_battery', 'ios_screen_time'], sourcesAwaitingDecision: [] });
     expect(screen.queryByText('Enrolled')).toBeNull();
     expect(screen.getByText('Collection stopped')).toBeTruthy();
-    expect(screen.getByText(/declined a required data type: Battery Telemetry/)).toBeTruthy();
+    expect(screen.getByText(/declined a required data type: Android: Battery; iOS: Screen Time\./)).toBeTruthy();
     expect(screen.getByText(/Data Sharing in the Chronicle app/)).toBeTruthy();
   });
 
-  // The pilot study's required module declined, read by a Spanish-speaking researcher.
-  test('a declined required usage module reads as stopped collection with the next step in Spanish', () => {
+  // The pilot study's required source declined, read by a Spanish-speaking researcher.
+  test('a declined required usage source reads as stopped collection with the next step in Spanish', () => {
     const view = render(
       <LanguageProvider initialSearch="?lang=es">
         <Table>
@@ -81,7 +81,7 @@ describe('StudyParticipantsPage - collection state', () => {
               isSelected={false}
               participant={{
                 ...mockParticipant,
-                consentState: { declinedRequiredModules: ['usage_events'], modulesAwaitingDecision: [] },
+                consentState: { declinedRequiredSources: ['android_usage_events'], sourcesAwaitingDecision: [] },
               }}
               studyId="study-test"
               participantAcknowledgments={[]}
@@ -100,7 +100,7 @@ describe('StudyParticipantsPage - collection state', () => {
       expect(screen.getByText('Recopilación detenida')).toBeTruthy();
       expect(
         screen.getByText(
-          /rechazó un tipo de dato obligatorio: Eventos de uso de aplicaciones\. Pídale que lo active en Datos compartidos/,
+          /rechazó un tipo de dato obligatorio: Android: Eventos de uso de aplicaciones\. Pídale que lo active en Datos compartidos/,
         ),
       ).toBeTruthy();
       expect(screen.queryByText('Collection stopped')).toBeNull();
@@ -111,13 +111,13 @@ describe('StudyParticipantsPage - collection state', () => {
   });
 
   test('an enrolled participant with data types awaiting review says which ones and what to do', () => {
-    renderRow({ declinedRequiredModules: [], modulesAwaitingDecision: ['battery_telemetry'] });
+    renderRow({ declinedRequiredSources: [], sourcesAwaitingDecision: ['ios_pedometer'] });
     expect(screen.getByText('Enrolled')).toBeTruthy();
-    expect(screen.getByText(/Waiting for the participant to review: Battery Telemetry/)).toBeTruthy();
+    expect(screen.getByText(/Waiting for the participant to review: iOS: Pedometer\./)).toBeTruthy();
   });
 
   test('a participant with nothing outstanding stays quietly enrolled', () => {
-    renderRow({ declinedRequiredModules: [], modulesAwaitingDecision: [] });
+    renderRow({ declinedRequiredSources: [], sourcesAwaitingDecision: [] });
     expect(screen.getByText('Enrolled')).toBeTruthy();
     expect(screen.queryByText(/Waiting for the participant/)).toBeNull();
   });
@@ -280,6 +280,9 @@ describe('StudyParticipantsPage - Accessibility', () => {
 
     expect(screen.getByText('iOS upload status')).toBeTruthy();
     expect(screen.getByText('166')).toBeTruthy();
+    // iOS keeps its case: a CSS uppercase on these labels prints IOS.
+    for (const text of ['iOS upload status', 'iOS instance(s)'])
+      expect(screen.getByText(text).className).not.toMatch(/(^|\s)(uppercase|capitalize)(\s|$)/);
   });
 });
 

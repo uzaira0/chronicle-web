@@ -76,7 +76,7 @@ test.each([200, 503])('a new questionnaire deletion resets the previous mutation
   expect(screen.getByRole('dialog').textContent).toContain('Second');
 });
 
-test('sensor overview uses current per-module sensor policy', async () => {
+test('sensor overview uses the current per-source sensor policy of each platform', async () => {
   renderPage(<StudyDetailsPage />, {
     [`GET ${STUDY_PATH}`]: () =>
       json({
@@ -86,16 +86,22 @@ test('sensor overview uses current per-module sensor policy', async () => {
       }),
     [`GET ${STUDY_PATH}/settings/type/DataCollection`]: () =>
       json({
-        modules: {
-          sensor_accelerometer: { enabled: true, sensorPolicy: { samplingRateHz: 40 } },
-          sensor_gyroscope: { enabled: false, sensorPolicy: { samplingRateHz: 50 } },
+        version: 3,
+        android: {
+          sources: {
+            android_sensor_accelerometer: { enabled: true, sensorPolicy: { samplingRateHz: 40 } },
+            android_sensor_gyroscope: { enabled: false, sensorPolicy: { samplingRateHz: 50 } },
+          },
         },
+        ios: { sources: { ios_pedometer: { enabled: true, pedometerPolicy: { binSeconds: 300 } } } },
       }),
   });
   expect(await screen.findByText('40 Hz')).toBeTruthy();
   expect(screen.queryByText('5 Hz')).toBeNull();
   expect(screen.queryByText('50 Hz')).toBeNull();
-  expect(screen.getAllByText('Gyroscope').some((node) => node.classList.contains('bg-muted'))).toBe(true);
+  const gyroscope = screen.getByText('Gyroscope').closest('li');
+  expect(gyroscope?.textContent).toContain('Off');
+  expect(screen.getByText('Steps in 300 s bins')).toBeTruthy();
 });
 
 test.each([

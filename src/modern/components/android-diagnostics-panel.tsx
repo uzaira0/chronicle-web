@@ -255,7 +255,7 @@ export function AndroidDiagnosticsPanel({ participantId, studyId }: { participan
       const selection = toSyncExportSelection([participantId]);
       if (!selection) throw new Error(t('participants.diagnostics_download_failed'));
       await downloadData({
-        dataType: 'UploadDiagnostics',
+        dataType: 'AndroidUploadDiagnostics',
         ...(days.fromDay ? { startDate: days.fromDay } : {}),
         ...(days.toDay ? { endDate: days.toDay } : {}),
         participantIds: selection,

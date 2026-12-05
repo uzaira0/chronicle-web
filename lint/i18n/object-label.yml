@@ -5,7 +5,8 @@ message: Prose in a `label`/`title`/`description`/`message` property. Resolve it
 note: |
   Blind spots: Only unquoted listed property names with multiword literal values match; quoted keys, single words and computed values are not traced.
   lib/study-constants.ts and lib/participant-data-types.ts are the catalog source of truth and
-  are excluded; their labels are overridden at render time via `translateCatalog`.
+  are excluded; their labels are overridden at render time via `translateCatalog`. src/modern/generated
+  is excluded too: its descriptions are the ontology's developer documentation, never rendered.
 ignores:
   - '**/e2e/**'
   - '**/*.test.ts'
@@ -14,6 +15,7 @@ ignores:
   - '**/src/modern/i18n/**'
   - '**/lib/study-constants.ts'
   - '**/lib/participant-data-types.ts'
+  - '**/src/modern/generated/**'
 rule:
   kind: pair
   all:

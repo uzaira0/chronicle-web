@@ -5,8 +5,8 @@ import {
   type ParticipantPolicyForm,
   participantPolicyToForm,
 } from '@/lib/participant-policy';
-import { COLLECTION_MODULES, DEFAULT_STUDY_TIME_ZONE, DEFAULT_WITHDRAWAL_MODE } from '@/lib/study-constants';
-import { moduleDraftsFromSetting, studyDurationToDays } from '@/lib/study-form-helpers';
+import { collectionSource, DEFAULT_STUDY_TIME_ZONE, DEFAULT_WITHDRAWAL_MODE } from '@/lib/study-constants';
+import { sourceDraftsFromSetting, studyDurationToDays } from '@/lib/study-form-helpers';
 import type { StudyFormData } from '@/lib/study-form-model';
 import { knownSettingsRevision } from '@/state/settings-revision';
 import {
@@ -18,7 +18,7 @@ import {
   useGetStudySettingsQuery,
   useGetStudySummaryQuery,
 } from '@/state/study-operations-api';
-import type { ModuleDraftChange, StudyReadState } from './types';
+import type { SourceDraftChange, StudyReadState } from './types';
 
 function loadedLimitsOf(limits: StudyLimits | undefined): NonNullable<StudyFormData['loadedLimits']> {
   return {
@@ -56,9 +56,9 @@ function getInitialFormData(
   participantPolicy?: unknown,
   loadedSettingLocks?: readonly StudySettingType[],
 ): StudyFormData {
-  // A new study starts with data collection selected. The Data Collection Modules
-  // section only renders when this feature is on; without it a new study shows no modules
-  // and no hint that a chip above hides them.
+  // A new study starts with data collection selected. The data collection sources section
+  // only renders when this feature is on; without it a new study shows no sources and no
+  // hint that a chip above hides them.
   const features = study?.modules ? Object.keys(study.modules) : ['CHRONICLE_DATA_COLLECTION'];
   const loadedLimits = loadedLimitsOf(limits);
   const { dataRetentionDays, studyDurationDays } = loadedLimits;
@@ -70,10 +70,10 @@ function getInitialFormData(
     features,
     group: study?.group || '',
     loadedLimits,
-    loadedModules: dataCollection?.modules,
+    loadedSources: { android: dataCollection?.android?.sources, ios: dataCollection?.ios?.sources },
     loadedParticipantPolicy: participantPolicy,
     loadedSettingLocks,
-    modules: moduleDraftsFromSetting(dataCollection),
+    sources: sourceDraftsFromSetting(dataCollection),
     ...initialWithdrawalAndDiarySettings(study),
     participantPolicy: participantPolicyToForm(participantPolicy),
     studyDurationDays,
@@ -205,9 +205,15 @@ export function useStudyFormFields(setForm: Dispatch<SetStateAction<StudyFormDat
     setForm((prev) => ({ ...prev, features: toggleInArray(prev.features, feature) }));
   };
 
-  const setModule: ModuleDraftChange = (moduleId, draft) => {
-    if (draft.mode === 'disabled' && COLLECTION_MODULES.some((m) => m.value === moduleId && m.alwaysOn)) return;
-    setForm((previous) => ({ ...previous, modules: { ...previous.modules, [moduleId]: draft } }));
+  const setSource: SourceDraftChange = (change) => {
+    if (change.draft.mode === 'disabled' && collectionSource(change.source)?.alwaysOn) return;
+    setForm((previous) => ({
+      ...previous,
+      sources:
+        change.platform === 'android'
+          ? { ...previous.sources, android: { ...previous.sources.android, [change.source]: change.draft } }
+          : { ...previous.sources, ios: { ...previous.sources.ios, [change.source]: change.draft } },
+    }));
   };
 
   const setParticipantPolicyField = (field: keyof ParticipantPolicyForm, value: string) => {
@@ -217,5 +223,5 @@ export function useStudyFormFields(setForm: Dispatch<SetStateAction<StudyFormDat
     }));
   };
 
-  return { update, toggleFeature, setModule, setParticipantPolicyField };
+  return { update, toggleFeature, setSource, setParticipantPolicyField };
 }

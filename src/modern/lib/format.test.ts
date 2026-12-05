@@ -18,7 +18,10 @@ describe('display dates follow the language on screen', () => {
       for (const language of ['es', 'en']) {
         render(createElement(LanguageProvider, { initialSearch: `?lang=${language}` }));
         expect(formatDisplayDate(instant)).toBe(day(language));
-        expect(formatDisplayDateTime(instant).startsWith(`${day(language)}, `)).toBe(true);
+        // The joiner between date and time is ICU's (', ' in Spanish; ', ' or ' at ' in English by ICU version).
+        const dateTime = formatDisplayDateTime(instant);
+        expect(dateTime.startsWith(day(language))).toBe(true);
+        expect(dateTime.length).toBeGreaterThan(day(language).length);
         cleanup();
       }
     } finally {

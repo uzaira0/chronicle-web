@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
 import { waitFor } from '@testing-library/react';
-import { COLLECTION_MODULE_ID } from '@/generated/chronicle-contracts';
 import savedQuestionnaire from '@/test/golden/backend-questionnaire.json';
 import { routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
@@ -11,13 +10,13 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-test.each([COLLECTION_MODULE_ID.questionnaire, 'pending enrollment', 'enrollment access code'] as const)(
+test.each(['questionnaire', 'pending enrollment', 'enrollment access code'] as const)(
   '%s mutation refreshes only the subscribed study',
   async (resource) => {
     const app = createApiStore();
     const { endpoints } = studyOperationsApi;
     const scenario =
-      resource === COLLECTION_MODULE_ID.questionnaire
+      resource === 'questionnaire'
         ? {
             path: (id: string) => `/chronicle/api/web/survey/${id}/questionnaire`,
             initial: [savedQuestionnaire],

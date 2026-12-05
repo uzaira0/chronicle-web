@@ -160,8 +160,13 @@ function installStudyFetch(server: StudyServer, sessionPayload: ReturnType<typeo
   const revision = () => server.readRevision ?? server.revision;
   const readEtag = () => (server.omitRevision ? {} : { etag: `"${revision()}"` });
   const settingsResponse = (body: unknown) => json(body, readEtag());
+  // From revision 2 the stored settings carry an Android source this build does not know.
   const defaultCollectionSetting = () => ({
-    modules: revision() >= 2 ? { future_module: { enabled: true, marker: 'from-revision-2' } } : {},
+    version: 3,
+    android: {
+      sources: revision() >= 2 ? { android_future_source: { enabled: true, marker: 'from-revision-2' } } : {},
+    },
+    ios: { sources: {} },
   });
   const routes: FetchRoutes = {
     [`GET ${studyPath}/settings/locks`]: () => json([]),
@@ -550,7 +555,7 @@ test('keeps the conflicted draft until an explicit discard and reload, then save
   const dataCollection = retry.find((p) => p.settingType === 'DataCollection');
   if (!dataCollection) throw new Error('Retry did not include the DataCollection settings');
   // The retry carries the other user's saved DataCollection entry, not the stale snapshot.
-  expect((dataCollection.body.modules as Record<string, unknown>).future_module).toEqual({
+  expect((dataCollection.body.android as { sources: Record<string, unknown> }).sources.android_future_source).toEqual({
     enabled: true,
     marker: 'from-revision-2',
   });
@@ -655,10 +660,14 @@ test('enabling collection saves the retained usage and battery choices from a fe
   const { server } = renderStudyWithServer(false, (server) => {
     server.features = {};
     server.storedCollection = {
-      modules: {
-        usage_events: { enabled: true, required: true },
-        battery_telemetry: { enabled: true, required: false },
+      version: 3,
+      android: {
+        sources: {
+          android_usage_events: { enabled: true, required: true },
+          android_battery: { enabled: true, required: false },
+        },
       },
+      ios: { sources: { ios_screen_time: { enabled: true, required: true } } },
     };
   });
   const { dialog, save } = await openEditDialog();
@@ -666,9 +675,15 @@ test('enabling collection saves the retained usage and battery choices from a fe
   save();
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const saved = server.patches.find((patch) => patch.settingType === 'DataCollection');
-  expect(saved?.body.modules).toMatchObject({
-    usage_events: { enabled: true, required: true },
-    battery_telemetry: { enabled: true, required: false },
+  expect(saved?.body).toMatchObject({
+    version: 3,
+    android: {
+      sources: {
+        android_usage_events: { enabled: true, required: true },
+        android_battery: { enabled: true, required: false },
+      },
+    },
+    ios: { sources: { ios_screen_time: { enabled: true, required: true } } },
   });
   expect(server.detailsPatches.at(-1)?.body.modules).toHaveProperty('CHRONICLE_DATA_COLLECTION');
 });

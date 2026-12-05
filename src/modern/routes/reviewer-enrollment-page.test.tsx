@@ -13,7 +13,7 @@ function reviewerResponse() {
     enrollmentCode: ENROLLMENT_CODE,
     preview: {
       manifest: {
-        collectionSettings: { settingsVersion: 7 },
+        collectionSettings: { platform: 'android', version: 3, settingsVersion: 7, sources: {} },
         expiresAt: '2099-09-01T12:00:00Z',
         issuedAt: '2026-08-17T12:00:00Z',
         participantId: 'play-reviewer',
@@ -34,7 +34,7 @@ function reviewerResponse() {
           version: 'review-1',
           withdrawalUrl: 'https://public-study.example.org/withdrawal',
         },
-        schemaVersion: 1,
+        schemaVersion: 2,
         serverOrigin: 'https://public-study.example.org',
         settingsVersion: 7,
         studyDescription: 'Synthetic study data for store review.',

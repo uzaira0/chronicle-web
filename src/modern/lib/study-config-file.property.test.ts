@@ -4,11 +4,11 @@ import { z } from 'zod';
 import { APP_USAGE_FREQUENCIES, WITHDRAWAL_MODE } from '@/generated/chronicle-contracts';
 import { EMPTY_PARTICIPANT_POLICY_FORM } from './participant-policy';
 import { parseStudyConfig, STUDY_CONFIG_FORMAT, STUDY_CONFIG_VERSION, StudyConfigError } from './study-config-file';
-import { COLLECTION_MODULES } from './study-constants';
-import { portableModuleDraftSchema } from './study-form-model';
+import { OFFERED_ANDROID_SOURCES, OFFERED_IOS_SOURCES } from './study-constants';
+import { portableAndroidSourceDraftSchema, portableIosSourceDraftSchema } from './study-form-model';
 
 const study = {
-  modules: {},
+  sources: {},
   contact: 'research@example.org',
   dataRetentionDays: '',
   description: '',
@@ -29,7 +29,10 @@ const parsedSchema = z
     title: z.string(),
     version: z.string(),
     features: z.array(z.string()),
-    modules: z.record(z.string(), portableModuleDraftSchema),
+    sources: z.strictObject({
+      android: z.record(z.string(), portableAndroidSourceDraftSchema),
+      ios: z.record(z.string(), portableIosSourceDraftSchema),
+    }),
     participantPolicy: z.record(z.string(), z.string()),
     timeZone: z.string().optional(),
     appUsageFrequency: z.enum(APP_USAGE_FREQUENCIES).optional(),
@@ -46,7 +49,8 @@ function parseOrRefuse(text: string) {
     return;
   }
   expect(parsedSchema.safeParse(result).success).toBe(true);
-  expect(Object.keys(result.modules).sort()).toEqual(COLLECTION_MODULES.map(({ value }) => value).sort());
+  expect(Object.keys(result.sources.android).sort()).toEqual(OFFERED_ANDROID_SOURCES.map(({ value }) => value).sort());
+  expect(Object.keys(result.sources.ios).sort()).toEqual(OFFERED_IOS_SOURCES.map(({ value }) => value).sort());
   expect(Object.keys(result.participantPolicy ?? {}).sort()).toEqual(Object.keys(EMPTY_PARTICIPANT_POLICY_FORM).sort());
   expect(parseStudyConfig(JSON.stringify({ ...valid, study: result }))).toEqual(result);
 }
@@ -60,7 +64,12 @@ describe('study config mutated corpus', () => {
       '[]',
       JSON.stringify({ ...valid, study: null }),
       `${'['.repeat(5_000)}null${']'.repeat(5_000)}`,
-      JSON.stringify({ ...valid, study: { ...study, modules: { usage_events: null } } }),
+      JSON.stringify({ ...valid, study: { ...study, sources: { android: { android_usage_events: null } } } }),
+      JSON.stringify({
+        ...valid,
+        study: { ...study, sources: { ios: { android_usage_events: { mode: 'optional' } } } },
+      }),
+      JSON.stringify({ ...valid, study: { ...study, sources: { android: [] } } }),
     ];
     for (const text of corpus) parseOrRefuse(text);
     fc.assert(

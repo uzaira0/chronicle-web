@@ -13,6 +13,7 @@ import {
   getAndroidEnrollmentHandoffUrl,
   getIosEnrollmentHandoffUrl,
   invitationFromAddress,
+  isIphoneOrIpad,
   validateEnrollmentPreview,
 } from '@/lib/enrollment-preview';
 import { isRetryableHttpStatus } from '@/lib/errors';
@@ -59,9 +60,12 @@ export function PublicEnrollmentPage() {
     // Unmount cancels quietly; a timeout leaves the invitation available for retry.
     const unmounted = new AbortController();
     setState({ kind: 'loading' });
+    const platform = isIphoneOrIpad(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+      ? 'ios'
+      : 'android';
     const previewUrl =
       `${publicServerUrl}/chronicle/v4/study/${encodeURIComponent(invitation.studyId)}` +
-      `/participant/${encodeURIComponent(invitation.participantId)}/enrollment-preview`;
+      `/participant/${encodeURIComponent(invitation.participantId)}/enrollment-preview?platform=${platform}`;
 
     let errorKey = 'enrollment.error_network';
     let retryable = true;
@@ -88,7 +92,7 @@ export function PublicEnrollmentPage() {
         const payload: unknown = await response.json();
         retryable = false;
         errorKey = 'enrollment.error_disclosure';
-        return validateEnrollmentPreview(payload, invitation, publicServerUrl);
+        return validateEnrollmentPreview(payload, invitation, publicServerUrl, platform);
       })
       .then((preview) => {
         setState({

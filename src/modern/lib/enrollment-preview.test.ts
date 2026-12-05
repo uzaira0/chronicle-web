@@ -9,7 +9,7 @@ const origin = 'https://chronicle.example.org';
 function payload(issuedAt: string, expiresAt: string) {
   return {
     manifest: {
-      collectionSettings: { settingsVersion: 1 },
+      collectionSettings: { platform: 'android', version: 3, settingsVersion: 1, sources: {} },
       expiresAt,
       issuedAt,
       participantId: 'p1',
@@ -30,7 +30,7 @@ function payload(issuedAt: string, expiresAt: string) {
         version: '1',
         withdrawalUrl: 'https://chronicle.example.org/withdraw',
       },
-      schemaVersion: 1,
+      schemaVersion: 2,
       serverOrigin: origin,
       settingsVersion: 1,
       studyDescription: 'A study.',
@@ -50,6 +50,7 @@ it('opens a live invitation whose expiry the browser clock has already passed', 
       payload('2026-10-28T11:00:00Z', '2026-10-28T12:02:00Z'),
       invitation,
       origin,
+      'android',
     );
     expect(preview.expiresAt).toBe('2026-10-28T12:02:00Z');
   } finally {
@@ -59,7 +60,7 @@ it('opens a live invitation whose expiry the browser clock has already passed', 
 
 it('still rejects a manifest that expires before it was issued', () => {
   expect(() =>
-    validateEnrollmentPreview(payload('2026-10-28T12:02:00Z', '2026-10-28T12:00:00Z'), invitation, origin),
+    validateEnrollmentPreview(payload('2026-10-28T12:02:00Z', '2026-10-28T12:00:00Z'), invitation, origin, 'android'),
   ).toThrow();
 });
 
@@ -72,7 +73,7 @@ it.each([
 ])('rejects %s', (_name, override) => {
   const preview = payload('2026-10-28T11:00:00Z', '2099-10-28T12:00:00Z');
   Object.assign(preview.manifest.participantPolicy, override);
-  expect(() => validateEnrollmentPreview(preview, invitation, origin)).toThrow('Invalid study policy URL');
+  expect(() => validateEnrollmentPreview(preview, invitation, origin, 'android')).toThrow('Invalid study policy URL');
 });
 
 // The iOS app registers the `chronicle` scheme and reads the same query and credential fragment as the Android intent.

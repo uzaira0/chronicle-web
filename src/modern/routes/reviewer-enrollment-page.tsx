@@ -97,7 +97,7 @@ export function ReviewerEnrollmentPage() {
 
       errorKey = 'reviewer.error_disclosure';
       const invitation = enrollmentInvitationFromPreview(payload?.preview, payload?.enrollmentCode);
-      const preview = validateEnrollmentPreview(payload?.preview, invitation, publicServerUrl);
+      const preview = validateEnrollmentPreview(payload?.preview, invitation, publicServerUrl, 'android');
       setState({
         handoffUrl: getAndroidEnrollmentHandoffUrl(invitation, publicServerUrl),
         kind: 'verified',

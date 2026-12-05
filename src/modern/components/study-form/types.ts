@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
-import type { CollectionModuleId } from '@/lib/study-constants';
-import type { ModuleDraft, StudyFormData } from '@/lib/study-form-model';
+import type { ActiveAndroidCollectionSource, ActiveIosCollectionSource } from '@/lib/study-constants';
+import type { AndroidSourceDraft, IosSourceDraft, StudyFormData } from '@/lib/study-form-model';
 import type { StudySummary } from '@/state/study-operations-api';
 
 export type StudyFormDialogProps = {
@@ -20,7 +20,12 @@ export type StudyFormDialogProps = {
 
 export type StudyFormDialogHandle = { open: () => void };
 
-export type ModuleDraftChange = (moduleId: CollectionModuleId, draft: ModuleDraft) => void;
+/** Replaces one source's draft in its own platform's section; the platform travels with the id. */
+export type SourceDraftChange = (
+  change:
+    | { platform: 'android'; source: ActiveAndroidCollectionSource; draft: AndroidSourceDraft }
+    | { platform: 'ios'; source: ActiveIosCollectionSource; draft: IosSourceDraft },
+) => void;
 
 export type StudyFieldChange = <K extends keyof StudyFormData>(key: K, value: StudyFormData[K]) => void;
 export type StudyValidationProblem = { fieldId: string; message: string };

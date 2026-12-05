@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import postcss from 'postcss';
 import { WITHDRAWAL_MODE } from '@/generated/chronicle-contracts';
 import { buildTimeUseDiarySetting, buildWithdrawalSetting } from '@/lib/study-form-helpers';
-import { moduleDraftsWith } from '@/test/module-drafts';
+import { sourceDraftsWith } from '@/test/source-drafts';
 
 let dataCollectionQuery: Record<string, unknown> = {};
 let limitsQuery: Record<string, unknown> = {};
@@ -52,7 +52,7 @@ const POLICY = {
   researchContact: 'study-team@example.org',
   purpose: 'Understand how daily routines relate to health.',
   expectedDuration: 'Twelve weeks',
-  procedures: 'The app collects only the modules the participant approves.',
+  procedures: 'The app collects only the sources the participant approves.',
   foreseeableRisks: 'Collected data may reveal sensitive daily patterns.',
   expectedBenefits: 'There may be no direct benefit to participants.',
   dataUseAndSharing: 'Approved researchers receive coded study data.',
@@ -137,7 +137,7 @@ test('code fields keep literal spelling and example placeholders follow the inpu
   }
 });
 
-test('collection module radios show an inset focus ring on their labels during keyboard navigation', async () => {
+test('collection source radios show an inset focus ring on their labels during keyboard navigation', async () => {
   const started = process.hrtime.bigint();
   const stages: unknown[] = [];
   const trace = (stage: string, detail: unknown = null) => {
@@ -148,8 +148,8 @@ test('collection module radios show an inset focus ring on their labels during k
   };
   render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
   fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-  const group = screen.getByRole('group', { name: 'App Usage Events collection mode' });
-  if (!group) throw new Error('Collection module radio group was not rendered.');
+  const group = screen.getByRole('group', { name: 'App usage events (Android) collection mode' });
+  if (!group) throw new Error('Collection source radio group was not rendered.');
   trace('rendered', group.outerHTML);
   const stylesheet = resolve('src/modern/styles/index.css');
   // Tailwind carries a second PostCSS version whose declaration types differ from the app's.
@@ -163,9 +163,9 @@ test('collection module radios show an inset focus ring on their labels during k
   try {
     const page = await browser.newPage();
     await page.route('**/*', (route) => route.abort());
-    await page.setContent(`<style>${css}</style><button>Before modules</button>${group.outerHTML}`);
+    await page.setContent(`<style>${css}</style><button>Before sources</button>${group.outerHTML}`);
     trace('page ready');
-    await page.getByRole('button', { name: 'Before modules' }).focus();
+    await page.getByRole('button', { name: 'Before sources' }).focus();
     await page.keyboard.press('Tab');
     trace(
       'keyboard navigation complete',
@@ -279,10 +279,12 @@ describe('StudyFormDialog submission fence', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     dataCollectionQuery = {
       data: {
-        modules: {
-          sensor_accelerometer: {
-            enabled: true,
-            sensorPolicy: { samplingRateHz: 5, dutyCycleActiveSeconds: 30, dutyCyclePeriodSeconds: 300 },
+        android: {
+          sources: {
+            android_sensor_accelerometer: {
+              enabled: true,
+              sensorPolicy: { samplingRateHz: 5, dutyCycleActiveSeconds: 30, dutyCyclePeriodSeconds: 300 },
+            },
           },
         },
       },
@@ -658,8 +660,10 @@ describe('StudyFormDialog Health Connect scope', () => {
   test('loads the exact subset, lets the researcher change it, and submits the selected wire ids', async () => {
     dataCollectionQuery = {
       data: {
-        modules: {
-          health_connect: { enabled: true, required: false, healthConnectRecordTypes: ['steps', 'sleep'] },
+        android: {
+          sources: {
+            android_health_connect: { enabled: true, required: false, healthConnectRecordTypes: ['steps', 'sleep'] },
+          },
         },
       },
     };
@@ -676,23 +680,55 @@ describe('StudyFormDialog Health Connect scope', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Sleep sessions and stages').checked).toBe(true);
     expect(screen.getByLabelText<HTMLInputElement>('Heart rate').checked).toBe(false);
     fireEvent.click(screen.getByLabelText('Heart rate'));
+    // Optional, so no confirmation: a phone on a build without Health Connect reports it unavailable.
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(screen.queryByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeNull();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(submissions[0]?.sources.android.android_health_connect.healthConnectRecordTypes).toEqual([
+      'steps',
+      'heart_rate',
+      'sleep',
+    ]);
+  });
+
+  test('asks before saving a Required source the public apps do not collect, naming it and its builds', async () => {
+    dataCollectionQuery = {
+      data: {
+        android: {
+          sources: { android_health_connect: { enabled: true, required: true, healthConnectRecordTypes: ['steps'] } },
+        },
+        ios: { sources: { ios_pedometer: { enabled: true, required: true } } },
+      },
+    };
+    studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
+    const onSubmit = mock(() => Promise.resolve());
+    render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    const confirmation = screen.getByRole('dialog', { name: 'Save with unsupported Play Store modules?' });
-    expect(within(confirmation).getByText('Health Connect')).toBeTruthy();
-    expect(within(confirmation).queryByText('App Usage Events')).toBeNull();
-    fireEvent.click(within(confirmation).getByRole('button', { name: 'Save anyway' }));
+    const confirmation = within(
+      screen.getByRole('dialog', { name: 'Require sources the public apps do not collect?' }),
+    );
+    expect(confirmation.getByText('Health Connect (Android)')).toBeTruthy();
+    expect(confirmation.getByText('Android research build only')).toBeTruthy();
+    expect(confirmation.getByText('Pedometer (iOS)')).toBeTruthy();
+    expect(confirmation.getByText('iPhone research build (TestFlight) only')).toBeTruthy();
+    expect(confirmation.queryByText(/App usage events/)).toBeNull();
+    fireEvent.click(confirmation.getByRole('button', { name: 'Save anyway' }));
     await act(async () => {
       await Promise.resolve();
     });
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(submissions[0]?.modules.health_connect.healthConnectRecordTypes).toEqual(['steps', 'heart_rate', 'sleep']);
   });
 
-  test('canceling the Play Store warning keeps the draft open without saving', async () => {
+  test('canceling the public-build warning keeps the draft open without saving', async () => {
     dataCollectionQuery = {
-      data: { modules: { health_connect: { enabled: true, healthConnectRecordTypes: ['steps'] } } },
+      data: {
+        android: {
+          sources: { android_health_connect: { enabled: true, required: true, healthConnectRecordTypes: ['steps'] } },
+        },
+      },
     };
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
@@ -701,23 +737,27 @@ describe('StudyFormDialog Health Connect scope', () => {
     fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Retained draft' } });
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
 
-    const confirmation = screen.getByRole('dialog', { name: 'Save with unsupported Play Store modules?' });
+    const confirmation = screen.getByRole('dialog', { name: 'Require sources the public apps do not collect?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
     await act(async () => {
       await Promise.resolve();
     });
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: 'Save with unsupported Play Store modules?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Retained draft');
     expect(screen.getByLabelText<HTMLInputElement>('Steps').checked).toBe(true);
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(screen.getByRole('dialog', { name: 'Save with unsupported Play Store modules?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  test('turning off data collection saves without a Play Store warning', async () => {
+  test('turning off data collection saves without a public-build warning', async () => {
     dataCollectionQuery = {
-      data: { modules: { health_connect: { enabled: true, healthConnectRecordTypes: ['steps'] } } },
+      data: {
+        android: {
+          sources: { android_health_connect: { enabled: true, required: true, healthConnectRecordTypes: ['steps'] } },
+        },
+      },
     };
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
@@ -729,13 +769,17 @@ describe('StudyFormDialog Health Connect scope', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.queryByRole('dialog', { name: 'Save with unsupported Play Store modules?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeNull();
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  test('blocks saving and explains that an enabled module with empty scope collects nothing', async () => {
+  test('blocks saving and explains that an enabled source with empty scope collects nothing', async () => {
     dataCollectionQuery = {
-      data: { modules: { health_connect: { enabled: true, required: false, healthConnectRecordTypes: [] } } },
+      data: {
+        android: {
+          sources: { android_health_connect: { enabled: true, required: false, healthConnectRecordTypes: [] } },
+        },
+      },
     };
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     render(<StudyFormDialog mode="edit" onSubmit={mock(() => Promise.resolve())} study={EDIT_STUDY} />);
@@ -752,8 +796,14 @@ describe('StudyFormDialog Health Connect scope', () => {
   test('shows and preserves a future record type that this web build cannot edit', async () => {
     dataCollectionQuery = {
       data: {
-        modules: {
-          health_connect: { enabled: true, required: false, healthConnectRecordTypes: ['steps', 'future_metric'] },
+        android: {
+          sources: {
+            android_health_connect: {
+              enabled: true,
+              required: false,
+              healthConnectRecordTypes: ['steps', 'future_metric'],
+            },
+          },
         },
       },
     };
@@ -769,17 +819,16 @@ describe('StudyFormDialog Health Connect scope', () => {
     expect(screen.getByText(/future_metric/)).toBeTruthy();
     expect(screen.getByText(/preserved when you save/)).toBeTruthy();
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(submissions[0]?.modules.health_connect.healthConnectRecordTypes).toEqual(['steps', 'future_metric']);
+    expect(submissions[0]?.sources.android.android_health_connect.healthConnectRecordTypes).toEqual([
+      'steps',
+      'future_metric',
+    ]);
   });
 });
 
 const CONFIG = {
   format: 'chronicle-study-config',
-  version: 1,
+  version: 2,
   exportedAt: '2026-09-17T00:00:00Z',
   study: {
     contact: 'imported@example.org',
@@ -787,9 +836,12 @@ const CONFIG = {
     description: 'Imported description',
     features: ['CHRONICLE_DATA_COLLECTION', 'TIME_USE_DIARY'],
     group: 'imported-group',
-    modules: moduleDraftsWith({
-      health_connect: { mode: 'required', healthConnectRecordTypes: ['steps'] },
-      device_settings: { mode: 'optional', intervalSeconds: '3600' },
+    sources: sourceDraftsWith({
+      android: {
+        android_health_connect: { mode: 'required', healthConnectRecordTypes: ['steps'] },
+        android_device_settings: { mode: 'optional', intervalSeconds: '3600' },
+      },
+      ios: { ios_pedometer: { mode: 'optional', pedometerBinSeconds: '600' } },
     }),
     participantPolicy: POLICY,
     studyDurationDays: '180',
@@ -831,7 +883,13 @@ describe('StudyFormDialog configuration export and import', () => {
       POLICY.responsibleInstitution,
     );
     expect(screen.getByLabelText<HTMLInputElement>('Steps').checked).toBe(true);
-    expect(document.querySelector<HTMLInputElement>('[id$="-interval-device_settings"]')?.value).toBe('3600');
+    expect(
+      document.querySelector<HTMLInputElement>('input[name="collection-android_device_settings-intervalSeconds"]')
+        ?.value,
+    ).toBe('3600');
+    expect(document.querySelector<HTMLInputElement>('input[name="collection-ios_pedometer-binSeconds"]')?.value).toBe(
+      '600',
+    );
 
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
     fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
@@ -840,12 +898,13 @@ describe('StudyFormDialog configuration export and import', () => {
     });
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(submissions[0]?.title).toBe('Imported study');
-    expect(submissions[0]?.modules.health_connect.mode).toBe('required');
-    expect(submissions[0]?.modules.health_connect.healthConnectRecordTypes).toEqual(['steps']);
+    expect(submissions[0]?.sources.android.android_health_connect.mode).toBe('required');
+    expect(submissions[0]?.sources.android.android_health_connect.healthConnectRecordTypes).toEqual(['steps']);
+    expect(submissions[0]?.sources.ios.ios_pedometer).toEqual({ mode: 'optional', pedometerBinSeconds: '600' });
     expect(submissions[0]?.participantPolicy?.version).toBe(POLICY.version);
   });
 
-  test('shows every module in the state the save path will write, not Disabled by omission', async () => {
+  test('shows every source in the state the save path will write, not Disabled by omission', async () => {
     const submissions: StudyFormData[] = [];
     const onSubmit = mock((form: StudyFormData) => {
       submissions.push(form);
@@ -854,11 +913,11 @@ describe('StudyFormDialog configuration export and import', () => {
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
     fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
 
-    // CONFIG names two modules; usage_events is not one of them, and its contract default
+    // CONFIG names three sources; android_usage_events is not one of them, and its contract default
     // is enabled — the form must not claim it is off while the save path turns it on.
     await importFile(JSON.stringify(CONFIG));
 
-    const usageEvents = screen.getByRole('group', { name: 'App Usage Events collection mode' });
+    const usageEvents = screen.getByRole('group', { name: 'App usage events (Android) collection mode' });
     expect(usageEvents.querySelector<HTMLInputElement>('input[value="disabled"]')?.checked).toBe(false);
     expect(usageEvents.querySelector<HTMLInputElement>('input[value="optional"]')?.checked).toBe(true);
 
@@ -867,7 +926,7 @@ describe('StudyFormDialog configuration export and import', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(submissions[0]?.modules.usage_events.mode).toBe('optional');
+    expect(submissions[0]?.sources.android.android_usage_events.mode).toBe('optional');
   });
 
   test('does not import a feature the form cannot show', async () => {
@@ -1051,10 +1110,10 @@ test.each(['Policy version', 'Policy effective at'])(
   },
 );
 
-test('non-consent-gated modules advertise enablement without a participant decline promise', () => {
+test('non-consent-gated sources advertise enablement without a participant decline promise', () => {
   render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
   fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-  const control = within(screen.getByRole('group', { name: 'Sensor Availability collection mode' }));
+  const control = within(screen.getByRole('group', { name: 'Sensor availability (Android) collection mode' }));
   expect(control.queryByRole('radio', { name: 'Optional' })).toBeNull();
   expect(control.getByRole('radio', { name: 'Enabled' })).toBeTruthy();
 });

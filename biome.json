@@ -51,6 +51,10 @@
       "includes": ["**/*.generated.ts"],
       "linter": { "enabled": false },
       "formatter": { "enabled": false }
+    },
+    {
+      "includes": ["**/src/modern/generated/**"],
+      "formatter": { "enabled": false }
     }
   ]
 }
