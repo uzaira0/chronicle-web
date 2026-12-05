@@ -335,7 +335,7 @@ export function sourceDraft(form: Pick<StudyFormData, 'sources'>, source: Collec
 
 /**
  * Enabled, required sources the public build of their platform (the Google Play app, the App Store app) does not
- * collect. Participants on that build report them unavailable, so their data will not include them.
+ * collect. These requirements prevent enrollment on that build; participants already enrolled collect without them.
  */
 export function requiredSourcesMissingFromPublicBuilds(form: StudyFormData): CollectionSourceDescriptor[] {
   if (!form.features.includes('CHRONICLE_DATA_COLLECTION')) return [];

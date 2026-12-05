@@ -94,6 +94,9 @@ describe('StudyCollectionFields', () => {
       OFFERED_IOS_SOURCES.find((source) => source.value === 'ios_pedometer') as CollectionSourceDescriptor,
     );
     expect(pedometer.textContent).toContain('Steps, distance, floors climbed and pace');
+    expect(pedometer.textContent).toContain(
+      'Some devices lack the hardware or service this needs. If required, it prevents enrollment on those devices; if optional, collection continues without it.',
+    );
     expect(pedometer.querySelector('[data-source-fact="feature"]')?.textContent).toContain(
       'Apple Core Motion pedometer',
     );

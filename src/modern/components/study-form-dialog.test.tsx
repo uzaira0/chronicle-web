@@ -207,6 +207,9 @@ test('collection source radios show an inset focus ring on their labels during k
   }
 }, 20_000);
 
+const PUBLIC_BUILD_TITLE = 'Keep requirements that prevent enrollment with store apps?';
+const PUBLIC_BUILD_CONFIRM = 'Keep required and save';
+
 describe('StudyFormDialog submission fence', () => {
   test('defaults new studies to keeping prior data', () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
@@ -680,9 +683,9 @@ describe('StudyFormDialog Health Connect scope', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Sleep sessions and stages').checked).toBe(true);
     expect(screen.getByLabelText<HTMLInputElement>('Heart rate').checked).toBe(false);
     fireEvent.click(screen.getByLabelText('Heart rate'));
-    // Optional, so no confirmation: a phone on a build without Health Connect reports it unavailable.
+    // Optional, so no confirmation: a device on a build without Health Connect reports it unavailable.
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(screen.queryByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeNull();
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(submissions[0]?.sources.android.android_health_connect.healthConnectRecordTypes).toEqual([
       'steps',
@@ -707,15 +710,18 @@ describe('StudyFormDialog Health Connect scope', () => {
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    const confirmation = within(
-      screen.getByRole('dialog', { name: 'Require sources the public apps do not collect?' }),
-    );
+    const confirmation = within(screen.getByRole('dialog', { name: PUBLIC_BUILD_TITLE }));
+    expect(
+      confirmation.getByText(
+        'Participants who install Chronicle from Google Play or the App Store cannot enroll while a source their app does not collect is required. Participants already enrolled keep collecting without those sources. Make those sources optional to let participants using store apps enroll without them. Each source below lists the builds that collect it.',
+      ),
+    ).toBeTruthy();
     expect(confirmation.getByText('Health Connect (Android)')).toBeTruthy();
     expect(confirmation.getByText('Android research build only')).toBeTruthy();
     expect(confirmation.getByText('Pedometer (iOS)')).toBeTruthy();
     expect(confirmation.getByText('iPhone research build (TestFlight) only')).toBeTruthy();
     expect(confirmation.queryByText(/App usage events/)).toBeNull();
-    fireEvent.click(confirmation.getByRole('button', { name: 'Save anyway' }));
+    fireEvent.click(confirmation.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -737,17 +743,17 @@ describe('StudyFormDialog Health Connect scope', () => {
     fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Retained draft' } });
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
 
-    const confirmation = screen.getByRole('dialog', { name: 'Require sources the public apps do not collect?' });
+    const confirmation = screen.getByRole('dialog', { name: PUBLIC_BUILD_TITLE });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
     await act(async () => {
       await Promise.resolve();
     });
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Retained draft');
     expect(screen.getByLabelText<HTMLInputElement>('Steps').checked).toBe(true);
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(screen.getByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -769,7 +775,7 @@ describe('StudyFormDialog Health Connect scope', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.queryByRole('dialog', { name: 'Require sources the public apps do not collect?' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeNull();
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
@@ -892,7 +898,7 @@ describe('StudyFormDialog configuration export and import', () => {
     );
 
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -922,7 +928,7 @@ describe('StudyFormDialog configuration export and import', () => {
     expect(usageEvents.querySelector<HTMLInputElement>('input[value="optional"]')?.checked).toBe(true);
 
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -949,7 +955,7 @@ describe('StudyFormDialog configuration export and import', () => {
     );
 
     await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
+    fireEvent.click(screen.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
     });

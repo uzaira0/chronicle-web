@@ -267,7 +267,7 @@ async function setSourceMode(
 // Health Connect is Required and only the Android research build collects it, so the save asks first.
 async function createWithResearchOnlyRequired(page: Page, dialog: Locator): Promise<void> {
   await dialog.getByRole('button', { name: 'Create study', exact: true }).click();
-  await page.getByRole('button', { name: 'Save anyway', exact: true }).click();
+  await page.getByRole('button', { name: 'Keep required and save', exact: true }).click();
   await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
 }
 
