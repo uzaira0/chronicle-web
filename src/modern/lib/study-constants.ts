@@ -525,7 +525,7 @@ type SourceDescriptorBase = Omit<SourcePresentation, 'value' | 'alwaysOn'> & {
   readonly defaultEnabled: boolean;
   /** Hardware or an OS service some phones lack: a build that collects it may still report it unavailable. */
   readonly deviceDependent: boolean;
-  /** The source's own export type; null for a source that uploads no rows. */
+  /** The download for the source's table; null for a source that uploads no rows. */
   readonly exportType: ParticipantDataType | null;
   readonly privacyClass: CollectionPrivacyClass;
   /**
@@ -545,6 +545,7 @@ export type AndroidSourceDescriptor = SourceDescriptorBase & {
   readonly options: readonly OfferedAndroidOption[];
   /** The one hardware sensor an android_sensor_* source samples; null for every other source. */
   readonly sensorType: AndroidSensorType | null;
+  readonly sensorSampling: ActiveAndroidContract['sensorSampling'];
 };
 
 export type IosSourceDescriptor = SourceDescriptorBase & {
@@ -604,6 +605,7 @@ export const OFFERED_ANDROID_SOURCES: ReadonlyArray<AndroidSourceDescriptor> =
         builds: contract.flavours,
         options: contract.options,
         sensorType: contract.androidSensorType,
+        sensorSampling: contract.sensorSampling,
       }),
     )
     .sort(

@@ -114,6 +114,7 @@ describe('StudyCollectionFields', () => {
     const initial = sourceDraftsWith({
       android: {
         android_sensor_light: { mode: 'optional' },
+        android_sensor_accelerometer: { mode: 'optional' },
         android_battery: { mode: 'optional' },
         android_health_connect: { mode: 'optional', healthConnectRecordTypes: ['steps'] },
         android_accessibility_interaction: { mode: 'optional' },
@@ -127,7 +128,15 @@ describe('StudyCollectionFields', () => {
     });
     const { container } = render(<Harness initial={initial} />);
     const input = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-    expect(input('collection-android_sensor_light-rateHz')?.value).toBe('5');
+    expect(input('collection-android_sensor_accelerometer-rateHz')?.value).toBe('5');
+    const light = row(
+      container,
+      OFFERED_ANDROID_SOURCES.find((source) => source.value === 'android_sensor_light') as CollectionSourceDescriptor,
+    );
+    expect(light.textContent).toContain('Recorded when it changes');
+    expect(
+      light.querySelector('input[name$="-rateHz"], input[name$="-dutyActive"], input[name$="-dutyPeriod"]'),
+    ).toBeNull();
     expect(input('collection-android_battery-intervalSeconds')?.value).toBe('900');
     expect(input('collection-ios_pedometer-binSeconds')).toBeTruthy();
     expect(input('collection-ios_sound_classification-windowSeconds')).toBeTruthy();

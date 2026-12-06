@@ -1,4 +1,5 @@
 import { type ReactNode, useId } from 'react';
+import { SourceSamplingSummary } from '@/components/source-sampling-summary';
 import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -394,6 +395,7 @@ const ANDROID_OPTION_CONTROLS: Record<
     <IntervalControl source={source} draft={draft} onChange={onChange} />
   ),
   sensorPolicy: ({ source, draft, onChange }) => {
+    if (source.sensorSampling === 'onChange') return <SourceSamplingSummary source={source} stored={undefined} />;
     const policy = draft.sensorPolicy ?? { rateHz: '', dutyActive: '', dutyPeriod: '' };
     return (
       <NumberFields

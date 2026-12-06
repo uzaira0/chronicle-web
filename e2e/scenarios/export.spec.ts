@@ -95,7 +95,7 @@ test.describe('Exports', () => {
             await row.getByRole('button', { name: 'More actions', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
             const dialog = page.getByRole('dialog');
-            await dialog.getByRole('button', { name: 'App usage events', exact: true }).click();
+            await dialog.getByRole('button', { name: 'Android usage events', exact: true }).click();
             await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('');
             await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('');
             const [, file] = await Promise.all([
@@ -170,7 +170,7 @@ test.describe('Exports', () => {
 
             const selected = ids.filter((id) => !dropped.includes(id));
             await page.getByRole('button', { name: `Download Data (${selected.length})` }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'App usage events', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Android usage events', exact: true }).click();
             const { form, rows } = await downloadFromDialog(page, context);
             expect(form.getAll('participantId').sort()).toEqual(selected);
             expect([...new Set(rows.map((row) => row.participant_id))].sort()).toEqual(selected);
@@ -259,7 +259,7 @@ test.describe('Exports', () => {
                 return { start: result.form.get('startDate'), end: result.form.get('endDate'), rows: result.rows };
               };
               const usage = async (start: string, end: string) => {
-                const result = await download('App usage events', start, end);
+                const result = await download('Android usage events', start, end);
                 return { ...result, rows: result.rows.map((row) => row.client_event_id).sort() };
               };
               const named = (...names: RowName[]) => names.map((name) => eventIds[name]).sort();
@@ -367,7 +367,7 @@ test.describe('Exports', () => {
             const row = page.getByRole('row').filter({ hasText: participant.participantId });
             await row.getByRole('button', { name: 'More actions', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'App usage events', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'Android usage events', exact: true }).click();
             const { rows, bytes } = await downloadFromDialog(page, context);
             expect(new Set(rows.map((row) => row.client_event_id)).size).toBe(total);
             expect(rows).toHaveLength(total);

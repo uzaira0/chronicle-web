@@ -56,6 +56,9 @@ export function SourceSamplingSummary({
 }) {
   const { t } = useTranslator();
   const options = source.options as readonly string[];
+  if (source.platform === 'android' && source.sensorSampling === 'onChange') {
+    return <p className="text-xs text-muted-foreground">{t('sensors_card.on_change')}</p>;
+  }
   if (options.includes('sensorPolicy')) return <CadenceSummary settings={policy(stored, 'sensorPolicy')} />;
   if (options.includes('pedometerPolicy')) {
     const seconds = policy(stored, 'pedometerPolicy').binSeconds;

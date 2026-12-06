@@ -1110,6 +1110,7 @@
     "description_many": "Download data for {{count}} participants.",
     "description_one": "Download data for {{id}}.",
     "data_type": "Data type",
+    "android_usage_contents": "Includes device lifecycle events, activity class, and username. Fields the study does not collect are blank.",
     "no_types": "No data types available for this study’s collection sources.",
     "tud_type": "TUD type",
     "start_optional": "Start date",
@@ -1254,6 +1255,7 @@
     "move_question_down": "Move question {{number}} down"
   },
   "sensors_card": {
+    "on_change": "Recorded when it changes",
     "not_configured": "Sampling cadence not configured",
     "hz": "{{rate}} Hz",
     "cycle_active": "active in a",
@@ -1367,6 +1369,8 @@
       "tiltdetector": "Tilt Detector"
     },
     "data_type": {
+      "androidusageevents": "Android usage events",
+      "androidsensor": "Android sensors",
       "appusagesurvey": "App usage survey"
     },
     "diagnostic_family": {

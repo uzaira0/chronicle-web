@@ -2792,7 +2792,7 @@ export interface components {
          */
         IosBuild: "app_store" | "research";
         /**
-         * @description Android collection source id, from the ontology's AndroidCollectionSource. Each id is one Android API with its own upload path, request schema, table and export type (ontology annotations; docs/design/per-platform-collection-sources.md).
+         * @description Android collection source id, from the ontology's AndroidCollectionSource. Each id is one Android API with its own collection contract. Sources that share a table share its download (ontology annotations; docs/design/per-platform-collection-sources.md).
          * @enum {string}
          */
         AndroidCollectionSource: "android_usage_events" | "android_usage_events_activity_class" | "android_device_lifecycle" | "android_user_identification" | "android_upload_diagnostics" | "android_sensor_availability" | "android_questionnaire" | "android_battery" | "android_sensor_accelerometer" | "android_sensor_gyroscope" | "android_sensor_magnetometer" | "android_sensor_gravity" | "android_sensor_linear_acceleration" | "android_sensor_rotation_vector" | "android_sensor_step_counter" | "android_sensor_light" | "android_sensor_proximity" | "android_sensor_significant_motion" | "android_sensor_tilt_detector" | "android_sensor_screen_orientation" | "android_accessibility_interaction" | "android_audio_activity" | "android_audio_content" | "android_notification_activity" | "android_sleep_segments" | "android_activity_recognition" | "android_health_connect" | "android_connectivity" | "android_app_network_usage" | "android_device_settings" | "android_app_inventory" | "android_accessibility_content" | "android_location" | "android_call_log" | "android_sms_log";
@@ -4679,8 +4679,11 @@ export interface components {
             /** @default SUCCESS */
             msg: string;
         };
-        /** @enum {string} */
-        ParticipantDataType: "AndroidUsageEvents" | "AndroidUsageEventsActivityClass" | "AndroidDeviceLifecycle" | "AndroidUserIdentification" | "AndroidUploadDiagnostics" | "AndroidSensorAvailability" | "AndroidBattery" | "AndroidSensorAccelerometer" | "AndroidSensorGyroscope" | "AndroidSensorMagnetometer" | "AndroidSensorGravity" | "AndroidSensorLinearAcceleration" | "AndroidSensorRotationVector" | "AndroidSensorStepCounter" | "AndroidSensorLight" | "AndroidSensorProximity" | "AndroidSensorSignificantMotion" | "AndroidSensorTiltDetector" | "AndroidSensorScreenOrientation" | "AndroidAccessibilityInteraction" | "AndroidAudioActivity" | "AndroidAudioContent" | "AndroidNotificationActivity" | "AndroidSleepSegments" | "AndroidActivityRecognition" | "AndroidHealthConnect" | "AndroidConnectivity" | "AndroidAppNetworkUsage" | "AndroidDeviceSettings" | "IosScreenTime" | "IosScreenState" | "IosMotionActivity" | "IosPedometer" | "IosBattery" | "IosNetworkPath" | "IosSoundClassification" | "IosUserIdentification" | "AppUsageSurvey";
+        /**
+         * @description AndroidUsageEvents returns every Android usage-table column and row in the selected range, including device lifecycle events. The activity_class and username columns stay present in CSV and JSON, with blank values where the study did not collect them. AndroidSensor returns all Android sensor samples in the selected range, optionally filtered by sensorTypes.
+         * @enum {string}
+         */
+        ParticipantDataType: "AndroidUsageEvents" | "AndroidUploadDiagnostics" | "AndroidSensorAvailability" | "AndroidBattery" | "AndroidSensor" | "AndroidAccessibilityInteraction" | "AndroidAudioActivity" | "AndroidAudioContent" | "AndroidNotificationActivity" | "AndroidSleepSegments" | "AndroidActivityRecognition" | "AndroidHealthConnect" | "AndroidConnectivity" | "AndroidAppNetworkUsage" | "AndroidDeviceSettings" | "IosScreenTime" | "IosScreenState" | "IosMotionActivity" | "IosPedometer" | "IosBattery" | "IosNetworkPath" | "IosSoundClassification" | "IosUserIdentification" | "AppUsageSurvey";
         Question: {
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             title: string;
@@ -7327,6 +7330,7 @@ export interface operations {
                 endDate?: string;
                 responseType?: "csv" | "json";
                 fileName?: string;
+                /** @description Sensor names to include in AndroidSensor. Omit to include all sensors. */
                 sensorTypes?: string[];
             };
             header?: never;
@@ -7378,6 +7382,7 @@ export interface operations {
                      */
                     responseType?: "csv" | "json";
                     fileName?: string;
+                    /** @description Sensor names to include in AndroidSensor. Omit to include all sensors. */
                     sensorTypes?: string[];
                     _csrf?: string;
                 };

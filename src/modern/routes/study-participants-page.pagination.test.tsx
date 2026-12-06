@@ -612,7 +612,7 @@ describe('StudyParticipantsPage pagination', () => {
     ].sort();
     fireEvent.click(screen.getByRole('button', { name: `Download data (${expected.length})` }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'App usage events' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Android usage events' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /^Download$/ }));
     await waitFor(() => expect(downloadRequests).toHaveLength(1));
     expect(downloadRequests[0]?.dataType).toBe('AndroidUsageEvents');

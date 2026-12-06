@@ -18,6 +18,30 @@ function renderCard(androidSettings: Record<string, unknown> | undefined) {
 }
 
 describe('SourceSamplingSummary cadence', () => {
+  test.each(['step_counter', 'light', 'proximity', 'significant_motion', 'tilt_detector', 'screen_orientation'])(
+    'shows %s as recorded on change even if a sampling policy is stored',
+    (sensor) => {
+      const source = `android_sensor_${sensor}`;
+      const { container } = render(
+        <CollectionSourcesPanel
+          setting={{
+            android: {
+              sources: {
+                [source]: {
+                  enabled: true,
+                  sensorPolicy: { samplingRateHz: 17, dutyCycleActiveSeconds: 13, dutyCyclePeriodSeconds: 47 },
+                },
+              },
+            },
+          }}
+        />,
+      );
+      const row = container.querySelector(`[data-collection-source="${source}"]`);
+      expect(row?.textContent).toContain('Recorded when it changes');
+      expect(row?.textContent).not.toMatch(/17 Hz|13s|47s/);
+    },
+  );
+
   test('says the cadence is unconfigured rather than inventing one', () => {
     const { container } = renderCard({});
     expect(screen.getByText('Sampling cadence not configured')).toBeTruthy();
@@ -70,7 +94,9 @@ describe('SourceSamplingSummary per platform', () => {
     );
     const android = container.querySelector('[data-collection-platform="android"]');
     const ios = container.querySelector('[data-collection-platform="ios"]');
-    expect(android?.querySelector('[data-collection-source="android_sensor_light"]')?.textContent).toContain('2 Hz');
+    expect(android?.querySelector('[data-collection-source="android_sensor_light"]')?.textContent).toContain(
+      'Recorded when it changes',
+    );
     expect(android?.querySelector('[data-collection-source^="ios_"]')).toBeNull();
     expect(ios?.querySelector('[data-collection-source="ios_pedometer"]')?.textContent).toContain(
       'Steps in 900 s bins',

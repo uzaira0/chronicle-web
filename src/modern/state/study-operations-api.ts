@@ -1337,7 +1337,7 @@ export const studyOperationsApi = createApi({
     downloadParticipantData: builder.mutation<
       null,
       {
-        // One export type per collection source (the ontology's exportType), plus AppUsageSurvey.
+        // One download per collection table, plus the app usage survey.
         dataType: ParticipantDataType;
         participantIds: SyncExportSelection;
         studyId: string;

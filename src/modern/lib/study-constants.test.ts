@@ -34,7 +34,7 @@ import {
   type StudyModule,
 } from './study-constants';
 
-const CONTRACTS = new Map<string, { permission: string; options: readonly string[] }>(
+const CONTRACTS = new Map<string, { permission: string; options: readonly string[]; table: string | null }>(
   [...ANDROID_COLLECTION_SOURCE_CONTRACTS, ...IOS_COLLECTION_SOURCE_CONTRACTS].map((contract) => [
     contract.id,
     contract,
@@ -115,10 +115,19 @@ describe('offered collection sources, per platform', () => {
     }
   });
 
-  it('gives every source its own export type, and those plus the survey are every participant data type', () => {
-    const exportTypes = ALL_OFFERED.flatMap((source) => (source.exportType ? [source.exportType] : []));
-    expect(new Set(exportTypes).size).toBe(exportTypes.length);
+  it('maps sources to the downloads of their tables and keeps platform downloads separate', () => {
+    const exportTypes = new Set(ALL_OFFERED.flatMap((source) => (source.exportType ? [source.exportType] : [])));
     expect([...exportTypes, 'AppUsageSurvey'].sort()).toEqual([...PARTICIPANT_DATA_TYPES].sort());
+    const androidTypes = new Set(OFFERED_ANDROID_SOURCES.map((source) => source.exportType));
+    expect(OFFERED_IOS_SOURCES.some((source) => androidTypes.has(source.exportType))).toBe(false);
+    for (const [table, type, count] of [
+      ['chronicle_usage_events', 'AndroidUsageEvents', 4],
+      ['android_sensor_data', 'AndroidSensor', 12],
+    ] as const) {
+      const sources = OFFERED_ANDROID_SOURCES.filter((source) => CONTRACTS.get(source.value)?.table === table);
+      expect(sources).toHaveLength(count);
+      expect(new Set(sources.map((source) => source.exportType))).toEqual(new Set([type]));
+    }
     // Only the questionnaire reminders upload no rows of their own.
     expect(ALL_OFFERED.filter((source) => !source.exportType).map((source) => source.value)).toEqual([
       ANDROID_COLLECTION_SOURCE.QUESTIONNAIRE,

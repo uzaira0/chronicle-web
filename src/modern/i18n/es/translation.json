@@ -1114,6 +1114,7 @@
     "description_many": "Descargar datos de {{count}} participantes.",
     "description_one": "Descargar datos de {{id}}.",
     "data_type": "Tipo de datos",
+    "android_usage_contents": "Incluye eventos del ciclo de vida del dispositivo, la clase de actividad y el nombre de usuario. Los campos que el estudio no recopila quedan en blanco.",
     "no_types": "No hay tipos de datos disponibles para las fuentes de recopilación de este estudio.",
     "tud_type": "Tipo de diario de uso del tiempo",
     "start_optional": "Fecha de inicio",
@@ -1258,6 +1259,7 @@
     "move_question_down": "Bajar la pregunta {{number}}"
   },
   "sensors_card": {
+    "on_change": "Se registra cuando cambia",
     "not_configured": "Frecuencia de muestreo no configurada",
     "hz": "{{rate}} Hz",
     "cycle_active": "activos de cada",
@@ -1371,6 +1373,8 @@
       "tiltdetector": "Detector de inclinación"
     },
     "data_type": {
+      "androidusageevents": "Eventos de uso de Android",
+      "androidsensor": "Sensores de Android",
       "appusagesurvey": "Encuesta de uso de las aplicaciones"
     },
     "diagnostic_family": {

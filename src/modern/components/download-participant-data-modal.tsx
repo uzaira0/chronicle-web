@@ -119,7 +119,7 @@ function useDownloadForm({ onClose, participantIds, studyId }: DownloadParticipa
 }
 type DownloadForm = ReturnType<typeof useDownloadForm>;
 
-/** A source's export is named after its source; the others (surveys, the diary) by their own label. */
+/** Shared downloads and surveys use their own labels. */
 function optionLabel(t: Translator['t'], option: DownloadOption): string {
   if (option.value === TUD_TYPE.value) return option.label;
   return option.source
@@ -170,6 +170,9 @@ function DownloadTypeFields({ form }: { form: DownloadForm }) {
           </div>
         ))}
         {form.options.length === 0 && <p className="text-sm text-muted-foreground">{t('download_modal.no_types')}</p>}
+        {form.draft.selectedType === 'AndroidUsageEvents' && (
+          <p className="text-sm text-muted-foreground">{t('download_modal.android_usage_contents')}</p>
+        )}
       </div>
       {form.draft.selectedType === TUD_TYPE.value && (
         <div className="space-y-2">

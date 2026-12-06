@@ -207,7 +207,7 @@ function SourceDetails({ platform, resolved }: { platform: CollectionPlatform; r
             <p className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               {translateCatalog(t, 'privacy_class', privacyClass, privacyClassLabel(privacyClass))}
             </p>
-            <ul className="mt-1.5 grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
               {items.map((entry) => {
                 const summary = settingSummary(t, entry);
                 return (
