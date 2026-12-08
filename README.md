@@ -17,6 +17,7 @@ Chronicle Web uses Bun, TypeScript, and React.
   port 40320 first; from the monorepo root run
   `./gradlew :chronicle-server:test --tests "*PlaywrightBackendServer*" -Dchronicle.playwright.backend=true`.
 - `bun run test:e2e:smoke` verifies that the production bundle mounts and its core shell works in Chromium.
+- `bunx playwright test e2e/visual-regression.spec.ts` compares desktop Chromium, desktop Firefox, and mobile Chrome screenshots using mocked sessions. Install the required browsers with `bunx playwright install chromium-headless-shell firefox`. Append `--update-snapshots=changed` to refresh baselines after an intentional visual change.
 - `bun run check:api-types` regenerates OpenAPI TypeScript types and fails on drift.
 
 ## Configuration

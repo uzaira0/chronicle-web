@@ -14,8 +14,7 @@ if (targetsSelfhost && !process.env.CHRONICLE_PROXY_BASE_URL) {
 }
 const selfhostSpec = '**/selfhost-journey.spec.ts';
 const ignoredSpecs = targetsSelfhost ? [] : [selfhostSpec];
-// Screenshot baselines are versioned only for this project's desktop Chromium environment.
-// Other browser projects still discover every nonvisual spec.
+// Screenshot baselines cover desktop Chromium, desktop Firefox, and mobile Chrome.
 const visualRegressionSpec = '**/visual-regression.spec.ts';
 
 export default defineConfig({
@@ -48,7 +47,6 @@ export default defineConfig({
     },
     {
       name: 'desktop-firefox',
-      testIgnore: [...ignoredSpecs, visualRegressionSpec],
       use: { ...devices['Desktop Firefox'] },
     },
     {
@@ -58,7 +56,6 @@ export default defineConfig({
     },
     {
       name: 'mobile-chrome',
-      testIgnore: [...ignoredSpecs, visualRegressionSpec],
       use: { ...devices['Pixel 5'] },
     },
     {

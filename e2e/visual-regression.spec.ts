@@ -62,7 +62,8 @@ test.beforeEach(async ({ page }) => {
       status: 200,
     });
   });
-
+  // Participant pages in this spec open without a session or access code.
+  await page.route('**/participant-access/session', (route) => route.fulfill({ status: 401 }));
 });
 
 // ---------------------------------------------------------------------------
