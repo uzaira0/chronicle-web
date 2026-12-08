@@ -24,11 +24,13 @@ export class DeviceScope {
     events: UsageEventSpec[] = this.ctx.providers.data.usageEvents(),
     block: (data: DataScope) => Promise<void>,
   ): Promise<void> {
-    const body = events.map((e) => ({
+    const body: components['schemas']['ChronicleData'] = events.map((e) => ({
       '@class': 'com.openlattice.chronicle.android.ChronicleUsageEvent',
       studyId: this.enrollment.studyId,
       participantId: this.enrollment.participantId,
       ...e,
+      usageIdentityVersion: 2,
+      uncertainReread: false,
     }));
     const receipt = await apiPost<UploadReceipt>(
       this.clients.mobile,

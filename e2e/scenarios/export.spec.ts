@@ -46,6 +46,7 @@ function usageEvent(clientEventId: string, timestamp: string, timezone = 'Americ
     applicationLabel: 'Sentinel',
     clientEventId,
     interactionType: 'Move to Foreground',
+    eventType: 1,
     timestamp,
     timezone,
     user: 'e2e-test-user',

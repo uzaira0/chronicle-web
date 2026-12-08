@@ -25,6 +25,7 @@ export interface UsageEventSpec {
   appPackageName: string;
   clientEventId: string;
   interactionType: string;
+  eventType: number;
   timestamp: string;
   timezone: string;
   user: string;
@@ -73,7 +74,7 @@ export class DefaultTestDataProvider implements TestDataProvider {
       model: `TestPhone-${crypto.randomUUID().slice(0, 4)}`,
       manufacturer: 'TestMfg',
       osVersion: '13',
-      randomDeviceId: `dev-${crypto.randomUUID()}`,
+      randomDeviceId: crypto.randomUUID(),
     };
   }
 
@@ -82,6 +83,7 @@ export class DefaultTestDataProvider implements TestDataProvider {
       appPackageName: `com.test.app${i % 5}`,
       clientEventId: crypto.randomUUID(),
       interactionType: 'Move to Foreground',
+      eventType: 1,
       timestamp: new Date(Date.now() - i * 60_000).toISOString(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       user: 'e2e-test-user',
