@@ -59,22 +59,22 @@ function acceleratedDelay(delay: number | undefined): number | undefined {
 
 function accelerateTimers(): void {
   globalThis.setTimeout = Object.assign(
-    (...[handler, delay, ...args]: Parameters<typeof setTimeout>) =>
+    (handler: Parameters<typeof setTimeout>[0], delay?: number, ...args: unknown[]) =>
       originalSetTimeout(handler, acceleratedDelay(delay), ...args),
     originalSetTimeout,
   );
   globalThis.setInterval = Object.assign(
-    (...[handler, delay, ...args]: Parameters<typeof setInterval>) =>
+    (handler: Parameters<typeof setInterval>[0], delay?: number, ...args: unknown[]) =>
       originalSetInterval(handler, acceleratedDelay(delay), ...args),
     originalSetInterval,
   );
   window.setTimeout = Object.assign(
-    (...[handler, delay, ...args]: Parameters<typeof window.setTimeout>) =>
+    (handler: Parameters<typeof window.setTimeout>[0], delay?: number, ...args: unknown[]) =>
       originalWindowSetTimeout.call(window, handler, acceleratedDelay(delay), ...args),
     originalWindowSetTimeout,
   );
   window.setInterval = Object.assign(
-    (...[handler, delay, ...args]: Parameters<typeof window.setInterval>) =>
+    (handler: Parameters<typeof window.setInterval>[0], delay?: number, ...args: unknown[]) =>
       originalWindowSetInterval.call(window, handler, acceleratedDelay(delay), ...args),
     originalWindowSetInterval,
   );

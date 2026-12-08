@@ -1,0 +1,30 @@
+--- a/dist/src/sandbox/ts-config-preprocessor.js
++++ b/dist/src/sandbox/ts-config-preprocessor.js
+@@ -1,4 +1,5 @@
+ import path from 'path';
++import stripJsonComments from 'strip-json-comments';
+ import { tokens, commonTokens } from '@stryker-mutator/api/plugin';
+ /**
+  * A helper class that rewrites `references` and `extends` file paths if they end up falling outside of the sandbox.
+@@ -42,8 +43,7 @@
+             const tsconfigFile = project.files.get(tsconfigFileName);
+             if (tsconfigFile) {
+                 this.log.debug('Rewriting file %s', tsconfigFile);
+-                const { default: ts } = await import('typescript');
+-                const { config } = ts.parseConfigFileTextToJson(tsconfigFileName, await tsconfigFile.readContent());
++                const config = JSON.parse(stripJsonComments(await tsconfigFile.readContent(), { trailingCommas: true }));
+                 if (config) {
+                     await this.rewriteExtends(project, config, tsconfigFileName);
+                     await this.rewriteProjectReferences(project, config, tsconfigFileName);
+@@ -82,10 +82,9 @@
+         }
+     }
+     async rewriteProjectReferences(project, config, originTSConfigFileName) {
+-        const { default: ts } = await import('typescript');
+         if (Array.isArray(config.references)) {
+             for (const reference of config.references) {
+-                const referencePath = ts.resolveProjectReferencePath(reference);
++                const referencePath = reference.path.endsWith('.json') ? reference.path : path.join(reference.path, 'tsconfig.json');
+                 const rewritten = this.tryRewriteReference(referencePath, originTSConfigFileName);
+                 if (rewritten) {
+                     reference.path = rewritten;

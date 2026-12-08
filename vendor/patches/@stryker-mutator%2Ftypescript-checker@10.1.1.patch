@@ -1,0 +1,141 @@
+--- a/dist/src/ts-native/load-typescript-native.js
++++ b/dist/src/ts-native/load-typescript-native.js
+@@ -1,24 +1,7 @@
+-import { createRequire } from 'module';
+-import path from 'path';
+-import { pathToFileURL } from 'url';
+ /**
+- * Loads the (unstable) sync API of the native TypeScript compiler preview (TypeScript 7).
+- * Users are expected to have installed it under the "typescript7" alias:
+- * `npm install --save-dev typescript7@npm:typescript@latest`
++ * Use the installed TypeScript 7 compiler for Stryker's native checker (#6099).
++ * The async transport works under Bun without relying on Node's private pipe handles.
+  */
+-export async function loadTypescriptNative() {
+-    try {
+-        return await import('@typescript/native/unstable/sync');
+-    }
+-    catch {
+-        try {
+-            // Fall back to resolving from the current working directory (the project under test)
+-            const require = createRequire(path.resolve('package.json'));
+-            return (await import(pathToFileURL(require.resolve('typescript/native/unstable/sync')).href));
+-        }
+-        catch {
+-            throw new Error('Could not load the native TypeScript compiler preview (tried to load "typescript/native/unstable/sync"). In order to use "typescriptChecker": { "experimentalNativePreview": true }, please install TypeScript 7 under the "typescript7" alias: `npm install --save-dev typescript7@npm:typescript@latest`');
+-        }
+-    }
++export function loadTypescriptNative() {
++    return import('typescript/unstable/async');
+ }
+-//# sourceMappingURL=load-typescript-native.js.map
+--- a/dist/src/ts-native/native-typescript-compiler.js
++++ b/dist/src/ts-native/native-typescript-compiler.js
+@@ -1,9 +1,9 @@
+ import fs from 'fs';
+ import path from 'path';
+-import ts from 'typescript';
++import stripJsonComments from 'strip-json-comments';
+ import { propertyPath } from '@stryker-mutator/util';
+ import { tokens, commonTokens } from '@stryker-mutator/api/plugin';
+-import { determineBuildModeEnabled, overrideOptions, retrieveReferencedProjects, toPosixFileName, } from '../tsconfig-helpers.js';
++import { overrideOptions, toPosixFileName, } from '../tsconfig-helpers.js';
+ import * as pluginTokens from '../plugin-tokens.js';
+ import { loadTypescriptNative } from './load-typescript-native.js';
+ import { diagnosticCategoryError, toNativeDiagnostic, } from './native-diagnostic.js';
+@@ -33,28 +33,20 @@
+      */
+     async init() {
+         this.guardTSConfigFileExists();
+-        this.guardNoProjectReferences();
++        const config = JSON.parse(stripJsonComments(
++            await fs.promises.readFile(this.tsconfigFile, 'utf-8'), { trailingCommas: true },
++        ));
++        if ('references' in config) {
++            throw new Error('Project references are not supported by the native mutation checker.');
++        }
+         const { API } = await loadTypescriptNative();
+         this.api = new API({
+             fs: this.fs.tsFileSystem,
+             cwd: process.cwd(),
+         });
+-        await this.#adjustTSConfigFile();
++        await this.fs.markProjectFile(this.tsconfigFile, overrideOptions({ config }, false));
+         this.log.debug('Started the native TypeScript compiler on project "%s"', this.tsconfigFile);
+         return this.checkSnapshot();
+-    }
+-    async #adjustTSConfigFile(fileName = this.options.tsconfigFile) {
+-        const parsedConfig = ts.parseConfigFileTextToJson(toPosixFileName(fileName), await fs.promises.readFile(fileName, 'utf-8'));
+-        if (parsedConfig.error) {
+-            return; // let the ts compiler deal with this error
+-        }
+-        else {
+-            for (const referencedProject of retrieveReferencedProjects(parsedConfig, path.dirname(fileName))) {
+-                await this.#adjustTSConfigFile(referencedProject);
+-            }
+-            const options = overrideOptions(parsedConfig, /*buildMode*/ false);
+-            await this.fs.markProjectFile(fileName, options);
+-        }
+     }
+     /**
+      * Type checks the project with the provided mutants applied (and previous mutants reverted)
+@@ -74,10 +66,10 @@
+         return this.fs.projectFiles.has(toPosixFileName(path.resolve(fileName)));
+     }
+     dispose() {
+-        this.api?.close();
++        return this.api?.close();
+     }
+     async checkSnapshot(changedFiles) {
+-        const snapshot = this.api.updateSnapshot({
++        const snapshot = await this.api.updateSnapshot({
+             openProject: this.tsconfigFile,
+             fileChanges: changedFiles && { changed: changedFiles },
+         });
+@@ -85,18 +77,18 @@
+             const diagnostics = [];
+             for (const project of snapshot.getProjects()) {
+                 await Promise.all(project.rootFiles.map((rootFile) => this.fs.markProjectFile(rootFile)));
+-                diagnostics.push(...[
+-                    ...project.program.getConfigFileParsingDiagnostics(),
+-                    ...project.program.getSyntacticDiagnostics(),
+-                    ...project.program.getSemanticDiagnostics(),
+-                ]
++                diagnostics.push(...(await Promise.all([
++                    project.program.getConfigFileParsingDiagnostics(),
++                    project.program.getSyntacticDiagnostics(),
++                    project.program.getSemanticDiagnostics(),
++                ])).flat()
+                     .filter((diagnostic) => diagnostic.category === diagnosticCategoryError)
+                     .map((diagnostic) => toNativeDiagnostic(diagnostic, this.fs.getPositionConverter(diagnostic.fileName))));
+             }
+             return diagnostics;
+         }
+         finally {
+-            snapshot.dispose();
++            await snapshot.dispose();
+         }
+     }
+     guardTSConfigFileExists() {
+@@ -104,10 +96,5 @@
+             throw new Error(`The tsconfig file does not exist at: "${path.resolve(this.tsconfigFile)}". Please configure the tsconfig file in your stryker.conf file using "${propertyPath()('tsconfigFile')}"`);
+         }
+     }
+-    guardNoProjectReferences() {
+-        if (determineBuildModeEnabled(this.tsconfigFile)) {
+-            throw new Error(`Project references (in "${this.tsconfigFile}") are not (yet) supported in combination with "typescriptChecker": { "experimentalNativePreview": true }. Please configure a tsconfig file without "references", or disable the native preview.`);
+-        }
+-    }
+ }
+ //# sourceMappingURL=native-typescript-compiler.js.map
+--- a/dist/src/ts-native/native-typescript-checker.js
++++ b/dist/src/ts-native/native-typescript-checker.js
+@@ -59,7 +59,7 @@
+         return Promise.resolve(groups);
+     }
+     dispose() {
+-        this.tsCompiler.dispose();
++        return this.tsCompiler.dispose();
+     }
+     async checkSingle(mutant) {
+         if (!this.tsCompiler.isProjectFile(mutant.fileName)) {

@@ -1,2 +1,4 @@
-src/modern/types/chronicle-api.generated.ts openapi-typescript output (bun run generate:api-types): type declarations only, erased at compile time, so no coverage report can list it
+src/modern/types/chronicle-api.generated.ts openapi-typesafe output (bun run generate:api-types): type declarations only, erased at compile time, so no coverage report can list it
 src/modern/components/study-form/types.ts study form type declarations only (no runtime statements), erased at compile time, so no coverage report can list it
+lint/*/cases/** inputs exercised by the lint fixture checks
+playwright*.config.ts browser test runner configuration exercised by the Web E2E gate

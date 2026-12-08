@@ -4,8 +4,6 @@ import postcss from 'postcss';
 const config = {
   entry: [
     'src/modern/main.tsx!',
-    // This generator supplies the translation catalog shipped by the application.
-    'scripts/i18n-sync-catalog.ts!',
     // Test files are entrypoints, not ignored: this makes their imports count as
     // real usage, so test-only modules (zod-schemas, etc.)
     // and test-only dependencies (@testing-library/react, happy-dom, zod) are
@@ -54,6 +52,8 @@ const config = {
     // Mutation testing tooling, invoked only via the `test:mutate` script /
     // stryker.config.json.
     '@stryker-mutator/*',
+    // Imported by the patched Stryker native checker in vendor/patches.
+    'strip-json-comments',
     // happy-dom is the peer of @happy-dom/global-registrator (imported by the
     // Bun test preload src/modern/test/setup-dom.ts); not imported directly.
     'happy-dom',

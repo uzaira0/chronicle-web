@@ -34,7 +34,7 @@ let reloadedTo: string[];
 let responseStatus: number;
 let responseIdleDeadline: string;
 let responseDate: string;
-let logoutActions: number;
+let logoutActions = 0;
 let onLocked: (() => void) | undefined;
 let csrfHeaders: (string | null)[];
 

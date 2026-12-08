@@ -25,7 +25,8 @@ beforeEach(() => storeParticipantSessionContext(portalSession));
 afterEach(() => {
   window.sessionStorage.clear();
   globalThis.fetch = originalFetch;
-  process.env.TZ = originalTz;
+  if (originalTz === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTz;
   setSystemTime();
 });
 

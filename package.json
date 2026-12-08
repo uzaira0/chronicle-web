@@ -27,10 +27,10 @@
   },
   "license": "GPL-3.0-or-later",
   "engines": {
-    "bun": "1.4.4"
+    "bun": "1.4.5"
   },
   "dependencies": {
-    "@babel/runtime": "^7.29.2",
+    "@babel/runtime": "8.1.3",
     "@eqds/css": "file:vendor/equal/packages/css",
     "@eqds/icons": "file:vendor/equal/packages/icons",
     "@eqds/tokens": "file:vendor/equal/packages/tokens",
@@ -50,37 +50,38 @@
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
-    "@ast-grep/cli": "0.51.0",
+    "@ast-grep/cli": "0.51.3",
     "@axe-core/playwright": "^4.11.1",
     "@biomejs/biome": "^2.4.10",
     "@happy-dom/global-registrator": "^21.0.4",
     "@playwright/test": "^1.56.1",
     "@redocly/openapi-core": "1.34.22",
-    "@shadcn/lint": "^0.2.0",
-    "@stryker-mutator/core": "^9.6.0",
-    "@stryker-mutator/typescript-checker": "^9.6.0",
+    "@shadcn/lint": "^0.2.5",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/typescript-checker": "10.1.1",
     "@tailwindcss/postcss": "^4.2.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.2",
-    "@types/node": "24.10.1",
+    "@types/node": "26.6.6",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "axe-core": "~4.14.0",
     "bun-plugin-tailwind": "^0.1.2",
-    "bun-types": "1.4.4",
-    "eslint": "^10.8.0",
+    "bun-types": "1.4.5",
     "fast-check": "^4.6.0",
     "happy-dom": "^21.0.4",
     "knip": "^6.12.0",
-    "openapi-typescript": "^7.13.0",
+    "openapi-typesafe": "1.0.0-rc.16",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "postcss": "^8.5.23",
+    "strip-json-comments": "^5.0.3",
     "tailwindcss": "^4.2.1",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.61.0",
-    "zod": "^4.6.7",
-    "postcss": "^8.5.23"
+    "typescript": "7.0.2",
+    "zod": "^4.6.7"
   },
   "overrides": {
-    "qs": "~6.16.1",
+    "qs": "~6.17.0",
     "fast-uri": "^4.2.3",
     "minimatch": "11.0.9"
   },
@@ -88,8 +89,8 @@
     "build": "bun ./scripts/build-modern.ts",
     "check": "bun run typecheck && bun run lint:types && bun run lint:design && bun run biome:check && bun run lint:ast && bun run test:e2e-dsl && bun run i18n:lint && bun run check:api-types && bun run check:domain-contracts",
     "lint:ast": "ast-grep scan -c sgconfig.yml e2e/",
-    "lint:types": "eslint src/modern e2e scripts",
-    "lint:design": "eslint --config eslint.shadcn.mjs src/modern --max-warnings 0",
+    "lint:types": "oxlint --type-aware --deny-warnings src/modern e2e scripts",
+    "lint:design": "oxlint --config oxlint.design.json --deny-warnings src/modern",
     "test:e2e-dsl": "bun test e2e/dsl/",
     "clean": "bun -e \"require('node:fs').rmSync('dist', {recursive:true, force:true})\"",
     "dev": "bun ./scripts/dev-local.ts",
@@ -111,8 +112,8 @@
     "test:mutate": "bunx stryker run",
     "dead-code": "bunx knip",
     "check:domain-contracts": "bun ./scripts/check-domain-contracts.ts",
-    "generate:api-types": "bunx openapi-typescript ../chronicle-api/chronicle.yaml -o src/modern/types/chronicle-api.generated.ts",
-    "check:api-types": "bunx openapi-typescript ../chronicle-api/chronicle.yaml | diff -u src/modern/types/chronicle-api.generated.ts - >/dev/null || (echo 'chronicle-api.generated.ts is stale: run bun run generate:api-types' >&2; exit 1)",
+    "generate:api-types": "bunx openapi-typesafe ../chronicle-api/chronicle.yaml -o src/modern/types/chronicle-api.generated.ts",
+    "check:api-types": "bunx openapi-typesafe ../chronicle-api/chronicle.yaml | diff -u src/modern/types/chronicle-api.generated.ts - >/dev/null || (echo 'chronicle-api.generated.ts is stale: run bun run generate:api-types' >&2; exit 1)",
     "typecheck": "bun run typecheck:app && bun run typecheck:scripts",
     "typecheck:app": "tsc -p tsconfig.app.json --noEmit",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json --noEmit",
@@ -123,6 +124,8 @@
     "i18n:lint": "ast-grep scan src/modern"
   },
   "patchedDependencies": {
-    "@redocly/openapi-core@1.34.22": "vendor/patches/@redocly%2Fopenapi-core@1.34.22.patch"
+    "@redocly/openapi-core@1.34.22": "vendor/patches/@redocly%2Fopenapi-core@1.34.22.patch",
+    "@stryker-mutator/core@10.1.1": "vendor/patches/@stryker-mutator%2Fcore@10.1.1.patch",
+    "@stryker-mutator/typescript-checker@10.1.1": "vendor/patches/@stryker-mutator%2Ftypescript-checker@10.1.1.patch"
   }
 }

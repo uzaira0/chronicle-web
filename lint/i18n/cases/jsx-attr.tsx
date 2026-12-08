@@ -16,7 +16,7 @@ export function Cases({ t, label }: { t: (k: string) => string; label: string })
       <input aria-description="Your participant id" />{/* FIRE: web-i18n-jsx-attr */}
       <section aria-roledescription="Study card" />{/* FIRE: web-i18n-jsx-attr */}
       <div aria-valuetext="Half done" />{/* FIRE: web-i18n-jsx-attr */}
-      <div title="Multi-line tag" {/* FIRE: web-i18n-jsx-attr */}
+      <div title={'Multi-line tag' /* FIRE: web-i18n-jsx-attr */}
         role="note"
       />
       <button title={'Close dialog'} type="button" />{/* FIRE: web-i18n-jsx-attr */}
