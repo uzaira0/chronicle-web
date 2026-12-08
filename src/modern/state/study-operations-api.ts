@@ -7,10 +7,8 @@ import {
 } from '@reduxjs/toolkit/query/react';
 import {
   ANDROID_COLLECTION_SOURCES,
-  type AndroidCollectionSource,
   IDEMPOTENCY_KEY_HEADER,
   IOS_COLLECTION_SOURCES,
-  type IosCollectionSource,
   PARTICIPANT_FORM_DATE_HEADER,
   PARTICIPATION_STATUS,
   PARTICIPATION_STATUSES,
@@ -38,9 +36,14 @@ import {
 } from '@/lib/participant-access';
 import type { StudyParticipantPolicySetting } from '@/lib/participant-policy';
 import { anySignal, REQUEST_TIMEOUT_MS, timeoutSignal } from '@/lib/request-timeout';
-import type { StoredSourceSetting, WithdrawalMode } from '@/lib/study-constants';
+import type {
+  AndroidCollectionSource,
+  IosCollectionSource,
+  StoredSourceSetting,
+  WithdrawalMode,
+} from '@/lib/study-constants';
 import type { SyncExportSelection } from '@/lib/sync-export-selection';
-import type { components } from '@/types/chronicle-api.generated';
+import type { components, operations } from '@/types/chronicle-api.generated';
 import {
   consumeUserActivity,
   expireSession,
@@ -259,6 +262,9 @@ const API_KEY_SCOPE_PERMISSIONS: [ApiKeyScope, string[]][] = [
 
 /** Researcher API key metadata (backend `ApiKeyInfo`); the raw key is never listed. */
 export type ApiKeyInfo = components['schemas']['ApiKeyInfo'];
+type EnrolledDeviceKeyQuery = Required<
+  Pick<NonNullable<operations['listApiKeys']['parameters']['query']>, 'participantId'>
+>;
 
 /** Backend `ApiKeyCreateResponse`: `rawKey` is returned this once and never again. */
 type ApiKeyCreateResponse = components['schemas']['ApiKeyCreateResponse'];
@@ -1000,6 +1006,15 @@ export const studyOperationsApi = createApi({
       queryFn: (studyId, _api, _extra, baseQuery) =>
         readAllRows<ApiKeyInfo[]>(baseQuery, `/study/${encodeURIComponent(studyId)}/api-keys`, 500),
     }),
+    listEnrolledDeviceKeys: builder.query<ApiKeyInfo[], { studyId: string } & EnrolledDeviceKeyQuery>({
+      providesTags: (_result, _error, { studyId }) => [{ id: studyId, type: 'ApiKeys' }],
+      queryFn: ({ studyId, participantId }, _api, _extra, baseQuery) =>
+        readAllRows<ApiKeyInfo[]>(
+          baseQuery,
+          `/study/${encodeURIComponent(studyId)}/api-keys?${new URLSearchParams({ participantId })}`,
+          500,
+        ),
+    }),
     createStudyApiKey: builder.mutation<
       ApiKeyCreateResponse,
       { expiresInDays: number; name: string; scope: ApiKeyScope; studyId: string; idempotencyKey: string }
@@ -1600,6 +1615,7 @@ export const {
   useCreateQuestionnaireMutation,
   useCreateStudyApiKeyMutation,
   useGetStudyApiKeyScopesQuery,
+  useListEnrolledDeviceKeysQuery,
   useListStudyApiKeysQuery,
   useRevokeStudyApiKeyMutation,
   useDeleteQuestionnaireMutation,

@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { Provider } from 'react-redux';
 import { PARTICIPANT_ALREADY_REGISTERED_CODE } from '@/generated/chronicle-contracts';
 import english from '@/i18n/en/translation.json';
+import { routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
 import { LARGE_TRIAL_CA_PEM, TRIAL_CA_PARAMETER, TRIAL_CA_PEM } from '@/test/trial-ca';
 
@@ -42,6 +43,7 @@ function serverWithLiveCode(live: string | null) {
   globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const method = init?.method ?? 'GET';
+    if (url.includes('/api-keys?')) return Promise.resolve(Response.json([]));
     requests.push(`${method} ${url.slice(url.indexOf('/participant/'))}`);
     if (method === 'GET' && url.endsWith('/enrollment-code')) {
       return Promise.resolve(
@@ -63,6 +65,35 @@ function shownCode(): string | null {
 }
 
 describe('QrEnrollmentModal keeps the link already sent', () => {
+  test('shows the active device and lets the researcher end it while keeping the invitation', async () => {
+    Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://public-study.example.org' });
+    const deviceId = '10000000-0000-4000-8000-000000000007';
+    const keyId = 'mobile-key-7';
+    let ended = false;
+    const studyPath = `/chronicle/api/web/study/${STUDY}`;
+    globalThis.fetch = routeFetch({
+      [`GET ${studyPath}/participant/participant-7/enrollment-code`]: () => Response.json({ accessCode: LIVE_CODE }),
+      'POST /chronicle/api/web/authorizations': () => Response.json([{ permissions: { READ: true, WRITE: true } }]),
+      [`GET ${studyPath}/api-keys`]: () =>
+        Response.json(ended ? [] : [{ keyId, participantId: 'participant-7', randomDeviceId: deviceId }]),
+      [`DELETE ${studyPath}/api-keys/${keyId}`]: () => {
+        ended = true;
+        return Response.json({});
+      },
+    });
+    renderModal({ onClose: () => undefined, participantId: 'participant-7', studyId: STUDY });
+
+    expect(await screen.findByText('This participant ID already has an enrolled device.')).toBeTruthy();
+    expect(screen.getByText(deviceId)).toBeTruthy();
+    await waitFor(() => expect(shownCode()).toBe(LIVE_CODE));
+    fireEvent.click(await screen.findByRole('button', { name: 'End device enrollment' }));
+    expect(ended).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'End enrollment' }));
+    await waitFor(() => expect(screen.queryByText(deviceId)).toBeNull());
+    expect(ended).toBe(true);
+    expect(shownCode()).toBe(LIVE_CODE);
+  });
+
   test('shows the live link and replaces it only on the action that says so', async () => {
     Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://public-study.example.org' });
     const requests = serverWithLiveCode(LIVE_CODE);
@@ -129,11 +160,11 @@ describe('QrEnrollmentModal with a typed participant id', () => {
     const requests: string[] = [];
     const studyPath = `/study/${STUDY}`;
     globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input instanceof Request ? input : new URL(String(input), 'http://localhost'), init);
-      const path = request.url.slice(request.url.indexOf(studyPath) + studyPath.length);
+      const request = new Request(input, init);
+      const path = new URL(request.url).pathname.slice(studyPath.length + '/chronicle/api/web'.length);
+      if (path === '/api-keys') return Promise.resolve(Response.json([]));
       requests.push(`${request.method} ${path}`);
-      if (request.method === 'POST' && path === '/participant')
-        return Promise.resolve(registrationResponse(registerStatus));
+      if (path === '/participant') return Promise.resolve(registrationResponse(registerStatus));
       if (path.endsWith('/enrollment-code'))
         return Promise.resolve(live ? Response.json({ accessCode: live }) : new Response('', { status: 404 }));
       return Promise.resolve(Response.json({ accessCode: ACCESS_CODE }));
@@ -356,7 +387,7 @@ describe('QrEnrollmentModal public enrollment link', () => {
     );
     const link = new URL(displayedLink.textContent ?? '');
 
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     expect(link.protocol).toBe('https:');
     expect(link.pathname).toBe('/chronicle/enroll');
     expect(link.searchParams.has('accessCode')).toBe(false);
@@ -403,7 +434,9 @@ describe('QrEnrollmentModal public enrollment link', () => {
   test('maps fetch failures to a fixed message and keeps link issuance retryable', async () => {
     Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://public-study.example.org' });
     let calls = 0;
-    globalThis.fetch = mock(() => {
+    globalThis.fetch = mock((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('/api-keys?')) return Promise.resolve(Response.json([]));
       calls += 1;
       if (calls === 1) return Promise.reject(new TypeError('W20_QR_NETWORK_SENTINEL'));
       return Promise.resolve(new Response(JSON.stringify({ accessCode: ACCESS_CODE }), { status: 200 }));

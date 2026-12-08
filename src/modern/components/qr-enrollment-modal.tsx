@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { AsyncConfirmDialog } from '@/components/async-confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -16,9 +17,12 @@ import {
   PARTICIPANT_ID_RULE,
 } from '@/lib/participant-links';
 import {
+  useGetStudyApiKeyScopesQuery,
   useIssueParticipantAccessCodeMutation,
+  useListEnrolledDeviceKeysQuery,
   useLookupLiveEnrollmentCodeMutation,
   useRegisterParticipantMutation,
+  useRevokeStudyApiKeyMutation,
 } from '@/state/study-operations-api';
 
 // Version 40 at L correction holds at most 2,953 bytes. Invitation URLs are ASCII-escaped.
@@ -142,6 +146,57 @@ function TypedParticipantIdField({
           {t('participants.new_id_invalid')}
         </p>
       )}
+    </div>
+  );
+}
+
+function EnrolledDevices({ studyId, participantId }: { studyId: string; participantId: string }) {
+  const { t } = useTranslator();
+  const { currentData: keys } = useListEnrolledDeviceKeysQuery(
+    { studyId, participantId },
+    { pollingInterval: 30_000, refetchOnFocus: true },
+  );
+  const devices = Array.isArray(keys) ? keys : [];
+  const { currentData: scopes } = useGetStudyApiKeyScopesQuery(studyId, { skip: devices.length === 0 });
+  const [endEnrollment] = useRevokeStudyApiKeyMutation();
+  const [target, setTarget] = useState<string | null>(null);
+  if (!devices.length) return null;
+  const canEnd = scopes?.includes('WRITE') === true;
+  return (
+    <div className="space-y-2 rounded-md border border-warning bg-warning-bg p-3">
+      <h3 className="text-sm font-semibold">{t('qr_modal.device_already_enrolled')}</h3>
+      <ul className="space-y-2">
+        {devices.map((device) => (
+          <li className="flex flex-wrap items-center gap-2" key={device.keyId}>
+            <code className="min-w-0 break-all text-xs" translate="no">
+              {device.randomDeviceId}
+            </code>
+            {canEnd && (
+              <Button onClick={() => setTarget(device.keyId)} size="sm" type="button" variant="outline">
+                {t('qr_modal.end_device_enrollment')}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <AsyncConfirmDialog
+        allowed={canEnd}
+        destructive
+        open={target !== null}
+        onClose={() => setTarget(null)}
+        title={t('qr_modal.end_device_title')}
+        description={t('qr_modal.end_device_description')}
+        confirmLabel={t('qr_modal.confirm_end_enrollment')}
+        pendingLabel={t('qr_modal.ending_enrollment')}
+        failureMessage={t('qr_modal.end_enrollment_failed')}
+        onConfirm={async () => {
+          if (target !== null) await endEnrollment({ studyId, keyId: target }).unwrap();
+        }}
+      >
+        <code className="block break-all text-xs" translate="no">
+          {devices.find((device) => device.keyId === target)?.randomDeviceId}
+        </code>
+      </AsyncConfirmDialog>
     </div>
   );
 }
@@ -305,6 +360,10 @@ export function QrEnrollmentModal({
               registeredParticipantIds={registeredParticipantIds}
               value={participantId}
             />
+          )}
+
+          {idKind === 'registered' && link && (
+            <EnrolledDevices key={typedId} participantId={typedId} studyId={studyId} />
           )}
 
           <div className="space-y-1.5">
