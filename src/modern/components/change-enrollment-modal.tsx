@@ -4,12 +4,17 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import type { ParticipationStatus } from '@/generated/chronicle-contracts';
+import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import { statusLabel, useTranslator } from '@/i18n';
-import { getErrorMessage } from '@/lib/errors';
-import { canChangeEnrollment, ENROLLMENT_TRANSITIONS, getStatusVariant } from '@/lib/participant-status';
+import { getErrorMessage, isParticipantWithdrawn } from '@/lib/errors';
+import { enrollmentTransitions, getStatusVariant } from '@/lib/participant-status';
 import { useEditorDismissal } from '@/lib/use-confirm-leave';
-import { type Participant, useUpdateParticipationStatusMutation } from '@/state/study-operations-api';
+import { statusIfMatch } from '@/state/settings-revision';
+import {
+  type Participant,
+  useUpdateParticipationStatusMutation,
+  type WritableParticipationStatus,
+} from '@/state/study-operations-api';
 
 type ChangeEnrollmentModalProps = {
   onClose: () => void;
@@ -19,8 +24,8 @@ type ChangeEnrollmentModalProps = {
 
 function useEnrollmentChange({ onClose, participant, studyId }: ChangeEnrollmentModalProps) {
   const [updateStatus, { isLoading }] = useUpdateParticipationStatusMutation();
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<ParticipationStatus | null>(null);
+  const [failure, setFailure] = useState<{ message: string; withdrawn: boolean } | null>(null);
+  const [success, setSuccess] = useState<WritableParticipationStatus | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { t } = useTranslator();
 
@@ -32,32 +37,36 @@ function useEnrollmentChange({ onClose, participant, studyId }: ChangeEnrollment
   );
 
   const currentStatus = participant.participationStatus;
-  const canChange = canChangeEnrollment(participant);
-  const transitions = ENROLLMENT_TRANSITIONS[currentStatus];
+  const ifMatch = statusIfMatch(participant.statusRevision);
+  const transitions = failure?.withdrawn ? [] : enrollmentTransitions(participant);
 
-  const handleChange = async (targetStatus: ParticipationStatus) => {
-    if (!canChange) return;
-    setError(null);
+  const handleChange = async (targetStatus: WritableParticipationStatus) => {
+    if (!ifMatch || !transitions.some(({ target }) => target === targetStatus)) return;
+    setFailure(null);
     try {
       await updateStatus({
         participantId: participant.participantId,
         status: targetStatus,
-        statusRevision: participant.statusRevision ?? 0,
+        ifMatch,
         studyId,
       }).unwrap();
       setSuccess(targetStatus);
       timerRef.current = setTimeout(onClose, 1200);
     } catch (err) {
-      setError(getErrorMessage(err, t('change_enrollment.update_failed')));
+      const withdrawn = isParticipantWithdrawn(err);
+      const message = withdrawn
+        ? t('change_enrollment.unavailable')
+        : getErrorMessage(err, t('change_enrollment.update_failed'));
+      setFailure({ message, withdrawn });
     }
   };
 
   return {
     currentStatus,
-    canChange,
+    canSubmit: !!ifMatch && !isLoading,
     transitions,
     handleChange,
-    error,
+    error: failure?.message,
     success,
     isLoading,
   };
@@ -95,17 +104,16 @@ export function ChangeEnrollmentModal(props: ChangeEnrollmentModalProps) {
             </div>
           ) : (
             <>
-              {change.canChange &&
-                change.transitions.map((transition) => (
-                  <p
-                    className="text-sm text-muted-foreground"
-                    id={`${consequenceId}-${transition.target}`}
-                    key={transition.target}
-                  >
-                    {t(transition.consequenceKey, { id: participant.participantId })}
-                  </p>
-                ))}
-              {!change.canChange && (
+              {change.transitions.map((transition) => (
+                <p
+                  className="text-sm text-muted-foreground"
+                  id={`${consequenceId}-${transition.target}`}
+                  key={transition.target}
+                >
+                  {t(transition.consequenceKey, { id: participant.participantId })}
+                </p>
+              ))}
+              {!primary && !change.error && change.currentStatus !== PARTICIPATION_STATUS.UNKNOWN && (
                 <p className="text-sm text-muted-foreground">{t('change_enrollment.unavailable')}</p>
               )}
               {change.error && (
@@ -117,30 +125,31 @@ export function ChangeEnrollmentModal(props: ChangeEnrollmentModalProps) {
                 <Button disabled={change.isLoading} onClick={dismiss} variant="ghost">
                   {t('common.cancel')}
                 </Button>
-                {change.canChange &&
-                  secondary.map((transition) => (
-                    <Button
-                      aria-describedby={`${consequenceId}-${transition.target}`}
-                      disabled={change.isLoading}
-                      key={transition.target}
-                      onClick={() => {
-                        void change.handleChange(transition.target);
-                      }}
-                      variant="outline"
-                    >
-                      {t(transition.actionKey)}
-                    </Button>
-                  ))}
-                <Button
-                  aria-describedby={change.canChange ? `${consequenceId}-${primary.target}` : undefined}
-                  disabled={change.isLoading || !change.canChange}
-                  onClick={() => {
-                    void change.handleChange(primary.target);
-                  }}
-                >
-                  {change.isLoading && <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin" />}
-                  {t(primary.actionKey)}
-                </Button>
+                {secondary.map((transition) => (
+                  <Button
+                    aria-describedby={`${consequenceId}-${transition.target}`}
+                    disabled={!change.canSubmit}
+                    key={transition.target}
+                    onClick={() => {
+                      void change.handleChange(transition.target);
+                    }}
+                    variant="outline"
+                  >
+                    {t(transition.actionKey)}
+                  </Button>
+                ))}
+                {primary && (
+                  <Button
+                    aria-describedby={`${consequenceId}-${primary.target}`}
+                    disabled={!change.canSubmit}
+                    onClick={() => {
+                      void change.handleChange(primary.target);
+                    }}
+                  >
+                    {change.isLoading && <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin" />}
+                    {t(primary.actionKey)}
+                  </Button>
+                )}
               </div>
             </>
           )}

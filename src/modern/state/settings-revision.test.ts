@@ -5,8 +5,10 @@ import {
   isConditionalWriteFailure,
   isSettingsConflict,
   knownSettingsRevision,
+  readStrongRevision,
   rememberSettingsRevision,
   StudySettingsConflictError,
+  statusIfMatch,
 } from './settings-revision';
 
 describe('settings revision', () => {
@@ -22,11 +24,27 @@ describe('settings revision', () => {
     expect(knownSettingsRevision('s2')).toBe('"3"');
   });
 
-  it('keeps the previous revision when a response carries none', () => {
+  it('preserves strong tags verbatim and refuses weak, wildcard, multiple and bare revisions', () => {
+    for (const tag of ['"113"', '"113-gzip"', `"${'a'.repeat(64)}-gzip"`]) {
+      expect(readStrongRevision(new Headers({ etag: tag }))).toBe(tag);
+    }
+    for (const tag of ['W/"113"', '*', '113', '"113", "114"', '']) {
+      expect(readStrongRevision(new Headers({ etag: tag }))).toBeUndefined();
+    }
+  });
+
+  it('quotes only observed, exactly representable participant revisions', () => {
+    expect(statusIfMatch(0)).toBe('"0"');
+    for (const value of [undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(statusIfMatch(value)).toBeUndefined();
+    }
+  });
+
+  it('discards a previous revision when the next snapshot carries none', () => {
     rememberSettingsRevision('s3', new Headers({ etag: '"1"' }));
     rememberSettingsRevision('s3', new Headers());
     rememberSettingsRevision('s3', null);
-    expect(knownSettingsRevision('s3')).toBe('"1"');
+    expect(knownSettingsRevision('s3')).toBeUndefined();
   });
 
   it('forgets a revision after a conflict', () => {

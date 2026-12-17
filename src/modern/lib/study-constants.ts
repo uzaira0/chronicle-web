@@ -768,6 +768,7 @@ const ANDROID_UPLOAD_ISSUE_LABELS: Record<keyof typeof ANDROID_UPLOAD_ISSUE_CATE
   APP_CRASH_NATIVE: 'Native app crash',
   APP_ANR: 'App not responding',
   SAMPLE_QUARANTINED: 'Sample quarantined',
+  USAGE_HISTORY_EXPIRED: 'Usage coverage unknown',
   LOCAL_BUFFER_OVERFLOW: 'Local buffer full',
   LOCAL_REQUEUE_OVERFLOW: 'Local retry buffer full',
   LOCAL_WRITE_FAILED: 'Local write failed',

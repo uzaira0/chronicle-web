@@ -150,7 +150,7 @@ describe('LoginPage', () => {
     submitPassword('wrong-password');
 
     await waitFor(() => {
-      expect(screen.getByText('Too many sign-in attempts. Wait a minute before trying again.')).toBeTruthy();
+      expect(screen.getByText('Too many sign-in attempts. Please try again later.')).toBeTruthy();
     });
     expect(screen.queryByText('DASHBOARD')).toBeNull();
   });

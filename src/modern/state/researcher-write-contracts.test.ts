@@ -2,6 +2,8 @@ import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { waitFor } from '@testing-library/react';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
+import type { components, operations } from '@/types/chronicle-api.generated';
+import { requireSettingsRevision, statusIfMatch } from './settings-revision';
 import { studyOperationsApi } from './study-operations-api';
 
 const originalFetch = globalThis.fetch;
@@ -210,7 +212,8 @@ test.each(['updateStudySettings', 'setStudyLimits', 'updateStudy'] as const)(
     const app = store();
     const e = studyOperationsApi.endpoints;
     const audit: unknown[] = [];
-    const recordChange = () => {
+    const recordChange = (request: Request) => {
+      expect(request.headers.get('If-Match')).toBe('"4-gzip"');
       audit.push({ id: `change-${audit.length}`, settingKey: 'Notifications' });
       return Response.json({});
     };
@@ -225,13 +228,13 @@ test.each(['updateStudySettings', 'setStudyLimits', 'updateStudy'] as const)(
     await view;
     expect(entries()).toEqual([]);
 
+    const revision = { studyId: 'study', ifMatch: '"4-gzip"' };
     const writes = {
-      setStudyLimits: () => app.dispatch(e.setStudyLimits.initiate({ limits: {}, studyId: 'study' })).unwrap(),
-      updateStudy: () =>
-        app.dispatch(e.updateStudy.initiate({ study: { title: 'Renamed' }, studyId: 'study' })).unwrap(),
+      setStudyLimits: () => app.dispatch(e.setStudyLimits.initiate({ limits: {}, ...revision })).unwrap(),
+      updateStudy: () => app.dispatch(e.updateStudy.initiate({ study: { title: 'Renamed' }, ...revision })).unwrap(),
       updateStudySettings: () =>
         app
-          .dispatch(e.updateStudySettings.initiate({ setting: {}, settingType: 'Notifications', studyId: 'study' }))
+          .dispatch(e.updateStudySettings.initiate({ setting: {}, settingType: 'Notifications', ...revision }))
           .unwrap(),
     };
     await writes[write]();
@@ -239,6 +242,62 @@ test.each(['updateStudySettings', 'setStudyLimits', 'updateStudy'] as const)(
     view.unsubscribe();
   },
 );
+
+test('registration sends a writable status and participant reads retain derived statuses', async () => {
+  type Registration = operations['registerParticipant']['requestBody']['content']['application/json'];
+  const expected = {
+    participantId: 'p1',
+    candidate: { id: '00000000-0000-0000-0000-000000000000' },
+    participationStatus: 'ENROLLED',
+  } satisfies Registration;
+  const readOnly = [
+    'ERASED',
+    'UNKNOWN',
+  ] as const satisfies readonly components['schemas']['Participant']['participationStatus'][];
+  // @ts-expect-error ERASED is derived on reads.
+  const erased: Registration = { ...expected, participationStatus: readOnly[0] };
+  // @ts-expect-error UNKNOWN is a read fallback.
+  const unknown: Registration = { ...expected, participationStatus: readOnly[1] };
+  const app = store();
+  const id = '11111111-1111-4111-8111-111111111111';
+  globalThis.fetch = routeFetch({
+    'POST /chronicle/api/web/study/study/participant': async (request) => {
+      expect(await request.json()).toEqual(expected);
+      return Response.json(id);
+    },
+    'GET /chronicle/api/web/study/study/participants': () =>
+      Response.json([erased, { ...unknown, participantId: 'p2' }]),
+  });
+  const endpoints = studyOperationsApi.endpoints;
+  const write = endpoints.registerParticipant.initiate({ participantId: 'p1', studyId: 'study' });
+  expect(await app.dispatch(write).unwrap()).toBe(id);
+  const participants = await app
+    .dispatch(endpoints.getStudyParticipants.initiate('study', { subscribe: false }))
+    .unwrap();
+  expect(participants.map((participant) => participant.participationStatus)).toEqual([...readOnly]);
+});
+
+test('participation status accepts an empty 204 and sends the selected writable status', async () => {
+  const app = store();
+  const observed: string[] = [];
+  globalThis.fetch = routeFetch({
+    'PATCH /chronicle/api/web/study/study/participant/p1/status': (request) => {
+      observed.push(new URL(request.url).searchParams.get('participationStatus') ?? '');
+      return new Response(null, { status: 204 });
+    },
+  });
+  const statuses = ['PAUSED', 'ENROLLED', 'COLLECTION_COMPLETED', 'NOT_ENROLLED'] as const;
+  for (const status of statuses) {
+    const write = studyOperationsApi.endpoints.updateParticipationStatus.initiate({
+      studyId: 'study',
+      participantId: 'p1',
+      ifMatch: '"3"',
+      status,
+    });
+    expect(await app.dispatch(write).unwrap()).toBeUndefined();
+  }
+  expect(observed).toEqual([...statuses]);
+});
 
 test('status, processing-block and lifecycle writes send the revision the page read and refetch it on 412', async () => {
   const app = store();
@@ -256,7 +315,7 @@ test('status, processing-block and lifecycle writes send the revision the page r
     },
     [`GET ${base}`]: () => {
       reads.study += 1;
-      return Response.json({ id: 'study', title: 'Study' }, { headers: { etag: '"4"' } });
+      return Response.json({ id: 'study', title: 'Study' }, { headers: { etag: '"113-gzip"' } });
     },
     [`GET ${base}/lifecycle`]: () => {
       reads.lifecycle += 1;
@@ -273,12 +332,15 @@ test('status, processing-block and lifecycle writes send the revision the page r
   const summary = app.dispatch(e.getStudySummary.initiate('study'));
   const lifecycle = app.dispatch(e.getStudyLifecycleStatus.initiate('study'));
   const participant = (await participants).data?.[0];
-  const ifMatch = (await summary).data?.settingsRevision;
+  const ifMatch = requireSettingsRevision((await summary).data?.settingsRevision);
   await lifecycle;
   expect(participant?.statusRevision).toBe(3);
-  expect(ifMatch).toBe('"4"');
-  const statusRevision = participant?.statusRevision ?? -1;
-  const p1 = { studyId: 'study', participantId: 'p1', statusRevision };
+  expect(ifMatch).toBe('"113-gzip"');
+  const p1 = {
+    studyId: 'study',
+    participantId: 'p1',
+    ifMatch: requireSettingsRevision(statusIfMatch(participant?.statusRevision)),
+  };
   const writes: [keyof typeof reads, () => Promise<{ error?: unknown }>][] = [
     ['participants', () => app.dispatch(e.updateParticipationStatus.initiate({ ...p1, status: 'PAUSED' }))],
     [
@@ -295,7 +357,7 @@ test('status, processing-block and lifecycle writes send the revision the page r
     // The conflict refetches what the page shows, so the next try starts from the other window's change.
     await waitFor(() => expect(reads[refetched]).toBeGreaterThan(before));
   }
-  expect(sent).toEqual({ status: '"3"', block: '"3"', unblock: '"3"', archive: '"4"', unarchive: '"4"' });
+  expect(sent).toEqual({ status: '"3"', block: '"3"', unblock: '"3"', archive: '"113-gzip"', unarchive: '"113-gzip"' });
   for (const subscription of [participants, summary, lifecycle]) subscription.unsubscribe();
   app.dispatch(studyOperationsApi.util.resetApiState());
 });

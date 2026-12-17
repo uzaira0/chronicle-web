@@ -10,11 +10,47 @@ import {
   studyOperationsApi,
 } from './study-operations-api';
 
+it('archive and restore require a revision before dispatch', () => {
+  const { archiveStudy, unarchiveStudy } = studyOperationsApi.endpoints;
+  for (const endpoint of [archiveStudy, unarchiveStudy]) {
+    // @ts-expect-error A missing revision must fail typechecking.
+    endpoint.initiate({ studyId: 'study' });
+    // @ts-expect-error An unresolved revision must fail typechecking too.
+    endpoint.initiate({ studyId: 'study', ifMatch: undefined });
+    expect(endpoint.initiate({ studyId: 'study', ifMatch: '"1"' })).toBeFunction();
+  }
+});
+
+it('participant status and processing writes require a string revision before dispatch', () => {
+  const { updateParticipationStatus, setParticipantProcessingBlock } = studyOperationsApi.endpoints;
+  const participant = { participantId: 'p', studyId: 'study' };
+  // @ts-expect-error A missing status revision must fail typechecking.
+  updateParticipationStatus.initiate({ ...participant, status: 'PAUSED' });
+  for (const status of ['UNKNOWN', 'ERASED'] as const) {
+    // @ts-expect-error Both statuses are read-only even with a current revision.
+    updateParticipationStatus.initiate({ ...participant, status, ifMatch: '"0"' });
+  }
+  // @ts-expect-error An unresolved processing revision must fail typechecking.
+  setParticipantProcessingBlock.initiate({ ...participant, blocked: false, ifMatch: undefined });
+  // @ts-expect-error Callers must quote the observed participant revision.
+  updateParticipationStatus.initiate({ ...participant, status: 'PAUSED', ifMatch: 0 });
+  expect(setParticipantProcessingBlock.initiate({ ...participant, blocked: false, ifMatch: '"0"' })).toBeFunction();
+});
+
+it('never invents a participant revision when the response lacks a safe integer', () => {
+  for (const statusRevision of [undefined, null, '0', Number.MAX_SAFE_INTEGER + 1, 0.5, -1]) {
+    const [record] = normalizeParticipantList([
+      { participantId: 'p', participationStatus: 'ENROLLED', statusRevision },
+    ]);
+    expect(record?.statusRevision).toBeUndefined();
+  }
+});
+
 describe('study lifecycle response normalization', () => {
   for (const status of STUDY_LIFECYCLE_STATUSES) {
     it(`preserves the recognized '${status}' status`, () => {
       expect(normalizeStudyLifecycleStatus(status)).toBe(status);
-      expect(normalizeStudyLifecycleStatus({ status })).toBe(status);
+      expect(normalizeStudyLifecycleStatus({ status })).toBeNull();
     });
   }
 

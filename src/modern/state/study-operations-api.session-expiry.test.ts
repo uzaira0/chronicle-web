@@ -108,6 +108,7 @@ beforeEach(() => {
       Object.fromEntries(
         [
           'GET /chronicle/api/web/study/s1',
+          'DELETE /chronicle/api/web/study/s1/participants',
           'GET /chronicle/api/web/study/s1/pending-enrollments',
           'GET /chronicle/api/web/limits/study/s1',
           'GET /chronicle/api/web/limits/study/s2',
@@ -369,7 +370,36 @@ describe('researcher session expiry', () => {
     store.dispatch(studyOperationsApi.util.resetApiState());
   });
 
-  // The study page's own reads (limits, lifecycle) and the access-code calls go through fetchWithCsrf, which repeats
+  it.each(['delete participants', 'issue access code'])(
+    'does not replay %s after the same user signs in',
+    async (action) => {
+      const store = createSessionStore();
+      const locked = new Promise<void>((resolve) => {
+        onLocked = resolve;
+      });
+      const { deleteStudyParticipants, issueParticipantAccessCode } = studyOperationsApi.endpoints;
+      const request =
+        action === 'delete participants'
+          ? store.dispatch(deleteStudyParticipants.initiate({ studyId: 's1', participantIds: ['p1'] }))
+          : store.dispatch(
+              issueParticipantAccessCode.initiate({ studyId: 's1', participantId: 'p1', formKind: 'ENROLLMENT' }),
+            );
+      await locked;
+      responseStatus = 200;
+      store.dispatch(
+        loginWithPassword.fulfilled(
+          { ...store.getState().session, status: SESSION_STATUS.authenticated, tokenSource: TEST_TOKEN_SOURCE },
+          'reauth',
+          'test-password',
+        ),
+      );
+      expect(await request).toMatchObject({ error: { status: 401 } });
+      expect(requested).toHaveLength(1);
+      store.dispatch(studyOperationsApi.util.resetApiState());
+    },
+  );
+
+  // The study page's own reads (limits, lifecycle) go through fetchWithCsrf, which repeats
   // the call itself after the researcher signs back in: with the renewed CSRF cookie, without the stale token when
   // sign-in left none, and locking again when the repeated call is still refused.
   it.each([

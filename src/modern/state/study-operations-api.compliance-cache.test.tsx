@@ -1,5 +1,5 @@
 import { expect, it } from 'bun:test';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
@@ -23,6 +23,7 @@ it.each(['empty', 'populated'] as const)(
     let body: ComplianceViolationsMap = initialState === 'empty' ? { s1: {} } : violations('Before refresh');
     const savedFetch = globalThis.fetch;
     globalThis.fetch = routeFetch({
+      'GET /chronicle/api/web/compliance/study/s1/alerts': () => Response.json({}, { status: 404 }),
       'GET /chronicle/api/web/compliance/study/s1': () => Response.json(body),
       'GET /chronicle/api/web/study/s1': () => Response.json({ id: 's1', title: 'Study One' }),
     });
@@ -51,6 +52,7 @@ it.each(['empty', 'populated'] as const)(
           </LanguageProvider>
         </Provider>,
       );
+      await waitFor(() => expect(view.getByText('constructor')).toBeTruthy());
       const renderedIds = Array.from(
         view.container.querySelectorAll('tbody tr td:first-child'),
         (cell) => cell.textContent,

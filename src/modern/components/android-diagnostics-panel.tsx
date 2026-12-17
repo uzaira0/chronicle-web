@@ -23,6 +23,7 @@ import { useStudyTimeZone } from '@/state/study-time-zone';
 type DiagnosticCategory = (typeof ANDROID_UPLOAD_ISSUE_CATEGORIES)[keyof typeof ANDROID_UPLOAD_ISSUE_CATEGORIES];
 const CATEGORY_ORDER: readonly DiagnosticCategory[] = [
   'data_loss',
+  'usage_coverage',
   'quarantined',
   'upload_failures',
   'app_crashes',
@@ -46,10 +47,17 @@ export function diagnosticReasonLabel(
     : translateCatalog(t, 'upload_issue', code.issueCode, code.issueCode);
 }
 
+// Distinct intervals can have a gap between them where usage was recorded normally.
+function groupKey(code: AndroidDiagnosticCodeSummary) {
+  return code.issueCode === 'USAGE_HISTORY_EXPIRED'
+    ? `${code.issueCode}:${code.eventId}`
+    : `${code.issueCode}:${code.captureHoldReason ?? ''}`;
+}
+
 function groupedCodes(codes: AndroidDiagnosticCodeSummary[]) {
   const groups = new Map<string, AndroidDiagnosticCodeSummary & { count: number }>();
   for (const code of codes) {
-    const key = `${code.issueCode}:${code.captureHoldReason ?? ''}`;
+    const key = groupKey(code);
     const existing = groups.get(key);
     if (existing) {
       existing.count += code.occurrenceCount;
@@ -117,12 +125,18 @@ function HistoryRow({ row }: { row: AndroidDiagnosticsHistoryRow }) {
               {codes
                 .filter((code) => categoryFor(code.issueCode) === category)
                 .map((code) => (
-                  <li
-                    className="rounded bg-muted px-2 py-1 text-xs"
-                    key={`${code.issueCode}:${code.captureHoldReason ?? ''}`}
-                    title={code.issueCode}
-                  >
-                    {diagnosticReasonLabel(t, code)} · {code.count.toLocaleString()}
+                  <li className="rounded bg-muted px-2 py-1 text-xs" key={groupKey(code)} title={code.issueCode}>
+                    <span>
+                      {diagnosticReasonLabel(t, code)} · {code.count.toLocaleString()}
+                    </span>
+                    {code.issueCode === 'USAGE_HISTORY_EXPIRED' && (
+                      <div>
+                        {t('compliance.uncovered', {
+                          first: formatDisplayDateTime(code.firstOccurredAt),
+                          last: formatDisplayDateTime(code.lastOccurredAt),
+                        })}
+                      </div>
+                    )}
                   </li>
                 ))}
             </ul>

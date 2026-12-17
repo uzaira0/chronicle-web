@@ -5,8 +5,8 @@ import { ParticipantInstrumentState } from '@/components/participant-instrument-
 import { ParticipantLandingCard } from '@/components/participant-landing-card';
 import type { ActivityDay } from '@/components/tud/tud-flow';
 import { TimeUseDiaryForm } from '@/components/tud/tud-form';
-import { resolveBaseLang, resolveTudSettings, supportsTodayDiary } from '@/components/tud/tud-page-settings';
-import { resolveLanguageCode, useTranslator } from '@/i18n';
+import { resolveDiaryLocale, resolveTudSettings, supportsTodayDiary } from '@/components/tud/tud-page-settings';
+import { getCurrentLanguageTag, resolveLanguageCode, useTranslator } from '@/i18n';
 import { shiftCalendarDay } from '@/lib/format';
 import { readParticipantSessionContext } from '@/lib/participant-access';
 import { participantToday, useGetTimeUseDiarySettingsQuery } from '@/state/study-operations-api';
@@ -37,14 +37,18 @@ export function TimeUseDiaryPage() {
   const ready = Boolean(studyId && participantId && activityDate);
   const language = useTranslator();
   const { t } = language;
-  const baseLang = resolveBaseLang(searchParams, studySettings);
+  const locale = resolveDiaryLocale(searchParams, studySettings);
+  const baseLang = locale.language;
+  const tag = locale.toString();
   const effectiveCode = resolveLanguageCode(baseLang, searchParams.get('gender'));
 
   // The diary's language may come from the study's TUD settings rather than the link; keep
   // the shared shell (widgets, landing card, switcher) on the same table.
   useEffect(() => {
-    if (language.effectiveCode !== effectiveCode) language.setLanguage(baseLang, searchParams.get('gender'));
-  }, [baseLang, effectiveCode, language, searchParams]);
+    if (language.effectiveCode !== effectiveCode || (tag !== baseLang && getCurrentLanguageTag() !== tag)) {
+      language.setLanguage(tag, searchParams.get('gender'));
+    }
+  }, [baseLang, effectiveCode, language, searchParams, tag]);
 
   // Hard-gate the wizard on settings resolving so it never mounts with the wrong variant and
   // then flips when the fetch lands.

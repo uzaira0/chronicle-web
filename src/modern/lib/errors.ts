@@ -2,6 +2,7 @@ import {
   PARTICIPANT_ALREADY_REGISTERED_CODE,
   PARTICIPANT_PROCESSING_BLOCKED_CODE,
   PARTICIPANT_SUBMISSION_CONFLICT_CODE,
+  PARTICIPANT_WITHDRAWN_CODE,
 } from '@/generated/chronicle-contracts';
 import { createTranslator, getCurrentLanguage, type Translator } from '@/i18n';
 
@@ -177,6 +178,10 @@ function conflictCode(error: unknown): unknown {
   if (httpStatusOf(error) !== 409 || !error || typeof error !== 'object' || !('data' in error)) return undefined;
   const data = error.data;
   return data && typeof data === 'object' && 'code' in data ? data.code : undefined;
+}
+
+export function isParticipantWithdrawn(error: unknown): boolean {
+  return conflictCode(error) === PARTICIPANT_WITHDRAWN_CODE;
 }
 
 /** A registration refused because the study already has the participant ID; other 409s (an erased ID) are not this. */

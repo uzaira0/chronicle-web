@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { Provider } from 'react-redux';
 import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import { LanguageProvider } from '@/i18n';
-import { type ParticipationStatus, studyOperationsApi } from '@/state/study-operations-api';
+import { normalizeParticipantList, type ParticipationStatus, studyOperationsApi } from '@/state/study-operations-api';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
 import { ChangeEnrollmentModal } from './change-enrollment-modal';
@@ -28,7 +28,7 @@ test('Pause writes PAUSED, Resume writes ENROLLED, and initial enrollment is dis
       'PATCH /chronicle/api/web/study/s1/participant/p1/status': (request) => {
         urls.push(request.url);
         revisions.push(request.headers.get('If-Match'));
-        return Response.json({});
+        return new Response(null, { status: 204 });
       },
     });
     const store = configureStore({
@@ -65,6 +65,7 @@ test('Pause writes PAUSED, Resume writes ENROLLED, and initial enrollment is dis
 
 test.each([
   { participationStatus: PARTICIPATION_STATUS.NOT_ENROLLED, withdrawnAt: '2026-10-07T14:00:00Z' },
+  { participationStatus: PARTICIPATION_STATUS.PAUSED, withdrawnAt: '2026-10-07T14:00:00Z' },
   { participationStatus: PARTICIPATION_STATUS.ERASED, withdrawnAt: null },
 ])('prevents enrollment changes after withdrawal or erasure: $participationStatus', (state) => {
   let requests = 0;
@@ -83,11 +84,59 @@ test.each([
       </LanguageProvider>
     </Provider>,
   );
-  const enroll = screen.getByRole<HTMLButtonElement>('button', { name: 'Enroll participant' });
-  expect(enroll.disabled).toBe(true);
-  fireEvent.click(enroll);
+  expect(screen.queryByRole('button', { name: 'Enroll participant' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Resume enrollment' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark not enrolled' })).toBeNull();
   expect(requests).toBe(0);
   expect(screen.getByText('Enrollment cannot be changed after participant withdrawal or erasure.')).toBeTruthy();
+});
+
+test.each(['UNKNOWN', 'NEW_STATE'])('shows %s without offering an enrollment change', (status) => {
+  const [participant] = normalizeParticipantList([{ participantId: 'p1', participationStatus: status }]);
+  if (!participant) throw new Error('Expected a participant');
+  render(
+    <Provider store={createApiStore()}>
+      <LanguageProvider initialSearch="?lang=en">
+        <ChangeEnrollmentModal studyId="s1" onClose={() => {}} participant={participant} />
+      </LanguageProvider>
+    </Provider>,
+  );
+  expect(screen.getByText('Unknown')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Enroll participant' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark not enrolled' })).toBeNull();
+  expect(screen.queryByText(/after participant withdrawal or erasure/)).toBeNull();
+});
+
+test.each([
+  ['PARTICIPANT_WITHDRAWN', true],
+  ['OTHER_CONFLICT', false],
+] as const)('a stale enrollment dialog handles 409 %s', async (code, withdrawn) => {
+  globalThis.fetch = routeFetch({
+    'PATCH /chronicle/api/web/study/s1/participant/p1/status': () =>
+      Response.json({ code, message: 'Status conflict' }, { status: 409 }),
+  });
+  render(
+    <Provider store={createApiStore()}>
+      <LanguageProvider initialSearch="?lang=en">
+        <ChangeEnrollmentModal
+          studyId="s1"
+          onClose={() => {}}
+          participant={{
+            candidate: { id: 'p1' },
+            participantId: 'p1',
+            participantTags: [],
+            participationStatus: PARTICIPATION_STATUS.NOT_ENROLLED,
+            statusRevision: 7,
+          }}
+        />
+      </LanguageProvider>
+    </Provider>,
+  );
+  const enroll = () => screen.queryByRole('button', { name: 'Enroll participant' });
+  fireEvent.click(screen.getByRole('button', { name: 'Enroll participant' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain(withdrawn ? 'Enrollment cannot be changed' : 'Status conflict');
+  expect(enroll() === null).toBe(withdrawn);
 });
 
 test('completed collection explicitly asks before resuming capture', () => {
@@ -118,7 +167,6 @@ test.each([
   PARTICIPATION_STATUS.ENROLLED,
   PARTICIPATION_STATUS.PAUSED,
   PARTICIPATION_STATUS.COLLECTION_COMPLETED,
-  PARTICIPATION_STATUS.UNKNOWN,
   PARTICIPATION_STATUS.NOT_ENROLLED,
 ])('every offered enrollment change states its consequence: %s', (participationStatus) => {
   render(

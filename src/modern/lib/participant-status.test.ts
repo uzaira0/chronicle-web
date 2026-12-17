@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'bun:test';
-import { PARTICIPATION_STATUS, PARTICIPATION_STATUSES } from '@/generated/chronicle-contracts';
-import { ENROLLMENT_TRANSITIONS, getStatusVariant } from './participant-status';
+import {
+  PARTICIPATION_STATUS,
+  PARTICIPATION_STATUSES,
+  RESEARCHER_ENROLLMENT_TRANSITIONS,
+} from '@/generated/chronicle-contracts';
+import {
+  canChangeEnrollment,
+  canChangeProcessing,
+  enrollmentTransitions,
+  getStatusVariant,
+} from './participant-status';
 
 describe('getStatusVariant()', () => {
   it('returns "success" for ENROLLED', () => {
@@ -100,13 +109,23 @@ describe('getStatusVariant()', () => {
 });
 
 it.each([...PARTICIPATION_STATUSES])('every enrollment transition has explicit consequences: %s', (status) => {
-  const [primary, ...others] = ENROLLMENT_TRANSITIONS[status];
-  for (const transition of [primary, ...others]) {
+  const participant = { participationStatus: status };
+  const transitions = enrollmentTransitions(participant);
+  expect(transitions.map(({ target }) => target)).toEqual([...RESEARCHER_ENROLLMENT_TRANSITIONS[status]]);
+  expect(canChangeEnrollment(participant)).toBe(
+    status !== PARTICIPATION_STATUS.UNKNOWN && status !== PARTICIPATION_STATUS.ERASED,
+  );
+  expect(canChangeProcessing(participant)).toBe(status !== PARTICIPATION_STATUS.ERASED);
+  const withdrawn = { ...participant, withdrawnAt: '2026-10-07T14:00:00Z' };
+  expect(enrollmentTransitions(withdrawn)).toEqual([]);
+  expect(canChangeEnrollment(withdrawn)).toBe(false);
+  expect(canChangeProcessing(withdrawn)).toBe(false);
+  for (const transition of transitions) {
     expect(transition.target).not.toBe(status);
     if (transition.target === PARTICIPATION_STATUS.ENROLLED)
       expect(transition.consequenceKey).toBe('change_enrollment.resume_confirmation');
     if (transition.target === PARTICIPATION_STATUS.NOT_ENROLLED)
       expect(transition.consequenceKey).toBe('change_enrollment.not_enrolled_consequence');
   }
-  if (status === PARTICIPATION_STATUS.ENROLLED) expect(primary.target).toBe(PARTICIPATION_STATUS.PAUSED);
+  if (status === PARTICIPATION_STATUS.ENROLLED) expect(transitions[0]?.target).toBe(PARTICIPATION_STATUS.PAUSED);
 });

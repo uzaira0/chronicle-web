@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EnrollmentDetails, EnrollmentHandoff } from '@/components/enrollment-details';
 import { Button } from '@/components/ui/button';
 import { ENROLLMENT_CODE_HEADER } from '@/generated/chronicle-contracts';
-import { isRtlLanguage, LanguageSwitcher, useTranslator } from '@/i18n';
+import { getCurrentLanguageTag, isRtlLanguage, LanguageSwitcher, useTranslator } from '@/i18n';
 import {
   type EnrollmentInvitation,
   type EnrollmentPreview,
@@ -19,6 +19,7 @@ import {
 import { isRetryableHttpStatus } from '@/lib/errors';
 import { getDefaultEnrollmentServerUrl } from '@/lib/participant-links';
 import { anySignal, timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 
 type PageState =
   | { kind: 'loading' }
@@ -70,9 +71,11 @@ export function PublicEnrollmentPage() {
     let errorKey = 'enrollment.error_network';
     let retryable = true;
     fetch(previewUrl, {
+      operation: 'enrollmentPreview',
       cache: 'no-store',
       credentials: 'omit',
       headers: {
+        'Accept-Language': getCurrentLanguageTag(),
         Accept: 'application/json',
         [ENROLLMENT_CODE_HEADER]: invitation.accessCode,
       },
@@ -96,7 +99,7 @@ export function PublicEnrollmentPage() {
       })
       .then((preview) => {
         setState({
-          handoffUrl: getAndroidEnrollmentHandoffUrl(invitation, publicServerUrl),
+          handoffUrl: getAndroidEnrollmentHandoffUrl(invitation, publicServerUrl, `${publicServerUrl}/download-app`),
           iosHandoffUrl: getIosEnrollmentHandoffUrl(invitation, publicServerUrl),
           kind: 'verified',
           preview,

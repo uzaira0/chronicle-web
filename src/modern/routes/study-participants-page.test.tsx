@@ -4,7 +4,14 @@ import { useCallback, useState } from 'react';
 import { Table, TableBody } from '@/components/ui/table';
 import { LanguageProvider } from '@/i18n';
 import { formatDisplayDateTime } from '@/lib/format';
-import type { ParticipantConsentState } from '@/state/study-operations-api';
+import {
+  type ParticipantConsentState,
+  type StudyDeviceInstance,
+  studyOperationsApi,
+} from '@/state/study-operations-api';
+import iosDevices from '@/test/golden/backend-ios-study-devices.json';
+import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
+import { createApiStore } from '@/test/study-operations-store';
 
 // Every ParticipantRow body renders exactly one activity cell, so counting the cell's renders
 // counts row re-renders. The wrapper delegates to the real cell, so other tests are unaffected.
@@ -219,7 +226,10 @@ describe('StudyParticipantsPage - Accessibility', () => {
     }
   });
 
-  test('ParticipantRow has collapse label when expanded', () => {
+  function renderExpandedDevices(
+    participantDevices: StudyDeviceInstance[],
+    participantId = mockParticipant.participantId,
+  ) {
     render(
       <Table>
         <TableBody>
@@ -230,10 +240,10 @@ describe('StudyParticipantsPage - Accessibility', () => {
             hasTud={false}
             isExpanded={true}
             isSelected={false}
-            participant={mockParticipant}
+            participant={{ ...mockParticipant, participantId }}
             studyId="study-test"
             participantAcknowledgments={[]}
-            participantDevices={[]}
+            participantDevices={participantDevices}
             participantSensors={[]}
             selectedAndroidSensors={[]}
             setModal={() => {}}
@@ -243,8 +253,58 @@ describe('StudyParticipantsPage - Accessibility', () => {
         </TableBody>
       </Table>,
     );
+  }
 
+  test('ParticipantRow has collapse label when expanded', () => {
+    renderExpandedDevices([]);
     expect(screen.getByLabelText(/collapse row/i)).toBeTruthy();
+  });
+
+  test('the device list renders an iOS enrollment without a device name or installation ID', async () => {
+    const restoreRequest = installRelativeRequest();
+    const originalFetch = globalThis.fetch;
+    const store = createApiStore();
+    try {
+      globalThis.fetch = routeFetch({
+        'GET /chronicle/api/web/study/study-test/devices': () => Response.json(iosDevices),
+      });
+      const byParticipant = await store
+        .dispatch(studyOperationsApi.endpoints.getStudyDevices.initiate('study-test', { subscribe: false }))
+        .unwrap();
+      const devices = byParticipant['device-participant'] ?? [];
+      expect(devices).toHaveLength(1);
+      expect(devices[0]?.sourceDevice).toMatchObject({ systemName: 'iOS', model: 'iPhone' });
+      expect(devices[0]?.sourceDevice).not.toHaveProperty('name');
+      expect(devices[0]?.sourceDevice).not.toHaveProperty('randomDeviceId');
+      renderExpandedDevices(devices, 'device-participant');
+      expect(screen.getByText('Device instances (1)')).toBeTruthy();
+      expect(screen.getByText('iOS instance(s)')).toBeTruthy();
+      expect(screen.getByText('No committed iOS rows')).toBeTruthy();
+    } finally {
+      globalThis.fetch = originalFetch;
+      restoreRequest();
+      store.dispatch(studyOperationsApi.util.resetApiState());
+    }
+  });
+
+  test('only the exact Ios device type shows the iOS panel without upload data', () => {
+    renderExpandedDevices([{ deviceType: 'Ios' }]);
+    expect(screen.getByText('iOS upload status')).toBeTruthy();
+  });
+
+  test('other devices and unrecognized values do not imply iOS enrollment', () => {
+    renderExpandedDevices([
+      { deviceType: 'Android' },
+      { deviceType: 'None' },
+      {},
+      // @ts-expect-error The generated API excludes near matches, but a malformed response can still reach the UI.
+      { deviceType: 'NotIos' },
+      // @ts-expect-error Display casing is not a wire value.
+      { deviceType: 'iOS' },
+    ]);
+    expect(screen.queryByText('iOS upload status')).toBeNull();
+    expect(screen.getByText('Android instance(s)')).toBeTruthy();
+    expect(screen.getByText('Device instance(s)')).toBeTruthy();
   });
 
   test('ParticipantRow shows iOS upload status when expanded', () => {

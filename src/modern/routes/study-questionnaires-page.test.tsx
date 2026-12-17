@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -96,3 +96,30 @@ test.each(['questionnaire_builder.preview_aria', 'questionnaire_builder.delete_a
     }
   },
 );
+
+test('questionnaire list downloads CSV v1 unless CSV v2 is checked', async () => {
+  const app = createApiStore();
+  globalThis.fetch = routeFetch({
+    'GET /chronicle/api/web/study/study': () => Response.json({ id: 'study', title: 'Study' }),
+    'GET /chronicle/api/web/survey/study/questionnaire': () => Response.json([savedQuestionnaire]),
+  });
+  const versions: FormDataEntryValue[][] = [];
+  const submit = spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+    versions.push(new FormData(this).getAll('schemaVersion'));
+  });
+  try {
+    renderPage(app);
+    const download = await screen.findByRole('button', { name: 'Download responses' });
+    const checkbox = screen.getByRole('checkbox', { name: /CSV v2.*JSON/ });
+    await act(() => Promise.resolve(fireEvent.click(download)));
+    fireEvent.click(checkbox);
+    await act(() => Promise.resolve(fireEvent.click(download)));
+    fireEvent.click(checkbox);
+    await act(() => Promise.resolve(fireEvent.click(download)));
+    expect(versions).toEqual([[], ['2'], []]);
+  } finally {
+    submit.mockRestore();
+    cleanup();
+    app.dispatch(studyOperationsApi.util.resetApiState());
+  }
+});

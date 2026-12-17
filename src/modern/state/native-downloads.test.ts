@@ -57,8 +57,22 @@ test('synchronous file downloads use browser form submissions without buffering'
         }),
       )
       .unwrap();
+    await store
+      .dispatch(
+        studyOperationsApi.endpoints.downloadQuestionnaireResponses.initiate({
+          studyId: args.studyId,
+          questionnaireId: 'q1',
+          filename,
+          schemaVersion: 2,
+        }),
+      )
+      .unwrap();
     expect(blob).not.toHaveBeenCalled();
-    expect(submit).toHaveBeenCalledTimes(4);
+    expect(submit).toHaveBeenCalledTimes(5);
+    expect(forms.slice(3).map(({ fields }) => [fields.get('type'), fields.getAll('schemaVersion')])).toEqual([
+      ['csv', []],
+      ['csv', ['2']],
+    ]);
     for (const form of forms) {
       expect(form.method.toUpperCase()).toBe('POST');
       expect(form.fields.has(BROWSER_DOWNLOAD_CSRF_FIELD)).toBe(true);

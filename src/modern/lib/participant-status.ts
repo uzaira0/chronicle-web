@@ -1,9 +1,8 @@
-import type { ParticipationStatus } from '@/generated/chronicle-contracts';
-import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
-import type { Participant } from '@/state/study-operations-api';
+import { PARTICIPATION_STATUS, RESEARCHER_ENROLLMENT_TRANSITIONS } from '@/generated/chronicle-contracts';
+import type { Participant, WritableParticipationStatus } from '@/state/study-operations-api';
 
 type EnrollmentTransition = {
-  target: ParticipationStatus;
+  target: WritableParticipationStatus;
   actionKey:
     | 'change_enrollment.pause'
     | 'change_enrollment.resume'
@@ -33,18 +32,28 @@ const MARK_NOT_ENROLLED = {
   consequenceKey: 'change_enrollment.not_enrolled_consequence',
 } as const satisfies EnrollmentTransition;
 
-/** The changes the dialog offers from each status; the first is the primary action. */
-export const ENROLLMENT_TRANSITIONS = {
-  ENROLLED: [PAUSE, MARK_NOT_ENROLLED],
-  NOT_ENROLLED: [ENROLL],
-  PAUSED: [RESUME, MARK_NOT_ENROLLED],
-  COLLECTION_COMPLETED: [RESUME, MARK_NOT_ENROLLED],
-  UNKNOWN: [ENROLL, MARK_NOT_ENROLLED],
-  ERASED: [ENROLL],
-} as const satisfies Record<ParticipationStatus, readonly [EnrollmentTransition, ...EnrollmentTransition[]]>;
+type EnrollmentState = Pick<Participant, 'participationStatus' | 'withdrawnAt'>;
 
-export function canChangeEnrollment(participant: Participant): boolean {
+export function canChangeProcessing(participant: EnrollmentState): boolean {
   return !participant.withdrawnAt && participant.participationStatus !== PARTICIPATION_STATUS.ERASED;
+}
+
+function enrollmentTargets({ participationStatus, withdrawnAt }: EnrollmentState) {
+  return withdrawnAt ? [] : RESEARCHER_ENROLLMENT_TRANSITIONS[participationStatus];
+}
+
+export function canChangeEnrollment(participant: EnrollmentState): boolean {
+  return enrollmentTargets(participant).length > 0;
+}
+
+/** The generated target order selects the primary action. Only the label depends on the current status. */
+export function enrollmentTransitions(participant: EnrollmentState): EnrollmentTransition[] {
+  const actions = {
+    PAUSED: PAUSE,
+    NOT_ENROLLED: MARK_NOT_ENROLLED,
+    ENROLLED: participant.participationStatus === PARTICIPATION_STATUS.NOT_ENROLLED ? ENROLL : RESUME,
+  };
+  return enrollmentTargets(participant).map((target) => actions[target]);
 }
 
 export function getStatusVariant(status: unknown) {

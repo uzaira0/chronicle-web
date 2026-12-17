@@ -1,10 +1,9 @@
 import { LoaderCircle, RefreshCcw, ShieldAlert } from 'lucide-react';
 import { type PropsWithChildren, useEffect, useMemo, useRef, useState } from 'react';
 import { matchPath, useLocation } from 'react-router';
-
 import { StatePanel } from '@/components/state-panel';
 import { Button } from '@/components/ui/button';
-import { useTranslator } from '@/i18n';
+import { getCurrentLanguageTag, useTranslator } from '@/i18n';
 import { isRetryableHttpStatus } from '@/lib/errors';
 import {
   PARTICIPANT_CONTEXT_STORAGE_KEY,
@@ -20,6 +19,7 @@ import {
   storeParticipantSessionContext,
 } from '@/lib/participant-access';
 import { timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 import { PARTICIPANT_ROUTE_PATHS } from '@/lib/route-links';
 import { acknowledgeResearcherCreate, researcherCreateIntent } from '@/lib/use-researcher-create-intent';
 import { participantToday } from '@/state/study-operations-api';
@@ -102,9 +102,10 @@ function exchangeOnce(accessCode: string): Promise<ParticipantSessionContext> {
   const request = researcherCreateIntent(participantAccessExchangeUrl(), accessCode, null)
     .then(async (intent) => {
       const response = await fetch(participantAccessExchangeUrl(), {
+        operation: 'participantAccessExchange',
         body: JSON.stringify({ accessCode, attemptId: intent.key }),
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Accept-Language': getCurrentLanguageTag(), 'Content-Type': 'application/json' },
         method: 'POST',
         signal: timeoutSignal(),
       });

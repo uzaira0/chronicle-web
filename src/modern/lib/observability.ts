@@ -6,12 +6,14 @@ import {
 } from '@/generated/chronicle-contracts';
 import { getResearcherCsrfToken } from '@/lib/bootstrap-auth';
 import { timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 
 /** Best-effort counters accept only finite categories, never exception content or page identity. */
 export function reportError(kind: BrowserErrorKind = BROWSER_ERROR_KIND.ERROR): void {
   try {
     const csrf = getResearcherCsrfToken();
     void fetch(BROWSER_ERROR_REPORT_PATH, {
+      operation: 'reportError',
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...(csrf ? { [RESEARCHER_CSRF_HEADER]: csrf } : {}) },

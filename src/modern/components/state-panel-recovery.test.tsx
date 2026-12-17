@@ -262,7 +262,7 @@ describe('route loading and empty catalog actions', () => {
           `${studyPath}/settings/acknowledgments`,
           `${studyPath}/settings/type/DataCollection`,
           '/chronicle/api/web/survey/recovery/questionnaire',
-          '/chronicle/api/web/compliance/study/recovery',
+          '/chronicle/api/web/compliance/study/recovery/alerts',
           '/chronicle/api/web/time-use-diary/recovery/ids',
         ].map((path) => [`GET ${path}`, pending]),
       ),

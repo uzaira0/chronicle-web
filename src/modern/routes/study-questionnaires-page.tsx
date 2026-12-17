@@ -5,6 +5,7 @@ import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
 import {
   DeleteQuestionnaireModal,
   QuestionnaireBuilder,
+  QuestionnaireCsvOption,
   QuestionnaireListItem,
   QuestionnairePreviewModal,
 } from '@/components/questionnaires';
@@ -63,6 +64,7 @@ function QuestionnairesWorkspace({ studyId }: { studyId: string }) {
   const [createQuestionnaire, createState] = useCreateQuestionnaireMutation();
   const [updateQuestionnaire, updateState] = useUpdateQuestionnaireMutation();
   const [deleteQuestionnaire, deleteState] = useDeleteQuestionnaireMutation();
+  const [schemaVersion, setSchemaVersion] = useState<2>();
   const [downloadResponses] = useDownloadQuestionnaireResponsesMutation();
 
   const builderRequestState =
@@ -219,6 +221,9 @@ function QuestionnairesWorkspace({ studyId }: { studyId: string }) {
             </Button>
           </div>
 
+          {sortedQuestionnaires.length > 0 && (
+            <QuestionnaireCsvOption version={schemaVersion} onChange={setSchemaVersion} />
+          )}
           {sortedQuestionnaires.map((questionnaire) => (
             <QuestionnaireListItem
               active={questionnaire.active}
@@ -232,7 +237,7 @@ function QuestionnairesWorkspace({ studyId }: { studyId: string }) {
               }}
               onDownloadResponses={() => {
                 setActionError(null);
-                void downloadResponses({ questionnaireId: questionnaire.id, studyId })
+                void downloadResponses({ questionnaireId: questionnaire.id, studyId, schemaVersion })
                   .unwrap()
                   .catch((err) => {
                     setActionError(getErrorMessage(err, t('questionnaires.download_responses_failed')));

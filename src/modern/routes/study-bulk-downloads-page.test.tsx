@@ -5,10 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 const STUDY_TIME_ZONE = 'America/Santiago';
 type TudArg = { dataType: string; startDate: string; endDate: string; studyId: string };
 let tudCalls: TudArg[] = [];
+const downloadResponses = mock(() => ({ unwrap: () => Promise.resolve() }));
 
 afterEach(() => {
   cleanup();
   tudCalls = [];
+  downloadResponses.mockClear();
 });
 
 const studyOperationsApiModule = await import('@/state/study-operations-api');
@@ -23,8 +25,12 @@ await mock.module('@/state/study-operations-api', () => ({
     },
     { isLoading: false },
   ],
-  useDownloadQuestionnaireResponsesMutation: () => [() => ({ unwrap: () => Promise.resolve() }), { isLoading: false }],
-  useGetStudyQuestionnairesQuery: () => ({ data: [], isError: false, isLoading: false }),
+  useDownloadQuestionnaireResponsesMutation: () => [downloadResponses, { isLoading: false }],
+  useGetStudyQuestionnairesQuery: () => ({
+    data: [{ id: 'q1', title: 'Habits', questions: [], active: true }],
+    isError: false,
+    isLoading: false,
+  }),
   useGetStudySummaryQuery: () => ({
     currentData: {
       id: 'study-1',
@@ -73,7 +79,7 @@ test('Time use diary days are study-zone days across the September clock change,
   });
 });
 
-test('Time use diary export buttons are named in the language on screen', async () => {
+test('Export controls are named in the language on screen', async () => {
   const { LanguageProvider } = await import('@/i18n');
   render(
     <LanguageProvider initialSearch="?lang=es">
@@ -84,7 +90,18 @@ test('Time use diary export buttons are named in the language on screen', async 
       </MemoryRouter>
     </LanguageProvider>,
   );
+  expect(screen.getByRole('checkbox', { name: /Usar CSV v2.*JSON/ })).toBeTruthy();
   for (const name of ['Diurno', 'Nocturno', 'Resumido']) expect(screen.getByRole('button', { name })).toBeTruthy();
   cleanup();
   render(<LanguageProvider initialSearch="?lang=en" />);
+});
+
+test('questionnaire CSV v2 is opt-in on the downloads page', async () => {
+  renderPage();
+  const download = screen.getByRole('button', { name: 'Download' });
+  await act(() => Promise.resolve(fireEvent.click(download)));
+  expect(downloadResponses).toHaveBeenLastCalledWith({ questionnaireId: 'q1', studyId: 'study-1' });
+  fireEvent.click(screen.getByRole('checkbox', { name: /CSV v2.*JSON/ }));
+  await act(() => Promise.resolve(fireEvent.click(download)));
+  expect(downloadResponses).toHaveBeenLastCalledWith({ questionnaireId: 'q1', studyId: 'study-1', schemaVersion: 2 });
 });

@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { useTranslator } from '@/i18n';
+import { requireSettingsRevision } from '@/state/settings-revision';
 import {
   type StudyLifecycleStatus,
   useArchiveStudyMutation,
@@ -116,14 +117,16 @@ function useLifecycleActionTable(
     archive: {
       allowed: visibility.showArchive && revisionKnown,
       copy: DIALOG_COPY.archive,
-      run: () => archive({ studyId, ifMatch: settingsRevision }).unwrap(),
+      run: () => archive({ studyId, ifMatch: requireSettingsRevision(settingsRevision) }).unwrap(),
       failureKey: 'study_layout.archive_failed',
     },
     restore: {
       allowed: visibility.showRestore && (scheduled || revisionKnown),
       copy: DIALOG_COPY[scheduled ? 'cancel' : 'restore'],
       run: () =>
-        scheduled ? cancelDeletion(studyId).unwrap() : restore({ studyId, ifMatch: settingsRevision }).unwrap(),
+        scheduled
+          ? cancelDeletion(studyId).unwrap()
+          : restore({ studyId, ifMatch: requireSettingsRevision(settingsRevision) }).unwrap(),
       failureKey: scheduled ? 'study_layout.cancel_deletion_failed' : 'study_layout.restore_failed',
     },
     delete: {

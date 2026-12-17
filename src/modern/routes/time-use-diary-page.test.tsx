@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { TudSettings } from '@/components/tud/tud-flow';
 import type { TudStudySettings } from '@/components/tud/tud-page-settings';
-import { LanguageProvider } from '@/i18n';
+import { getCurrentLanguage, getCurrentLanguageTag, LanguageProvider } from '@/i18n';
 import { storeParticipantSessionContext } from '@/lib/participant-access';
 
 let query: { currentData?: TudStudySettings; isSuccess: boolean; isError: boolean };
@@ -60,6 +60,19 @@ beforeEach(() => {
   retries = 0;
   query = { isError: true, isSuccess: false };
 });
+test('a regional study language keeps its request tag while using the base diary table', () => {
+  query = { currentData: { ...configured, language: 'es-CL' }, isSuccess: true, isError: false };
+  try {
+    render(route());
+    expect(getCurrentLanguage()).toBe('es');
+    expect(getCurrentLanguageTag()).toBe('es-CL');
+  } finally {
+    cleanup();
+    localStorage.removeItem('chronicle.language');
+    render(<LanguageProvider initialSearch="?lang=en" />);
+  }
+});
+
 test('first settings failure blocks OSU/Sherbrooke diary, retry resolves it and refresh retains it', () => {
   const view = render(route());
   expect(screen.queryByTestId('instrument')).toBeNull();

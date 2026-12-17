@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { z } from 'zod';
-import { PARTICIPATION_STATUSES } from '@/generated/chronicle-contracts';
+import { PARTICIPATION_STATUSES, SOURCE_DEVICE_TYPES } from '@/generated/chronicle-contracts';
+import studyDevices from '@/test/golden/backend-study-devices.json';
 
 // ---------------------------------------------------------------------------
 // Zod schemas mirroring TypeScript types in study-operations-api.ts
@@ -102,7 +103,7 @@ const DeviceEnrollmentEventSchema = z.object({
 const StudyDeviceInstanceSchema = z
   .object({
     randomDeviceId: z.string().optional(),
-    deviceType: z.string().optional(),
+    deviceType: z.enum(SOURCE_DEVICE_TYPES).optional(),
     enrollments: z.array(DeviceEnrollmentEventSchema).optional(),
     sourceDevice: z.unknown().optional(),
     sourceRandomDeviceId: z.string().nullable().optional(),
@@ -127,7 +128,7 @@ const StudySettingsAuditEntrySchema = z.object({
 
 const StudyLifecycleStatusSchema = z.enum(['ACTIVE', 'ARCHIVED', 'SCHEDULED_FOR_DELETION']);
 
-const AndroidDeviceSensorAvailabilitySchema = z.object({
+const StudySensorAvailabilitySchema = z.object({
   availableSensors: z.array(z.string()),
   randomDeviceId: z.string(),
   displayRotation: z.number().nullable().optional(),
@@ -623,11 +624,11 @@ describe('Zod schema validation — API response contracts', () => {
     });
   });
 
-  // ---- AndroidDeviceSensorAvailabilitySchema ----
-  describe('AndroidDeviceSensorAvailabilitySchema', () => {
+  // ---- StudySensorAvailabilitySchema ----
+  describe('StudySensorAvailabilitySchema', () => {
     it('accepts valid availability', () => {
       expect(
-        AndroidDeviceSensorAvailabilitySchema.parse({
+        StudySensorAvailabilitySchema.parse({
           availableSensors: ['ACCELEROMETER', 'GYROSCOPE'],
           randomDeviceId: 'dev-1',
           participantId: 'p-1',
@@ -637,7 +638,7 @@ describe('Zod schema validation — API response contracts', () => {
 
     it('accepts empty sensor arrays', () => {
       expect(
-        AndroidDeviceSensorAvailabilitySchema.parse({
+        StudySensorAvailabilitySchema.parse({
           availableSensors: [],
           randomDeviceId: 'dev-1',
           participantId: 'p-1',
@@ -647,7 +648,7 @@ describe('Zod schema validation — API response contracts', () => {
 
     it('rejects missing randomDeviceId', () => {
       expect(() =>
-        AndroidDeviceSensorAvailabilitySchema.parse({
+        StudySensorAvailabilitySchema.parse({
           availableSensors: [],
           participantId: 'p-1',
         }),
@@ -705,13 +706,24 @@ describe('Zod schema validation — API response contracts', () => {
   });
 
   describe('StudyDeviceInstancesMapSchema', () => {
+    it('accepts the enrollment golden and only the exact source device names', () => {
+      const golden = StudyDeviceInstancesMapSchema.parse(studyDevices);
+      expect(golden['device-participant']?.[0]?.deviceType).toBe('Android');
+      for (const deviceType of ['None', 'Android', 'Ios']) {
+        expect(StudyDeviceInstanceSchema.safeParse({ deviceType }).success).toBe(true);
+      }
+      for (const deviceType of ['ANDROID', 'iOS', 'NotIos']) {
+        expect(StudyDeviceInstanceSchema.safeParse({ deviceType }).success).toBe(false);
+      }
+    });
+
     it('accepts valid device instance map', () => {
       expect(
         StudyDeviceInstancesMapSchema.parse({
           'p-1': [
             {
               randomDeviceId: 'device-1',
-              deviceType: 'ANDROID',
+              deviceType: 'Android',
               enrollments: [
                 {
                   enrollmentId: 'enrollment-1',
@@ -801,9 +813,9 @@ describe('Zod schema validation — API response contracts', () => {
       expect(z.array(StudySettingsAuditEntrySchema).parse(data)).toHaveLength(1);
     });
 
-    it('validates AndroidDeviceSensorAvailability[] response', () => {
+    it('validates StudySensorAvailability[] response', () => {
       const data = [{ availableSensors: ['ACC'], randomDeviceId: 'd-1', participantId: 'p-1' }];
-      expect(z.array(AndroidDeviceSensorAvailabilitySchema).parse(data)).toHaveLength(1);
+      expect(z.array(StudySensorAvailabilitySchema).parse(data)).toHaveLength(1);
     });
   });
 });

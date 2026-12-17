@@ -1,4 +1,4 @@
-import { SUPPORTED_BASE_CODES } from '@/i18n/language-codes';
+import { supportedLocale } from '@/i18n/language-codes';
 import type { TudSettings } from './tud-flow';
 
 /**
@@ -48,13 +48,17 @@ export function resolveTudSettings(params: URLSearchParams, settings: TudStudySe
 }
 
 /**
- * The base language code for the diary: an explicit `?lang=` wins, else the study's configured
+ * The locale for the diary: an explicit `?lang=` wins, else the study's configured
  * `language`, else `en`. Unsupported codes fall back to `en`. (Gender is a `?gender=`-only
  * override applied later via `resolveLanguageCode`.)
  */
-export function resolveBaseLang(params: URLSearchParams, settings: TudStudySettings | undefined): string {
+export function resolveDiaryLocale(params: URLSearchParams, settings: TudStudySettings | undefined): Intl.Locale {
   const candidate = params.get('lang') ?? settings?.language ?? 'en';
-  return SUPPORTED_BASE_CODES.has(candidate) ? candidate : 'en';
+  return supportedLocale(candidate) ?? new Intl.Locale('en');
+}
+
+export function resolveBaseLang(params: URLSearchParams, settings: TudStudySettings | undefined): string {
+  return resolveDiaryLocale(params, settings).language;
 }
 
 // Languages that support the "today" diary variant; others fall back to "yesterday"

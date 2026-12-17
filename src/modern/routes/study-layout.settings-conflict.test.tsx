@@ -412,7 +412,7 @@ test('a locked dirty study still protects unload and Back until reauthentication
   expect(confirmLeave).toHaveBeenCalledTimes(1);
 });
 
-test('a dirty study form survives a save 401 and password reauthentication', async () => {
+test('a save 401 preserves the draft and requires another save after sign-in', async () => {
   const { server } = renderStudyWithServer(true);
   const { dialog, policyVersion, save } = await openEditDialog();
   fireEvent.change(policyVersion(), { target: { value: 'unsaved-policy' } });
@@ -425,6 +425,13 @@ test('a dirty study form survives a save 401 and password reauthentication', asy
   expect(within(dialog).getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('12');
   fireEvent.change(password, { target: { value: 'test-password' } });
   fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+  await screen.findByRole('dialog');
+  expect(policyVersion().value).toBe('unsaved-policy');
+  expect(within(dialog).getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('12');
+  expect(server.patches).toHaveLength(0);
+  expect(server.detailsPatches).toHaveLength(0);
+  expect(server.limitsPuts).toHaveLength(0);
+  save();
   await waitFor(() => expect(server.limitsPuts).toHaveLength(1));
   expect(server.patches.find((patch) => patch.settingType === 'ParticipantPolicy')?.body.version).toBe(
     'unsaved-policy',

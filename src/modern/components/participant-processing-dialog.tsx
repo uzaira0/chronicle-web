@@ -3,7 +3,8 @@ import { AsyncConfirmDialog } from '@/components/async-confirm-dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useTranslator } from '@/i18n';
-import { canChangeEnrollment } from '@/lib/participant-status';
+import { canChangeProcessing } from '@/lib/participant-status';
+import { statusIfMatch } from '@/state/settings-revision';
 import { type Participant, useSetParticipantProcessingBlockMutation } from '@/state/study-operations-api';
 
 export function ParticipantProcessingDialog({
@@ -19,12 +20,13 @@ export function ParticipantProcessingDialog({
   const id = useId();
   const [reason, setReason] = useState('');
   const [change] = useSetParticipantProcessingBlockMutation();
+  const ifMatch = statusIfMatch(participant.statusRevision);
   const blocked = Boolean(participant.processingBlockedAt);
   const label = t(blocked ? 'participants.unblock_processing' : 'participants.block_processing');
   return (
     <AsyncConfirmDialog
       open
-      allowed={canChangeEnrollment(participant)}
+      allowed={!!ifMatch && canChangeProcessing(participant)}
       onClose={onClose}
       title={label}
       confirmLabel={label}
@@ -32,15 +34,16 @@ export function ParticipantProcessingDialog({
       description={t(blocked ? 'participants.unblock_processing_note' : 'participants.block_processing_note')}
       failureMessage={t('common.operation_failed')}
       disabled={!blocked && !reason.trim()}
-      onConfirm={() =>
-        change({
+      onConfirm={async () => {
+        if (!ifMatch) return;
+        await change({
           studyId,
           participantId: participant.participantId,
           blocked: !blocked,
-          statusRevision: participant.statusRevision ?? 0,
+          ifMatch,
           ...(!blocked && { reason: reason.trim() }),
-        }).unwrap()
-      }
+        }).unwrap();
+      }}
     >
       {blocked ? (
         <p className="break-words text-sm">{participant.processingBlockReason}</p>

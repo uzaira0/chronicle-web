@@ -9,16 +9,16 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { ANDROID_COLLECTION_SOURCE, PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import english from '@/i18n/en/translation.json';
 import type {
-  AndroidDeviceSensorAvailability,
   CollectionAcknowledgmentEntry,
   DataCollectionSettingSummary,
   Participant,
   ParticipantStatsMap,
+  StudySensorAvailability,
 } from '@/state/study-operations-api';
 
 const refreshed: string[] = [];
 const stats: ParticipantStatsMap = {};
-const sensorAvailability: AndroidDeviceSensorAvailability[] = [];
+const sensorAvailability: StudySensorAvailability[] = [];
 const acknowledgments: CollectionAcknowledgmentEntry[] = [];
 const pendingEnrollments: string[] = [];
 const cancelledParticipants: string[] = [];
@@ -55,6 +55,7 @@ const participants: Participant[] = Array.from({ length: 250 }, (_, index) => ({
   participantId: `p-${String(index).padStart(3, '0')}`,
   participationStatus: PARTICIPATION_STATUS.ENROLLED,
   participantTags: [],
+  statusRevision: 0,
 }));
 
 let failedQuery: string | undefined;
@@ -205,6 +206,38 @@ const participantRows = () =>
     .filter((box) => /select participant/i.test(box.getAttribute('aria-label') ?? ''));
 
 describe('StudyParticipantsPage pagination', () => {
+  test('unknown participation keeps the processing block available without offering enrollment changes', async () => {
+    const participant = participants[0];
+    if (!participant) throw new Error('Expected a participant');
+    participant.participationStatus = PARTICIPATION_STATUS.UNKNOWN;
+    try {
+      renderPage();
+      fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
+        button: 0,
+        ctrlKey: false,
+      });
+      expect(await screen.findByRole('menuitem', { name: 'Block processing' })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: 'Change enrollment' })).toBeNull();
+    } finally {
+      participant.participationStatus = PARTICIPATION_STATUS.ENROLLED;
+    }
+  });
+
+  test('missing participant revision leaves unrelated row actions available without offering status writes', async () => {
+    const participant = participants[0];
+    if (!participant) throw new Error('Participant fixture is empty');
+    delete participant.statusRevision;
+    renderPage();
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
+      button: 0,
+      ctrlKey: false,
+    });
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.queryByRole('menuitem', { name: 'Change enrollment' })).toBeNull();
+    expect(menu.queryByRole('menuitem', { name: 'Block processing' })).toBeNull();
+    expect(menu.getAllByRole('menuitem').length).toBeGreaterThan(0);
+  });
+
   test('blocks from the row with a required reason and explicit confirmation', async () => {
     renderPage();
     fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
@@ -224,7 +257,7 @@ describe('StudyParticipantsPage pagination', () => {
           participantId: 'p-000',
           reason: 'Participant requested a review',
           blocked: true,
-          statusRevision: 0,
+          ifMatch: '"0"',
         },
       ]),
     );
@@ -249,7 +282,7 @@ describe('StudyParticipantsPage pagination', () => {
           studyId: 'study-1',
           participantId: 'p-000',
           blocked: false,
-          statusRevision: 5,
+          ifMatch: '"5"',
         },
       ]),
     );
@@ -295,7 +328,7 @@ describe('StudyParticipantsPage pagination', () => {
     sourceRandomDeviceId: 'device-1',
     studyId: 'study-1',
   };
-  const sensorReport: AndroidDeviceSensorAvailability = {
+  const sensorReport: StudySensorAvailability = {
     availableSensors: ['accelerometer', 'light'],
     randomDeviceId: latestAcknowledgment.sourceRandomDeviceId,
     participantId: latestAcknowledgment.participantId,

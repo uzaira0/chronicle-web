@@ -2,6 +2,7 @@ import { PARTICIPANT_ID_PATTERN } from '@/generated/chronicle-contracts';
 import { getCurrentLanguage } from '@/i18n/language-context';
 import { createTranslator } from '@/i18n/translator';
 import { timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 
 /**
  * Generates enrollment and survey links for study participants.
@@ -200,6 +201,7 @@ export async function loadInvitationServerCa(): Promise<string | null> {
   try {
     // Same origin: the dashboard listener serves Caddy's current root at /local-ca.crt.
     const response = await fetch('/local-ca.crt', {
+      operation: 'serverCa',
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',

@@ -94,7 +94,7 @@ const ParticipantStatsSchema = z.object({
   tudUniqueDates: z.array(z.string()),
 });
 
-const AndroidDeviceSensorAvailabilitySchema = z.object({
+const StudySensorAvailabilitySchema = z.object({
   availableSensors: z.array(z.string()),
   randomDeviceId: z.string(),
   displayRotation: z.number().nullable(),
@@ -296,18 +296,18 @@ describe('Contract drift detection — backend golden fixtures vs frontend schem
   });
 
   // ==========================================================================
-  // AndroidDeviceSensorAvailability
+  // StudySensorAvailability
   // ==========================================================================
-  describe('AndroidDeviceSensorAvailability', () => {
+  describe('StudySensorAvailability', () => {
     it('backend fixture parses with strict frontend schema', () => {
       const fixture = withoutFixtureComment(readBackendGolden('android-sensor-availability'));
-      expect(() => AndroidDeviceSensorAvailabilitySchema.strict().parse(fixture)).not.toThrow();
+      expect(() => StudySensorAvailabilitySchema.strict().parse(fixture)).not.toThrow();
     });
 
     it('field names match exactly', () => {
       const fixture = readBackendGolden('android-sensor-availability');
       const backendFields = fieldNames(fixture);
-      const frontendFields = zodFieldNames(AndroidDeviceSensorAvailabilitySchema);
+      const frontendFields = zodFieldNames(StudySensorAvailabilitySchema);
       expect(backendFields).toEqual(frontendFields);
     });
   });

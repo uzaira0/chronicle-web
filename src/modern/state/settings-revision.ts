@@ -8,10 +8,26 @@
 
 const revisions = new Map<string, string>();
 
-/** Records the revision carried by a settings response; ignores responses without one. */
+/** Treat a strong ETag as opaque, including any coding suffix issued by the proxy. */
+export function readStrongRevision(headers?: Headers | null): string | undefined {
+  const tag = headers?.get('etag');
+  return tag && /^"[^"\s]+"$/.test(tag) ? tag : undefined;
+}
+
+/** The participant list carries a JSON number instead of an ETag. Never round a revision. */
+export function isStatusRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function statusIfMatch(value: number | undefined): string | undefined {
+  return isStatusRevision(value) ? `"${value}"` : undefined;
+}
+
+/** A fresh settings snapshot without a strong validator cannot reuse an older revision. */
 export function rememberSettingsRevision(studyId: string, headers?: Headers | null): void {
-  const etag = headers?.get('etag');
+  const etag = readStrongRevision(headers);
   if (etag) revisions.set(studyId, etag);
+  else revisions.delete(studyId);
 }
 
 /** The revision to send as `If-Match`; undefined when no settings response has been seen. */

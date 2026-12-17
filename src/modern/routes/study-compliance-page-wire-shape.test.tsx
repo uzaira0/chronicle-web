@@ -21,8 +21,9 @@ const studyOperationsApiModule = await import('@/state/study-operations-api');
 
 await mock.module('@/state/study-operations-api', () => ({
   ...studyOperationsApiModule,
+  useGetParticipantAlertsQuery: () => ({ error: { status: 404 } }),
   useGetComplianceViolationsQuery: () => ({
-    data: complianceError ? undefined : complianceMap,
+    currentData: complianceError ? undefined : complianceMap,
     error: complianceError,
     isError: complianceError !== undefined,
     isFetching: false,
@@ -39,7 +40,7 @@ await mock.module('@/state/study-operations-api', () => ({
     },
   }),
   useGetStudySummaryQuery: () => ({
-    data: {
+    currentData: {
       id: 'study-1',
       settings:
         smsRecipients === undefined

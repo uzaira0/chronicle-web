@@ -48,16 +48,11 @@ import { platformName, sourceNames, statusLabel, translateCatalog, useTranslator
 import { getErrorMessage, isAlreadyRegisteredError } from '@/lib/errors';
 import { formatDisplayDateTime, parseDisplayDate } from '@/lib/format';
 import { PARTICIPANT_ID_RULE } from '@/lib/participant-links';
-import { canChangeEnrollment, getStatusVariant } from '@/lib/participant-status';
-import {
-  ANDROID_SENSOR_TYPES,
-  type CollectionPlatform,
-  collectionSourceEnabled,
-  OFFERED_ANDROID_SOURCES,
-} from '@/lib/study-constants';
+import { canChangeEnrollment, canChangeProcessing, getStatusVariant } from '@/lib/participant-status';
+import { ANDROID_SENSOR_TYPES, collectionSourceEnabled, OFFERED_ANDROID_SOURCES } from '@/lib/study-constants';
 import { useListSearchParams, useSearchParamsUpdate } from '@/lib/use-list-search-params';
+import { isStatusRevision } from '@/state/settings-revision';
 import {
-  type AndroidDeviceSensorAvailability,
   type CollectionAcknowledgmentEntry,
   type DataDeletionOperation,
   EMPTY_PARTICIPANT_MAP,
@@ -66,6 +61,7 @@ import {
   type ParticipantConsentState,
   type ParticipantStats,
   type StudyDeviceInstance,
+  type StudySensorAvailability,
   useDeleteStudyParticipantsMutation,
   useGetIosUploadStatusQuery,
   useGetParticipantStatsQuery,
@@ -119,7 +115,7 @@ type ParticipantRowProps = {
   studyId: string;
   participantAcknowledgments: CollectionAcknowledgmentEntry[];
   participantDevices: StudyDeviceInstance[];
-  participantSensors: AndroidDeviceSensorAvailability[];
+  participantSensors: StudySensorAvailability[];
   iosUploadStatus?: IosUploadStatus | undefined;
   ps?: ParticipantStats | undefined;
   selectedAndroidSensors: string[];
@@ -139,13 +135,9 @@ type DeviceInstanceSummary = {
   totalInstances: number;
 };
 
-// SourceDeviceType on the server (Android, Ios; None before a device enrolls), matched without regard to case as
-// hasIosDevice does.
-const DEVICE_TYPE_PLATFORMS: Readonly<Record<string, CollectionPlatform>> = { android: 'android', ios: 'ios' };
-
 function summarizeDeviceInstances(
   devices: StudyDeviceInstance[],
-  labelOf: (deviceType: string | undefined) => string,
+  labelOf: (deviceType: StudyDeviceInstance['deviceType']) => string,
 ): DeviceInstanceSummary {
   const byLabel = new Map<string, DeviceInstanceTypeSummary>();
 
@@ -193,7 +185,7 @@ function formatSensorLabel(sensor: string) {
 // render as one stable, ordered block instead of repeated, shuffled lists. The
 // report lists only the sensors the device has; a type missing from it is one the
 // device lacks.
-function dedupeSensorProfiles(rows: AndroidDeviceSensorAvailability[]): SensorProfile[] {
+function dedupeSensorProfiles(rows: StudySensorAvailability[]): SensorProfile[] {
   const byProfile = new Map<string, SensorProfile>();
   for (const row of rows) {
     const available = [...row.availableSensors].sort((a, b) => a.localeCompare(b));
@@ -208,7 +200,7 @@ function dedupeSensorProfiles(rows: AndroidDeviceSensorAvailability[]): SensorPr
   return [...byProfile.values()];
 }
 
-function dedupeSensorReports(rows: AndroidDeviceSensorAvailability[]): SensorDeviceReport[] {
+function dedupeSensorReports(rows: StudySensorAvailability[]): SensorDeviceReport[] {
   const bySourceDevice = new Map<string, SensorDeviceReport>();
   for (const row of rows) {
     if (bySourceDevice.has(row.randomDeviceId)) continue;
@@ -281,11 +273,7 @@ function formatOptionalDateTime(value?: string | null) {
 }
 
 function hasIosDevice(devices: StudyDeviceInstance[]) {
-  return devices.some((device) =>
-    String(device.deviceType ?? '')
-      .toLowerCase()
-      .includes('ios'),
-  );
+  return devices.some((device) => device.deviceType === 'Ios');
 }
 
 function StatusMetric({ label, value }: { label: string; value: string }) {
@@ -376,18 +364,15 @@ function ParticipantExpandedDetails({
   studyId: string;
   participantAcknowledgments: CollectionAcknowledgmentEntry[];
   participantDevices: StudyDeviceInstance[];
-  participantSensors: AndroidDeviceSensorAvailability[];
+  participantSensors: StudySensorAvailability[];
   iosUploadStatus?: IosUploadStatus | undefined;
   selectedAndroidSensors: string[];
 }) {
   const { t } = useTranslator();
-  // A platform by its name as written (iOS, not the wire value Ios); any other type as the server sent it.
   const deviceInstances = summarizeDeviceInstances(participantDevices, (deviceType) => {
-    if (deviceType === undefined) return t('participants.unknown_device_type');
-    const key = deviceType.toLowerCase();
-    return Object.hasOwn(DEVICE_TYPE_PLATFORMS, key)
-      ? platformName(t, DEVICE_TYPE_PLATFORMS[key] as CollectionPlatform)
-      : deviceType;
+    if (deviceType === 'Ios') return platformName(t, 'ios');
+    if (deviceType === 'Android') return platformName(t, 'android');
+    return t('participants.unknown_device_type');
   });
   const sensorProfiles = dedupeSensorProfiles(participantSensors);
   const sensorReports = dedupeSensorReports(participantSensors);
@@ -604,7 +589,7 @@ function ParticipantRowBody({
               <Badge variant="muted">{t('participants.withdrawn')}</Badge>
               <div className="text-xs text-muted-foreground">{formatDisplayDateTime(participant.withdrawnAt)}</div>
             </div>
-          ) : participant.processingBlockedAt && canChangeEnrollment(participant) ? (
+          ) : participant.processingBlockedAt && canChangeProcessing(participant) ? (
             <div className="space-y-1">
               <Badge variant="muted">{t('participants.processing_blocked')}</Badge>
               <p className="text-xs text-muted-foreground">
@@ -638,20 +623,20 @@ function ParticipantRowBody({
                 <Edit3 className="mr-2 h-4 w-4" />
                 {t('participants.edit_notes_tags')}
               </DropdownMenuItem>
-              {canChangeEnrollment(participant) && (
-                <>
-                  <DropdownMenuItem onClick={() => setModal({ type: 'enrollment', participant })}>
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    {t('participants.change_enrollment')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setModal({ type: 'processing', participant })}>
-                    {t(
-                      participant.processingBlockedAt
-                        ? 'participants.unblock_processing'
-                        : 'participants.block_processing',
-                    )}
-                  </DropdownMenuItem>
-                </>
+              {isStatusRevision(participant.statusRevision) && canChangeEnrollment(participant) && (
+                <DropdownMenuItem onClick={() => setModal({ type: 'enrollment', participant })}>
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  {t('participants.change_enrollment')}
+                </DropdownMenuItem>
+              )}
+              {isStatusRevision(participant.statusRevision) && canChangeProcessing(participant) && (
+                <DropdownMenuItem onClick={() => setModal({ type: 'processing', participant })}>
+                  {t(
+                    participant.processingBlockedAt
+                      ? 'participants.unblock_processing'
+                      : 'participants.block_processing',
+                  )}
+                </DropdownMenuItem>
               )}
               <DropdownMenuItem
                 onClick={() => setModal({ type: 'download', participantIds: [participant.participantId] })}

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { REVIEWER_SECRET_HEADER } from '@/generated/chronicle-contracts';
-import { isRtlLanguage, LanguageSwitcher, useTranslator } from '@/i18n';
+import { getCurrentLanguageTag, isRtlLanguage, LanguageSwitcher, useTranslator } from '@/i18n';
 import {
   type EnrollmentPreview,
   enrollmentInvitationFromPreview,
@@ -17,6 +17,7 @@ import {
 import { isRetryableHttpStatus } from '@/lib/errors';
 import { getDefaultEnrollmentServerUrl, normalizePublicServerUrl } from '@/lib/participant-links';
 import { timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 
 type ReviewerPageState =
   | { kind: 'entry' }
@@ -75,9 +76,11 @@ export function ReviewerEnrollmentPage() {
     let retryable = true;
     try {
       const response = await fetch('/chronicle/v4/mobile/reviewer-enrollment', {
+        operation: 'reviewerEnrollment',
         cache: 'no-store',
         credentials: 'omit',
         headers: {
+          'Accept-Language': getCurrentLanguageTag(),
           Accept: 'application/json',
           [REVIEWER_SECRET_HEADER]: submittedSecret,
         },

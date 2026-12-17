@@ -18,15 +18,16 @@ const realStudyOperationsApi = await import('@/state/study-operations-api');
 
 await mock.module('@/state/study-operations-api', () => ({
   ...realStudyOperationsApi,
+  useGetParticipantAlertsQuery: () => ({ error: { status: 404 } }),
   useGetComplianceViolationsQuery: () => ({
-    data: complianceMap,
+    currentData: complianceMap,
     error: undefined,
     isError: false,
     isFetching: false,
     isLoading: false,
     refetch: () => Promise.resolve(),
   }),
-  useGetStudySummaryQuery: () => ({ data: { id: 's1', title: 'Study One' } }),
+  useGetStudySummaryQuery: () => ({ currentData: { id: 's1', title: 'Study One' } }),
 }));
 
 import { StudyCompliancePage } from './study-compliance-page';

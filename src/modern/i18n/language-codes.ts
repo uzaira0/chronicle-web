@@ -44,6 +44,21 @@ export const SUPPORTED_LANGUAGES: readonly SupportedLanguage[] = Object.freeze([
 // Base codes accepted in `?lang=` (the part before any region/gender subtag).
 export const SUPPORTED_BASE_CODES: ReadonlySet<string> = new Set(SUPPORTED_LANGUAGES.map((l) => l.code));
 
+/** Only valid language tags with an available translation may come from links or storage. */
+export function supportedLocale(value: string | null): Intl.Locale | undefined {
+  if (!value) return undefined;
+  // The gendered Hebrew table names are internal keys, even when Intl accepts them as subtags.
+  const lower = value.toLowerCase();
+  if (getBaseLanguageCode(lower) !== lower) return undefined;
+  try {
+    const locale = new Intl.Locale(value);
+    if (SUPPORTED_BASE_CODES.has(locale.language)) return locale;
+  } catch {
+    // Ignore malformed link and storage values.
+  }
+  return undefined;
+}
+
 /**
  * Resolve a base language code + optional gender to a concrete translation-table
  * code. Ungendered bases pass through unchanged; gendered bases default to male

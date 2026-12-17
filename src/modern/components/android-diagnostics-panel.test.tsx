@@ -532,3 +532,44 @@ test('a panel left open across study midnight updates its history and download r
     timer.mockRestore();
   }
 });
+
+test('expired usage history reports a coverage gap without inferring a lost row', () => {
+  historyItems = [
+    {
+      participantId: 'participant-1',
+      day: '2026-09-26',
+      codes: [
+        {
+          moduleFamily: 'USAGE_LIFECYCLE',
+          eventId: 'gap',
+          issueCode: 'USAGE_HISTORY_EXPIRED',
+          occurrenceCount: 1,
+          firstOccurredAt: '2026-09-26T09:00:00Z',
+          lastOccurredAt: '2026-09-26T11:00:00Z',
+        },
+        {
+          moduleFamily: 'USAGE_LIFECYCLE',
+          eventId: 'gap-2',
+          issueCode: 'USAGE_HISTORY_EXPIRED',
+          occurrenceCount: 1,
+          firstOccurredAt: '2026-09-26T12:00:00Z',
+          lastOccurredAt: '2026-09-26T13:00:00Z',
+        },
+      ],
+    },
+  ];
+  render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
+  expect(screen.getByText('Usage coverage')).toBeTruthy();
+  expect(screen.getAllByText('Usage coverage unknown · 1')).toHaveLength(2);
+  expect(
+    screen.getByText(
+      `Uncovered interval · ${formatDisplayDateTime('2026-09-26T09:00:00Z')} – ${formatDisplayDateTime('2026-09-26T11:00:00Z')}`,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      `Uncovered interval · ${formatDisplayDateTime('2026-09-26T12:00:00Z')} – ${formatDisplayDateTime('2026-09-26T13:00:00Z')}`,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText('Data loss')).toBeNull();
+});

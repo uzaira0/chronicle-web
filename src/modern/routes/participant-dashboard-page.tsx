@@ -13,6 +13,7 @@ import { formatDisplayDate } from '@/lib/format';
 import { PARTICIPANT_PUBLIC_API_BASE, readParticipantSessionContext } from '@/lib/participant-access';
 import { modernSurveyPath, modernTimeUseDiaryPath } from '@/lib/route-links';
 import { fetchWithCsrf } from '@/state/study-operations-api';
+import type { operations } from '@/types/chronicle-api.generated';
 
 type ParticipantSubmission = {
   date: string;
@@ -57,7 +58,7 @@ async function fetchSubmissionHistory(studyId: string, participantId: string): P
   const params = new URLSearchParams({
     endDate: now.toISOString(),
     startDate: startDate.toISOString(),
-  });
+  } satisfies operations['getParticipantTUDSubmissionIdsByDate']['parameters']['query']);
 
   const response = await fetchWithCsrf(
     `${PARTICIPANT_PUBLIC_API_BASE}/time-use-diary/${encodeURIComponent(studyId)}/participant/${encodeURIComponent(participantId)}?${params.toString()}`,

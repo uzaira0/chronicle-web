@@ -3,9 +3,10 @@ import {
   PARTICIPANT_FORM_KINDS,
   type ParticipantFormKind,
 } from '@/generated/chronicle-contracts';
-import { createTranslator, getCurrentLanguage } from '@/i18n';
+import { createTranslator, getCurrentLanguage, getCurrentLanguageTag } from '@/i18n';
 import { isParticipantProcessingBlocked } from '@/lib/errors';
 import { timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 import type { components } from '@/types/chronicle-api.generated';
 
 export const PARTICIPANT_CSRF_STORAGE_KEY = 'chronicle.participant.csrf';
@@ -113,8 +114,12 @@ export function readParticipantSessionContext(): ParticipantSessionContext | nul
 
 export async function recoverParticipantSessionContext(csrfToken?: string): Promise<ParticipantSessionContext | null> {
   const response = await fetch(participantAccessSessionUrl(), {
+    operation: 'participantAccessSession',
     credentials: 'include',
-    headers: csrfToken === undefined ? {} : { [PARTICIPANT_FORM_CSRF_HEADER]: csrfToken },
+    headers: {
+      'Accept-Language': getCurrentLanguageTag(),
+      ...(csrfToken === undefined ? {} : { [PARTICIPANT_FORM_CSRF_HEADER]: csrfToken }),
+    },
     signal: timeoutSignal(),
   });
   await requireParticipantProcessingAvailable(response);

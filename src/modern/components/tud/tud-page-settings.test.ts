@@ -76,6 +76,7 @@ describe('resolveBaseLang — ?lang wins, else study language, else en', () => {
   });
 
   test('?lang overrides the study language', () => {
+    expect(resolveBaseLang(sp('lang=es-CL'), undefined)).toBe('es');
     expect(resolveBaseLang(sp('lang=es'), studySettings({ language: 'de' }))).toBe('es');
   });
 

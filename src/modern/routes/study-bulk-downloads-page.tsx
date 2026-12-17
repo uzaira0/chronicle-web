@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 
 import { TUD_SUB_TYPE_LABELS } from '@/components/download-participant-data-modal';
 import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
+import { QuestionnaireCsvOption } from '@/components/questionnaires/QuestionnaireCsvOption';
 import { SectionHeader } from '@/components/section-header';
 import { StatePanel, TableSkeleton } from '@/components/state-panel';
 import { Button } from '@/components/ui/button';
@@ -149,12 +150,13 @@ function DiaryDownloads({ studyId, timeZone, clockOriginMs }: DownloadScope) {
 function QuestionnaireDownloads({ studyId }: { studyId: string }) {
   const { t } = useTranslator();
   const query = useGetStudyQuestionnairesQuery(studyId);
+  const [schemaVersion, setSchemaVersion] = useState<2>();
   const [download, { isLoading }] = useDownloadQuestionnaireResponsesMutation();
   const [notice, setNotice] = useState<Notice>({});
   const submit = async (questionnaireId: string) => {
     setNotice({});
     try {
-      await download({ questionnaireId, studyId }).unwrap();
+      await download({ questionnaireId, studyId, schemaVersion }).unwrap();
       setNotice({ message: t('bulk_downloads.downloaded_questionnaire') });
     } catch (error) {
       setNotice({ error: getErrorMessage(error, t('bulk_downloads.questionnaire_failed')) });
@@ -172,6 +174,7 @@ function QuestionnaireDownloads({ studyId }: { studyId: string }) {
         <CardDescription>{t('bulk_downloads.questionnaire_description')}</CardDescription>
       </CardHeader>
       <CardContent spacing={2}>
+        <QuestionnaireCsvOption version={schemaVersion} onChange={setSchemaVersion} />
         {query.data.map((questionnaire) => (
           <div
             className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
@@ -231,7 +234,7 @@ export function StudyBulkDownloadsPage() {
         title={t('bulk_downloads.title', { name: query.currentData?.title || studyId })}
       />
       <DiaryDownloads {...scope} />
-      <QuestionnaireDownloads studyId={studyId} />
+      <QuestionnaireDownloads key={studyId} studyId={studyId} />
     </div>
   );
 }

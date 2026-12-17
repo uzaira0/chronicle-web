@@ -704,6 +704,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/android/release-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Android releases before backup confirmation and cumulative counters
+         * @description Include at least one span or counter. Both lists use Android sources only.
+         *     A release without backup confirmation does not establish data loss.
+         */
+        post: operations["uploadAndroidReleaseDiagnostics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/upload-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload bounded iOS delivery diagnostics and cumulative loss counts
+         * @description At least one event, counter or release span is required. Events and spans
+         *     together are limited to 5000. Send a point event with equal timestamps.
+         *     MetricKit aggregates and expired usage history carry their full interval.
+         *     Retry an event with its original ID. Counters replace a prior value only when
+         *     their sequence advances for the same device, UTC day, source and reason.
+         */
+        post: operations["uploadIosUploadDiagnostics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chronicle/v4/study/{studyId}/participant/{participantId}/ios/screen-time": {
         parameters: {
             query?: never;
@@ -920,8 +965,8 @@ export interface paths {
          * @description Applies a delta to exactly one setting type. The server merges into the row-locked
          *     authoritative settings map, so a write of type X never rewrites any other type.
          *
-         *     Pass `If-Match` with the `settingsRevision` this edit was based on to make the write
-         *     conditional; a stale revision returns 412 with the current state. Every successful write
+         *     Send the exact strong ETag this edit was based on in `If-Match`.
+         *     A stale revision returns 412 with the current state. Every successful write
          *     increments the revision and returns it in `ETag`.
          */
         patch: operations["updateStudySettings"];
@@ -1770,6 +1815,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chronicle/v3/compliance/study/{studyId}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List study participants with open alerts and research activity, alerts first */
+        get: operations["getParticipantAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v3/compliance/study/{studyId}/alerts/{alertId}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge an open participant alert */
+        post: operations["acknowledgeParticipantAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chronicle/v3/compliance/study/{studyId}/alerts/{alertId}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear an open participant alert */
+        post: operations["clearParticipantAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chronicle/v3/compliance/study/{studyId}": {
         parameters: {
             query?: never;
@@ -2409,6 +2505,8 @@ export interface components {
             /** @description Only on an UPLOAD_ROW_REJECTED 400 of an exact-receipt upload whose stored rows did not confirm some rows. Names each such row once; the batch was rolled back because of them, so the client sets them aside and resends the others. The erasure-cutoff check runs before the insert, so a batch with BEFORE_ERASURE_CUTOFF rows lists only those. Absent on every other error, including UPLOAD_ROW_REJECTED refusals that name no single row. */
             rejectedRows?: components["schemas"]["RejectedUploadRow"][];
             blockingParticipantIds?: string[];
+            /** @description A 503 with SERVICE_UNAVAILABLE asks clients to wait for Retry-After across this server. A generic 503 or 429 limits the wait to the affected operation. */
+            type?: string;
             /**
              * Format: int64
              * @description Retry delay in seconds.
@@ -2431,20 +2529,35 @@ export interface components {
             timestamp?: string;
             path?: string;
         };
+        DiscardedRow: {
+            /** Format: uuid */
+            id: string;
+            /** @description NOT_CONSENTED for a proved optional decline. ERASED is reserved for a proved erasure. Quarantine unknown reasons. */
+            reason: string;
+        };
         UploadReceipt: {
             acceptedIds: components["schemas"]["UploadReceiptIds"];
             discardedIds: components["schemas"]["UploadReceiptIds"];
-            /** @description Settings revision the rows were judged at; 0 from an endpoint that does not judge by revision. */
+            /** @description Research receipts name each discarded ID once with its reason. Bare discardedIds do not establish consent refusal. */
+            discarded?: components["schemas"]["DiscardedRow"][];
+            /** @description Positive settings revision used to judge the research rows. */
             settingsVersion: number;
         };
+        OperationalUploadReceipt: {
+            acceptedIds: components["schemas"]["UploadReceiptIds"];
+            discardedIds: components["schemas"]["UploadReceiptIds"];
+            discarded?: components["schemas"]["DiscardedRow"][];
+            /** @description Operational uploads carry no research revision. Older clients receive zero for compatibility. */
+            settingsVersion?: number;
+        };
         RejectedUploadRow: {
-            /** @description The row's ID exactly as the client sent it (a sensor sample UUID, a battery sample ID). */
+            /** @description The row's ID (a sensor sample UUID, a battery sample ID, or source:capture_seq for a sensor burst). */
             id: string;
             /**
-             * @description ID_STORED_ELSEWHERE - a row with this ID exists for another study, participant or device, or where this device cannot read it, and this upload did not write it; a resend can never succeed. MISSING_AFTER_INSERT - the insert reported the row written but reading it back found nothing (a server fault). CONTENT_DIFFERS - the ID is stored for this study, participant and device with other content. BEFORE_ERASURE_CUTOFF - the row's capture time is missing or before the participant's data-erasure cutoff, so the server will not store it; keep the local original, but a resend never succeeds.
+             * @description ID_STORED_ELSEWHERE - a row with this ID exists for another study, participant or device, or where this device cannot read it, and this upload did not write it; a resend can never succeed. MISSING_AFTER_INSERT - the insert reported the row written but reading it back found nothing (a server fault). CONTENT_DIFFERS - the ID is stored for this study, participant and device with other content. BEFORE_ERASURE_CUTOFF - the row's capture time is missing or before the participant's data-erasure cutoff, so the server will not store it; keep the local original, but a resend never succeeds. CUTOFF_UNRESOLVED - hold this row until the enrollment can supply evidence for the current erasure operation.
              * @enum {string}
              */
-            reason: "ID_STORED_ELSEWHERE" | "MISSING_AFTER_INSERT" | "CONTENT_DIFFERS" | "BEFORE_ERASURE_CUTOFF";
+            reason: "ID_STORED_ELSEWHERE" | "MISSING_AFTER_INSERT" | "CONTENT_DIFFERS" | "BEFORE_ERASURE_CUTOFF" | "CUTOFF_UNRESOLVED";
             /** @description For CONTENT_DIFFERS, the first differing field by its upload JSON name. Sensor samples are compared in the order sensor, timestamp, timezone, x, y, z, w, accuracy, values; battery samples in the order timestamp, timezone, levelPercent, chargingState, plugType, health, temperatureDeciC, voltageMillivolts, producerVersion. Floats compare numerically (-0.0 equals 0.0). */
             field?: string;
         };
@@ -2498,6 +2611,7 @@ export interface components {
              * @description Current hard-stop generation, the phone's durable baseline before this enrollment starts collecting.
              */
             hardStopGeneration?: number | null;
+            purgeCutoff?: components["schemas"]["PurgeCutoff"] | null;
         };
         /** @description Study-specific informed-consent and privacy notice controlled by the responsible institution. */
         StudyParticipantPolicy: {
@@ -2596,7 +2710,8 @@ export interface components {
         StudyDeviceInstance: {
             /** Format: uuid */
             randomDeviceId?: string;
-            deviceType?: string;
+            /** @enum {string} */
+            deviceType?: "None" | "Android" | "Ios";
             sourceDevice?: {
                 [key: string]: unknown;
             };
@@ -2937,6 +3052,13 @@ export interface components {
          * @enum {string}
          */
         CollectionConsentTrigger: "ENROLLMENT" | "PARTICIPANT_TOGGLE" | "SETTINGS_CHANGE" | "WITHDRAWAL";
+        DecisionRestore: {
+            /** Format: int32 */
+            settingsVersion: number;
+            /** Format: int64 */
+            decisionSeq: number;
+            receipt: string;
+        };
         /** @description An Android participant's consent decision snapshot, POSTed to android/collection-ack whenever its consent picture changes. Only AndroidCollectionSource ids are accepted. `flavour` names the build that took the decision: a source that build does not collect is reported unavailable, never accepted or declined, and only such a source or a device-dependent one (hardware or an OS service the phone may lack) may be unavailable. */
         AndroidCollectionAcknowledgment: {
             flavour: components["schemas"]["AndroidFlavour"];
@@ -3092,7 +3214,7 @@ export interface components {
             processingBlockedBy?: string | null;
             /**
              * Format: int64
-             * @description Advances on every status change; send it as If-Match when changing the status.
+             * @description Quote the last observed revision in If-Match for status and processing changes.
              */
             statusRevision?: number;
             /** @description Server-derived from the participant's decisions; null before any device recorded one. Ignored on registration. */
@@ -3117,6 +3239,13 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        /** @description Latest collected-data purge for this participant. Apply only to the current enrollment at the responding destination. A recorded time equal to the cutoff survives. */
+        PurgeCutoff: {
+            /** Format: uuid */
+            operationId: string;
+            /** Format: date-time */
+            cutoffAt: string;
+        };
         MobileParticipationStatus: {
             participationStatus: components["schemas"]["ParticipationStatus"];
             /** Format: date-time */
@@ -3125,7 +3254,10 @@ export interface components {
             hardStop?: components["schemas"]["HardStop"] | null;
             /** @description Whether the server accepts raw iOS user-identification answer timestamps when the device clock moved backwards. */
             iosUserIdentificationClockReversal?: boolean | null;
+            purgeCutoff?: components["schemas"]["PurgeCutoff"] | null;
         };
+        /** @enum {string} */
+        WritableParticipationStatus: "ENROLLED" | "NOT_ENROLLED" | "PAUSED" | "COLLECTION_COMPLETED";
         /** @enum {string} */
         ParticipationStatus: "ENROLLED" | "NOT_ENROLLED" | "PAUSED" | "COLLECTION_COMPLETED" | "UNKNOWN" | "ERASED";
         ParticipantStats: {
@@ -3233,8 +3365,6 @@ export interface components {
             sdkVersion: string;
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             product: string;
-            /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
-            randomDeviceId: string;
             additionalInfo?: {
                 [key: string]: unknown;
             };
@@ -3252,8 +3382,6 @@ export interface components {
              */
             "@class": "com.openlattice.chronicle.sources.IOSDevice";
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
-            name: string;
-            /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             systemName: string;
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             model: string;
@@ -3262,8 +3390,6 @@ export interface components {
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             version: string;
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
-            randomDeviceId: string;
-            /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             apnDeviceToken?: string;
         };
         /** @description Usage event array uploaded from Android devices; ChronicleData uses a delegating list creator. */
@@ -3271,9 +3397,6 @@ export interface components {
         ChronicleUsageEvent: {
             /** @enum {string} */
             "@class": "com.openlattice.chronicle.android.ChronicleUsageEvent";
-            /** Format: uuid */
-            studyId: string;
-            participantId: string;
             appPackageName: string;
             interactionType: string;
             /** Format: int32 */
@@ -3293,6 +3416,11 @@ export interface components {
             usageIdentityVersion: 2;
             /** @description A version 2 observation whose overlap with previously collected history could not be resolved. */
             uncertainReread: boolean;
+            /**
+             * @description How the device determined the nonempty time zone. Older uploads omit this field.
+             * @enum {string|null}
+             */
+            timezoneProvenance?: "observed_change_log" | "reported_at_read" | null;
         };
         AndroidSensorSample: {
             sensor: components["schemas"]["AndroidSensorType"];
@@ -3947,9 +4075,70 @@ export interface components {
              */
             bucketEndMillis: number;
         };
+        AndroidReleaseDiagnostics: {
+            lossCounts: components["schemas"]["UploadLossCount"][];
+            releaseSpans: components["schemas"]["UploadReleaseSpan"][];
+        };
+        IosUploadDiagnostics: {
+            events: components["schemas"]["UploadDiagnosticEvent"][];
+            lossCounts: components["schemas"]["UploadLossCount"][];
+            releaseSpans?: components["schemas"]["UploadReleaseSpan"][];
+        };
+        /**
+         * @description A release before backup confirmation, reported only to the accepting destination.
+         *     The ID embeds releasedAt to millisecond precision. Capture times are ordered.
+         *     Both WAL positions are nonzero. Omit coverage for a different cluster or timeline.
+         */
+        UploadReleaseSpan: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            releasedAt: string;
+            /** Format: date-time */
+            firstCapturedAt: string;
+            /** Format: date-time */
+            lastCapturedAt: string;
+            source: string;
+            /** Format: int32 */
+            rowCount: number;
+            acceptMark: string;
+            acceptSystemIdentifier: string;
+            /** Format: int32 */
+            acceptTimeline: number;
+            coveredThroughAtRelease?: string | null;
+        };
+        UploadDiagnosticEvent: {
+            /**
+             * Format: uuid
+             * @description UUIDv7 assigned once on the device.
+             */
+            id: string;
+            /** Format: date */
+            day: string;
+            moduleFamily: string;
+            issueCode: string;
+            /** Format: int32 */
+            count: number;
+            /** Format: date-time */
+            firstOccurredAt: string;
+            /** Format: date-time */
+            lastOccurredAt: string;
+            httpStatus?: number | null;
+        };
+        UploadLossCount: {
+            /** Format: date */
+            day: string;
+            /** @description Source identifier for the platform receiving the report. */
+            source: string;
+            reason: string;
+            /** Format: int64 */
+            lossCount: number;
+            /** Format: int64 */
+            counterSequence: number;
+        };
         /**
          * @description Bounded, redacted occurrence: count equivalent Android failures at one instant
-         *     (firstOccurredAt equals lastOccurredAt). The phone never merges different instants,
+         *     (firstOccurredAt equals lastOccurredAt). USAGE_HISTORY_EXPIRED alone describes one uncovered USAGE_LIFECYCLE interval [firstOccurredAt, lastOccurredAt) with count 1 and day of detection. It does not count lost events. The phone never merges different instants,
          *     so the server can filter each occurrence by the participation window. Participant,
          *     device, and destination identity are supplied by the authenticated request and
          *     connection rather than duplicated in this body.
@@ -4071,9 +4260,39 @@ export interface components {
              */
             ringerMode?: "NORMAL" | "SILENT" | "VIBRATE" | "UNKNOWN" | null;
         };
+        /** @description Device report with participant and device identifiers supplied by the server. */
+        StudySensorAvailability: {
+            participantId: string;
+            randomDeviceId: string;
+            /** @description Display width in pixels at report time; null if unavailable. */
+            screenWidthPixels?: number | null;
+            /** @description Display height in pixels at report time; null if unavailable. */
+            screenHeightPixels?: number | null;
+            /** @description Display density in DPI at report time; null if unavailable. */
+            screenDensityDpi?: number | null;
+            /** @description Display rotation as a Surface.ROTATION_* ordinal (0..3); null if unavailable. */
+            displayRotation?: number | null;
+            /**
+             * Format: float
+             * @description Exact physical pixels per inch along the screen's X axis (DisplayMetrics.xdpi), unlike the screenDensityDpi bucket; screenWidthPixels / screenXdpi is the physical width in inches. Null if unavailable or sent by an app that predates it.
+             */
+            screenXdpi?: number | null;
+            /**
+             * Format: float
+             * @description Exact physical pixels per inch along the screen's Y axis (DisplayMetrics.ydpi); screenHeightPixels / screenYdpi is the physical height in inches. Null if unavailable.
+             */
+            screenYdpi?: number | null;
+            /**
+             * @description Device/API-specific reason exact finger coordinates are unavailable to Chronicle's non-interfering collector; null on legacy clients.
+             * @enum {string|null}
+             */
+            interactionPointerCaptureCapability?: "PLATFORM_API_UNAVAILABLE" | "REQUIRES_INPUT_INTERCEPTION" | null;
+            /** @description Every AndroidSensorType the device has, checked whether or not a sensor source is enabled; a type missing here is one the device lacks. */
+            availableSensors: components["schemas"]["AndroidSensorType"][];
+            /** Format: date-time */
+            reportedAt?: string | null;
+        };
         AndroidDeviceSensorAvailability: {
-            participantId?: string;
-            randomDeviceId?: string;
             /** @description Display width in pixels at report time; null if unavailable. */
             screenWidthPixels?: number | null;
             /** @description Display height in pixels at report time; null if unavailable. */
@@ -4106,9 +4325,6 @@ export interface components {
         ScreenTimeUsageEnvelope: {
             /** @default 1 */
             schemaVersion: number;
-            randomDeviceId: string;
-            studyId: string;
-            participantId: string;
             /** Format: date-time */
             generatedAt: string;
             records: components["schemas"]["ScreenTimeUsageRecord"][];
@@ -4466,6 +4682,50 @@ export interface components {
             reason: "NO_DATA_UPLOADED" | "NO_RECENT_DATA_UPLOADED" | "NOT_ENROLLED";
             description: string;
         };
+        ParticipantAlertPage: {
+            participants: components["schemas"]["ParticipantActivity"][];
+            /** Format: int64 */
+            nextOffset?: number | null;
+        };
+        ParticipantActivity: {
+            participantId: string;
+            /** Format: date-time */
+            lastDataAt?: string | null;
+            /** Format: date-time */
+            lastContactAt?: string | null;
+            alerts: components["schemas"]["ParticipantAlert"][];
+        };
+        ParticipantAlert: {
+            /** Format: uuid */
+            alertId: string;
+            kind: string;
+            source?: string | null;
+            /** Format: date-time */
+            firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            /**
+             * Format: date-time
+             * @description Latest research receipt for this source across the participant's devices.
+             */
+            lastDataAt?: string | null;
+            /** Format: date-time */
+            acknowledgedAt?: string | null;
+            /** @description Quality observations, counts or diagnostic timing. Diagnostic timestamps do not establish loss. */
+            details?: components["schemas"]["ParticipantAlertDetail"][];
+        };
+        ParticipantAlertDetail: {
+            day?: string | null;
+            observed?: string | null;
+            threshold?: string | null;
+            since?: string | null;
+            windowSeconds?: string | null;
+            reason?: string | null;
+            total?: string | null;
+            first?: string | null;
+            last?: string | null;
+            occurrenceCount?: string | null;
+        };
         ComplianceViolationsMap: {
             [key: string]: {
                 [key: string]: components["schemas"]["ComplianceViolation"][];
@@ -4699,6 +4959,21 @@ export interface components {
              */
             noDataUploaded: components["schemas"]["StudyDuration"];
             /**
+             * @description Number of scheduled intervals before a data gap or missing source triggers an alert.
+             * @default 3
+             */
+            gapFactor: number;
+            /**
+             * @description Percentage of the scheduled daily volume below which the dashboard reports low volume.
+             * @default 50
+             */
+            lowVolumePercent: number;
+            /**
+             * @description Allowed device clock lead over the receipt time, in seconds.
+             * @default 600
+             */
+            clockSkewSeconds: number;
+            /**
              * @description discriminator enum property added by openapi-typesafe
              * @enum {string}
              */
@@ -4763,6 +5038,25 @@ export interface components {
         WithdrawalMode: "KEEP_PRIOR_DATA" | "ERASE";
     };
     responses: {
+        /** @description Ordinary responses contain only msg. On a fresh PG19 server, v1 also returns settingsVersion, decisionSeq and an opaque receipt. Keep the receipt with the exact enrollment and decision until terminal cleanup. Never log it or use it as a substitute for enrollment. For restore-v1, keep the upload held unless retryReceiptSha256 matches the original receipt. A match permits an ordinary upload attempt only. It confirms neither upload acceptance nor backup coverage. */
+        DecisionRecorded: {
+            headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    msg: string;
+                    /** Format: int32 */
+                    settingsVersion?: number;
+                    /** Format: int64 */
+                    decisionSeq?: number;
+                    receipt?: string;
+                    /** @description Lowercase SHA-256 of the UTF-8 receipt token, returned only for an authorized restore-v1 retry. */
+                    retryReceiptSha256?: string;
+                };
+            };
+        };
         /** @description Invalid request parameters, headers or body. Malformed URI encodings may be rejected by the HTTP container before servlet dispatch. */
         BadRequest: {
             headers: {
@@ -4774,6 +5068,69 @@ export interface components {
                 "text/html": string;
             };
         };
+        /** @description An If-Match wildcard is refused. Other invalid requests can return the ordinary error envelope. */
+        RevisionBadRequest: {
+            headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+                "text/html": string;
+                "application/problem+json": {
+                    /** @enum {string} */
+                    type: "tag:chronicle.internal,2026:PRECONDITION_WILDCARD_REFUSED";
+                    /** @enum {integer} */
+                    status: 400;
+                    title: string;
+                    detail: string;
+                    /** Format: uri */
+                    instance: string;
+                };
+            };
+        };
+        /** @description ERASED and UNKNOWN are read-only. Other invalid requests can return the ordinary error envelope. */
+        ParticipantRegistrationBadRequest: {
+            headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+                "text/html": string;
+                "application/problem+json": {
+                    /** @enum {string} */
+                    type: "tag:chronicle.internal,2026:PARTICIPATION_STATUS_NOT_WRITABLE";
+                    /** @enum {integer} */
+                    status: 400;
+                    title: string;
+                    detail: string;
+                    /** Format: uri */
+                    instance: string;
+                };
+            };
+        };
+        /** @description ERASED and UNKNOWN are read-only. An If-Match wildcard is refused. Other invalid requests can return the ordinary error envelope. */
+        ParticipationStatusBadRequest: {
+            headers: {
+                "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ApiError"];
+                "text/html": string;
+                "application/problem+json": {
+                    /** @enum {string} */
+                    type: "tag:chronicle.internal,2026:PRECONDITION_WILDCARD_REFUSED" | "tag:chronicle.internal,2026:PARTICIPATION_STATUS_NOT_WRITABLE";
+                    /** @enum {integer} */
+                    status: 400;
+                    title: string;
+                    detail: string;
+                    /** Format: uri */
+                    instance: string;
+                };
+            };
+        };
         /** @description Invalid request parameters, headers or body; or a batch the stored rows do not confirm. Then nothing was committed, `code` is UPLOAD_ROW_REJECTED and `rejectedRows` names the rows it was refused for; resend the others without them. */
         ExactReceiptBadRequest: {
             headers: {
@@ -4782,6 +5139,29 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["ApiError"];
+                "application/problem+json": {
+                    /** @example tag:chronicle.internal,2026:UPLOAD_ROW_REJECTED */
+                    type: string;
+                    /** @enum {string} */
+                    code: "UPLOAD_ROW_REJECTED" | "REQUEST_FIELD_REJECTED" | "UPLOAD_EVIDENCE_MISSING";
+                    /** @enum {integer} */
+                    status: 400;
+                    title: string;
+                    detail: string;
+                    /** Format: uri */
+                    instance: string;
+                    /** @description Present for UPLOAD_ROW_REJECTED. Each entry names a row by UUID or zero-based index. */
+                    rejectedRows?: ({
+                        /** @enum {string} */
+                        reason: "INVALID_FIELD" | "UNKNOWN_FIELD";
+                        field: string;
+                    } & ({
+                        /** Format: uuid */
+                        id: string;
+                    } | {
+                        index: number;
+                    }))[];
+                };
                 "text/html": string;
             };
         };
@@ -4869,6 +5249,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Use v1 to request a private receipt. Use restore-v1 to present an existing receipt with its original settingsVersion and decisionSeq for this enrollment. Other values request an ordinary acknowledgment without a receipt. */
+        decisionReceiptHeader: string;
         /** @description Client-chosen key, 1-128 letters, digits, underscores or hyphens. Retrying a create with the same key replays the first response; omitted keys return 428. */
         idempotencyKey: string;
         /** @description Immutable settings revision recorded when this queue batch was captured. */
@@ -4885,24 +5267,32 @@ export interface components {
         questionnaireId: string;
         settingType: string;
         principalId: string;
-        /** @description Strong ETag from the resource GET or HEAD. Stale edits return 412; omitted revisions return 428. */
+        /**
+         * @description Return the exact strong SHA-256 ETag from the resource GET or HEAD.
+         *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+         *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+         *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
+         */
         ifMatchEditRevision: string;
         /**
-         * @description Quoted `statusRevision` of the participant as last read, for example "3". Participation
-         *     status and the processing block share this revision. Re-sending a change already in force
-         *     succeeds whatever the revision; a stale revision returns 412 and a missing one 428.
+         * @description Quote the participant's last observed `statusRevision` for enrollment and processing changes.
+         *     This revision comes from the participant JSON body. No content coding suffix is valid.
+         *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+         *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
          */
         ifMatchStatusRevision: string;
         /**
-         * @description Quoted study revision from the ETag of the study settings response, for example "7".
-         *     Every lifecycle change advances it. Re-sending a change already in force succeeds whatever
-         *     the revision; a stale revision returns 412 and a missing one 428.
+         * @description Return the exact strong ETag from the study read. Each lifecycle change advances it.
+         *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+         *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+         *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
          */
         ifMatchStudyRevision: string;
         /**
-         * @description Quoted study settings revision from the ETag of the settings response this edit
-         *     was based on, for example "7". A missing or wildcard revision returns 428.
-         *     A stale revision returns 412 with the current revision and settings.
+         * @description Return the exact strong ETag from the settings or study response this edit was based on.
+         *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+         *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+         *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
          */
         ifMatchSettingsRevision: string;
     };
@@ -5022,6 +5412,8 @@ export interface operations {
             /** @description The study */
             200: {
                 headers: {
+                    /** @description Return this exact strong study revision in If-Match on the next edit. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5070,9 +5462,10 @@ export interface operations {
             };
             header: {
                 /**
-                 * @description Quoted study settings revision from the ETag of the settings response this edit
-                 *     was based on, for example "7". A missing or wildcard revision returns 428.
-                 *     A stale revision returns 412 with the current revision and settings.
+                 * @description Return the exact strong ETag from the settings or study response this edit was based on.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchSettingsRevision"];
             };
@@ -5090,20 +5483,22 @@ export interface operations {
             /** @description Updated study (if retrieve=true) or empty */
             200: {
                 headers: {
+                    /** @description Return this exact strong study revision in If-Match on the next edit. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Study"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             409: components["responses"]["StudyDisclosureConflict"];
             /**
-             * @description The `If-Match` revision no longer matches; another client changed the study's
-             *     settings. The body carries the current revision and settings.
+             * @description Weak, stale and unrecognized tags fail. A stale numeric revision returns the current
+             *     settings and ETag. A tag rejected before the settings read can return an API error.
              */
             412: {
                 headers: {
@@ -5112,7 +5507,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudySettingsPreconditionFailure"];
+                    "application/json": components["schemas"]["StudySettingsPreconditionFailure"] | components["schemas"]["ApiError"];
                 };
             };
             /** @description The write requires an If-Match settings revision. */
@@ -5163,7 +5558,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Participant"];
+                "application/json": components["schemas"]["Participant"] & {
+                    participationStatus: components["schemas"]["WritableParticipationStatus"];
+                };
             };
         };
         responses: {
@@ -5176,7 +5573,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ParticipantRegistrationBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
@@ -5362,9 +5759,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted `statusRevision` of the participant as last read, for example "3". Participation
-                 *     status and the processing block share this revision. Re-sending a change already in force
-                 *     succeeds whatever the revision; a stale revision returns 412 and a missing one 428.
+                 * @description Quote the participant's last observed `statusRevision` for enrollment and processing changes.
+                 *     This revision comes from the participant JSON body. No content coding suffix is valid.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchStatusRevision"];
             };
@@ -5387,11 +5785,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The status changed since this revision was read; reload the participant. */
+            /** @description Weak, stale and unrecognized tags fail even if the requested state already holds. Reload the participant. */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -5413,9 +5811,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted `statusRevision` of the participant as last read, for example "3". Participation
-                 *     status and the processing block share this revision. Re-sending a change already in force
-                 *     succeeds whatever the revision; a stale revision returns 412 and a missing one 428.
+                 * @description Quote the participant's last observed `statusRevision` for enrollment and processing changes.
+                 *     This revision comes from the participant JSON body. No content coding suffix is valid.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchStatusRevision"];
             };
@@ -5434,11 +5833,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The status changed since this revision was read; reload the participant. */
+            /** @description Weak, stale and unrecognized tags fail even if the requested state already holds. Reload the participant. */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -5458,13 +5857,14 @@ export interface operations {
     updateParticipationStatus: {
         parameters: {
             query: {
-                participationStatus: components["schemas"]["ParticipationStatus"];
+                participationStatus: components["schemas"]["WritableParticipationStatus"];
             };
             header: {
                 /**
-                 * @description Quoted `statusRevision` of the participant as last read, for example "3". Participation
-                 *     status and the processing block share this revision. Re-sending a change already in force
-                 *     succeeds whatever the revision; a stale revision returns 412 and a missing one 428.
+                 * @description Quote the participant's last observed `statusRevision` for enrollment and processing changes.
+                 *     This revision comes from the participant JSON body. No content coding suffix is valid.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchStatusRevision"];
             };
@@ -5476,14 +5876,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description The participant has the requested status. No response body. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["ParticipationStatusBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description The participant is not in this study. */
@@ -5494,7 +5894,7 @@ export interface operations {
                 content?: never;
             };
             406: components["responses"]["NotAcceptable"];
-            /** @description The status changed since this revision was read; reload the participant. */
+            /** @description Weak, stale and unrecognized tags fail even if the requested state already holds. Reload the participant. */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -5573,7 +5973,12 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Strong ETag from the resource GET or HEAD. Stale edits return 412; omitted revisions return 428. */
+                /**
+                 * @description Return the exact strong SHA-256 ETag from the resource GET or HEAD.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
+                 */
                 "If-Match": components["parameters"]["ifMatchEditRevision"];
             };
             path: {
@@ -5595,12 +6000,12 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
-            /** @description The revision is stale; reload before saving. */
+            /** @description Weak, stale and unrecognized tags fail. Reload before saving. */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -5775,7 +6180,7 @@ export interface operations {
             header: {
                 /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
                 "X-Chronicle-Random-Device-Id": string;
-                /** @description Canonical lowercase UUID generated and persisted by the client before the first withdrawal attempt, then reused unchanged for every retry of that withdrawal. */
+                /** @description Clients persist a lowercase UUID before the first withdrawal attempt and reuse it on every retry. The server accepts either letter case and compares UUID values for binding and replay. */
                 "X-Chronicle-Withdrawal-Request-Id": string;
             };
             path?: never;
@@ -5868,6 +6273,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Use v1 to request a private receipt. Use restore-v1 to present an existing receipt with its original settingsVersion and decisionSeq for this enrollment. Other values request an ordinary acknowledgment without a receipt. */
+                "X-Chronicle-Decision-Receipt"?: components["parameters"]["decisionReceiptHeader"];
                 /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
                 "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
                 /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
@@ -5881,18 +6288,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AndroidCollectionAcknowledgment"];
+                "application/json": components["schemas"]["AndroidCollectionAcknowledgment"] | components["schemas"]["DecisionRestore"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
+            200: components["responses"]["DecisionRecorded"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -6461,7 +6861,87 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UploadReceipt"];
+                    "application/json": components["schemas"]["OperationalUploadReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
+        };
+    };
+    uploadAndroidReleaseDiagnostics: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
+                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
+            };
+            path: {
+                studyId: components["parameters"]["studyId"];
+                participantId: components["parameters"]["participantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AndroidReleaseDiagnostics"];
+            };
+        };
+        responses: {
+            /** @description Stored (accepted) and refused (discarded) diagnostic event IDs */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalUploadReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["CollectionClockUnavailable"];
+        };
+    };
+    uploadIosUploadDiagnostics: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
+                "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
+                /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
+                "X-Chronicle-Random-Device-Id": components["parameters"]["chronicleRandomDeviceIdHeader"];
+            };
+            path: {
+                studyId: components["parameters"]["studyId"];
+                participantId: components["parameters"]["participantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IosUploadDiagnostics"];
+            };
+        };
+        responses: {
+            /** @description Stored (accepted) and refused (discarded) diagnostic event IDs */
+            200: {
+                headers: {
+                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationalUploadReceipt"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -6520,6 +7000,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description Use v1 to request a private receipt. Use restore-v1 to present an existing receipt with its original settingsVersion and decisionSeq for this enrollment. Other values request an ordinary acknowledgment without a receipt. */
+                "X-Chronicle-Decision-Receipt"?: components["parameters"]["decisionReceiptHeader"];
                 /** @description Per-device API key bound to the enrolled study, participant, and app instance. */
                 "X-Api-Key": components["parameters"]["mobileApiKeyHeader"];
                 /** @description Chronicle app-instance ID generated and encrypted by the mobile app. */
@@ -6533,18 +7015,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IosCollectionAcknowledgment"];
+                "application/json": components["schemas"]["IosCollectionAcknowledgment"] | components["schemas"]["DecisionRestore"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    "X-Chronicle-Server-Release": components["headers"]["ServerRelease"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
+            200: components["responses"]["DecisionRecorded"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -6708,6 +7183,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["IosBatteryEvent"][];
+                "application/x-protobuf": string;
             };
         };
         responses: {
@@ -6934,9 +7410,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted study settings revision from the ETag of the settings response this edit
-                 *     was based on, for example "7". A missing or wildcard revision returns 428.
-                 *     A stale revision returns 412 with the current revision and settings.
+                 * @description Return the exact strong ETag from the settings or study response this edit was based on.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchSettingsRevision"];
             };
@@ -6962,14 +7439,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             409: components["responses"]["StudyDisclosureConflict"];
             /**
-             * @description The `If-Match` revision no longer matches; another client changed the study's
-             *     settings. The body carries the current revision and settings.
+             * @description Weak, stale and unrecognized tags fail. A stale numeric revision returns the current
+             *     settings and ETag. A tag rejected before the settings read can return an API error.
              */
             412: {
                 headers: {
@@ -6979,8 +7456,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudySettingsPreconditionFailure"];
+                    "application/json": components["schemas"]["StudySettingsPreconditionFailure"] | components["schemas"]["ApiError"];
                 };
+            };
+            /** @description The write requires an If-Match settings revision. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             429: components["responses"]["TooManyRequests"];
         };
@@ -7154,7 +7638,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AndroidDeviceSensorAvailability"][];
+                    "application/json": components["schemas"]["StudySensorAvailability"][];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -7299,8 +7783,8 @@ export interface operations {
                 startDate?: string;
                 /** @description Exclusive upper bound; omitted, the export runs to the latest retained row. */
                 endDate?: string;
-                responseType?: "csv" | "json";
-                /** @description Defaults to 1 for CSV or JSON. Version 2 requires responseType=json and preserves native value types and explicit nulls. */
+                responseType?: "csv" | "json" | "parquet";
+                /** @description Defaults to 1 for CSV, JSON or AndroidSensor Parquet on PG19. Version 2 requires responseType=json and preserves native value types and explicit nulls. */
                 schemaVersion?: 1 | 2;
                 fileName?: string;
                 /** @description Sensor names to include in AndroidSensor. Omit to include all sensors. */
@@ -7321,6 +7805,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportRecord"][];
+                    "application/vnd.apache.parquet": string;
                     "text/csv": string;
                 };
             };
@@ -7353,9 +7838,9 @@ export interface operations {
                      * @default csv
                      * @enum {string}
                      */
-                    responseType?: "csv" | "json";
+                    responseType?: "csv" | "json" | "parquet";
                     /**
-                     * @description Defaults to 1 for CSV or JSON. Version 2 requires responseType=json and preserves native value types and explicit nulls.
+                     * @description Defaults to 1 for CSV, JSON or AndroidSensor Parquet on PG19. Version 2 requires responseType=json and preserves native value types and explicit nulls.
                      * @default 1
                      * @enum {integer}
                      */
@@ -7375,6 +7860,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportRecord"][];
+                    "application/vnd.apache.parquet": string;
                     "text/csv": string;
                 };
             };
@@ -7452,9 +7938,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted study settings revision from the ETag of the settings response this edit
-                 *     was based on, for example "7". A missing or wildcard revision returns 428.
-                 *     A stale revision returns 412 with the current revision and settings.
+                 * @description Return the exact strong ETag from the settings or study response this edit was based on.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchSettingsRevision"];
             };
@@ -7472,14 +7959,30 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Return this exact strong study revision in If-Match on the next edit. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
+            /** @description The tag is weak, stale or unrecognized. Reload the settings before retrying. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The write requires an If-Match settings revision. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -7816,7 +8319,12 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Strong ETag from the resource GET or HEAD. Stale edits return 412; omitted revisions return 428. */
+                /**
+                 * @description Return the exact strong SHA-256 ETag from the resource GET or HEAD.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
+                 */
                 "If-Match": components["parameters"]["ifMatchEditRevision"];
             };
             path: {
@@ -7838,12 +8346,12 @@ export interface operations {
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
-            /** @description The revision is stale; reload before saving. */
+            /** @description Weak, stale and unrecognized tags fail. Reload before saving. */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -7895,7 +8403,9 @@ export interface operations {
     getQuestionnaireResponses: {
         parameters: {
             query: {
-                type: "csv" | "json";
+                type: "csv" | "json" | "yaml";
+                /** @description Version 1 preserves the original four columns. Version 2 appends submission_id and returns response as a nullable list of strings with nullable entries. CSV encodes the list or null as JSON in one cell. */
+                schemaVersion?: 1 | 2;
                 fileName?: string;
             };
             header?: never;
@@ -7914,6 +8424,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportRecord"][];
+                    "text/x-yaml": components["schemas"]["ExportRecord"][];
                     "text/csv": string;
                 };
             };
@@ -7938,7 +8449,13 @@ export interface operations {
             content: {
                 "application/x-www-form-urlencoded": {
                     /** @enum {string} */
-                    type: "csv" | "json";
+                    type: "csv" | "json" | "yaml";
+                    /**
+                     * @description Version 1 preserves the original four columns. Version 2 appends submission_id and returns response as a nullable list of strings with nullable entries. CSV encodes the list or null as JSON in one cell.
+                     * @default 1
+                     * @enum {integer}
+                     */
+                    schemaVersion?: 1 | 2;
                     fileName?: string;
                     _csrf?: string;
                 };
@@ -7952,6 +8469,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportRecord"][];
+                    "text/x-yaml": components["schemas"]["ExportRecord"][];
                     "text/csv": string;
                 };
             };
@@ -7964,9 +8482,9 @@ export interface operations {
     };
     getParticipantTUDSubmissionIdsByDate: {
         parameters: {
-            query?: {
-                startDateTime?: string;
-                endDateTime?: string;
+            query: {
+                startDate: string;
+                endDate: string;
             };
             header?: never;
             path: {
@@ -8939,6 +9457,95 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    getParticipantAlerts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                studyId: components["parameters"]["studyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantAlertPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    acknowledgeParticipantAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studyId: components["parameters"]["studyId"];
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    clearParticipantAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                studyId: components["parameters"]["studyId"];
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OK"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            406: components["responses"]["NotAcceptable"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     getStudyComplianceViolations: {
         parameters: {
             query?: {
@@ -9005,9 +9612,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted study settings revision from the ETag of the settings response this edit
-                 *     was based on, for example "7". A missing or wildcard revision returns 428.
-                 *     A stale revision returns 412 with the current revision and settings.
+                 * @description Return the exact strong ETag from the settings or study response this edit was based on.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchSettingsRevision"];
             };
@@ -9025,17 +9633,19 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Return this exact strong study revision in If-Match on the next edit. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             406: components["responses"]["NotAcceptable"];
             /**
-             * @description The `If-Match` revision no longer matches; another client changed the study's
-             *     settings. The body carries the current revision and settings.
+             * @description Weak, stale and unrecognized tags fail. A stale numeric revision returns the current
+             *     settings and ETag. A tag rejected before the settings read can return an API error.
              */
             412: {
                 headers: {
@@ -9044,7 +9654,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudySettingsPreconditionFailure"];
+                    "application/json": components["schemas"]["StudySettingsPreconditionFailure"] | components["schemas"]["ApiError"];
                 };
             };
             /** @description The write requires an If-Match settings revision. */
@@ -9215,9 +9825,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted study revision from the ETag of the study settings response, for example "7".
-                 *     Every lifecycle change advances it. Re-sending a change already in force succeeds whatever
-                 *     the revision; a stale revision returns 412 and a missing one 428.
+                 * @description Return the exact strong ETag from the study read. Each lifecycle change advances it.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchStudyRevision"];
             };
@@ -9237,12 +9848,12 @@ export interface operations {
                     "application/json": components["schemas"]["OK"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
-            /** @description The study changed since this revision was read; reload the study. */
+            /** @description Weak, stale and unrecognized tags fail even if the requested state already holds. Reload the study. */
             412: {
                 headers: {
                     [name: string]: unknown;
@@ -9264,9 +9875,10 @@ export interface operations {
             query?: never;
             header: {
                 /**
-                 * @description Quoted study revision from the ETag of the study settings response, for example "7".
-                 *     Every lifecycle change advances it. Re-sending a change already in force succeeds whatever
-                 *     the revision; a stale revision returns 412 and a missing one 428.
+                 * @description Return the exact strong ETag from the study read. Each lifecycle change advances it.
+                 *     The only proxy variant is Caddy's `-gzip` suffix inside the quotes.
+                 *     Missing or blank returns 428. A wildcard returns 400 PRECONDITION_WILDCARD_REFUSED.
+                 *     Weak, stale or unrecognized tags return 412 even when the change would have no effect.
                  */
                 "If-Match": components["parameters"]["ifMatchStudyRevision"];
             };
@@ -9286,12 +9898,12 @@ export interface operations {
                     "application/json": components["schemas"]["OK"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["RevisionBadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             406: components["responses"]["NotAcceptable"];
-            /** @description The study changed since this revision was read; reload the study. */
+            /** @description Weak, stale and unrecognized tags fail even if the requested state already holds. Reload the study. */
             412: {
                 headers: {
                     [name: string]: unknown;

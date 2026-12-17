@@ -64,7 +64,11 @@ it.each([
     'the limits save',
     (store: ReturnType<typeof createApiStore>) =>
       store.dispatch(
-        studyOperationsApi.endpoints.setStudyLimits.initiate({ studyId: 'study-1', limits: { durationDays: 30 } }),
+        studyOperationsApi.endpoints.setStudyLimits.initiate({
+          studyId: 'study-1',
+          limits: { durationDays: 30 },
+          ifMatch: '"1"',
+        }),
       ),
   ],
 ] as const)('a dropped connection on %s is reported as a network failure', async (_name, start) => {

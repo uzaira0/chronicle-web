@@ -53,7 +53,7 @@ export function EnrollmentHandoff({
   iosHandoffUrl?: string;
   continueBody: string;
   playFallbackNote: string;
-  /** What to do once Google Play has installed the app; the reviewer flow has none. */
+  /** What to do once the participant installs the app; the reviewer flow has none. */
   afterInstallNote?: string;
 }) {
   const { t } = useTranslator();
@@ -79,6 +79,18 @@ export function EnrollmentHandoff({
             <Button asChild size="lg">
               <a href={handoffUrl}>{t('enrollment.open_android')}</a>
             </Button>
+            {afterInstallNote && (
+              <a
+                className="text-sm text-primary underline hover:no-underline"
+                href="/download-app"
+                rel="noreferrer"
+                target="_blank"
+              >
+                {t('download_app.from_server')}
+              </a>
+            )}
+          </div>
+          <div>
             <a
               className="text-sm text-primary underline hover:no-underline"
               href={ANDROID_PLAY_STORE_URL}

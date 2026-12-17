@@ -295,6 +295,7 @@ function idleStudyFetch(studyId: string, idleDeadline: number, requests: string[
           [`/chronicle/api/web/study/${studyId}/settings/locks`, []],
           [`/chronicle/api/web/study/${studyId}/export/availability`, { dataTypes: [], timeUseDiary: false }],
           [`/chronicle/api/web/compliance/study/${studyId}`, {}],
+          [`/chronicle/api/web/compliance/study/${studyId}/alerts`, { participants: [] }],
           [`/chronicle/api/web/study/${studyId}/settings/audit`, []],
           [`/chronicle/api/web/study/${studyId}/settings/acknowledgments`, []],
           [`/chronicle/api/web/study/${studyId}/api-keys`, []],

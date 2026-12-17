@@ -182,7 +182,7 @@ describe('PublicEnrollmentPage', () => {
     expect(requestInit.redirect).toBe('error');
   });
 
-  test('targets com.bcm.chronicle and keeps the Play fallback credential-free', async () => {
+  test('targets com.bcm.chronicle and keeps the study server download fallback credential-free', async () => {
     globalThis.fetch = mock(() =>
       Promise.resolve(new Response(JSON.stringify(previewResponse()), { status: 200 })),
     ) as unknown as typeof fetch;
@@ -199,12 +199,15 @@ describe('PublicEnrollmentPage', () => {
 
     const fallback = /S\.browser_fallback_url=([^;]+);/.exec(handoff)?.[1];
     expect(fallback).toBeTruthy();
-    expect(decodeURIComponent(fallback ?? '')).toBe(PLAY_URL);
+    expect(decodeURIComponent(fallback ?? '')).toBe('https://public-study.example.org/download-app');
     expect(decodeURIComponent(fallback ?? '')).not.toContain(ACCESS_CODE);
 
-    const playLink = screen.getByRole('link', { name: 'Get Chronicle on Google Play' });
+    const playLink = screen.getByRole('link', { name: 'Google Play (enrolled testers only)' });
     expect(playLink.getAttribute('href')).toBe(PLAY_URL);
     expect(playLink.getAttribute('href')).not.toContain(ACCESS_CODE);
+    const download = screen.getByRole('link', { name: 'Download from this server' });
+    expect(download.getAttribute('href')).toBe('/download-app');
+    expect(download.getAttribute('rel')).toContain('noreferrer');
   });
 
   // The invitation the dashboard's QR/copy field carries (the production producer),
@@ -305,7 +308,7 @@ describe('PublicEnrollmentPage', () => {
           `&serverUrl=https%3A%2F%2Fpublic-study.example.org#accessCode=${ACCESS_CODE}`,
       );
       expect(screen.queryByRole('link', { name: 'Open Chronicle for Android' })).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Get Chronicle on Google Play' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Google Play (enrolled testers only)' })).toBeNull();
     } finally {
       Reflect.deleteProperty(navigator, 'userAgent');
     }

@@ -20,7 +20,7 @@ import {
   type StudySettingType,
   USER_ACTIVITY_HEADER,
 } from '@/generated/chronicle-contracts';
-import { createTranslator, getBaseLanguageCode, getCurrentLanguage } from '@/i18n';
+import { createTranslator, getCurrentLanguage, getCurrentLanguageTag } from '@/i18n';
 import { AUTH_SESSION_ENDPOINT } from '@/lib/auth-endpoints';
 import { getResearcherCsrfToken } from '@/lib/bootstrap-auth';
 import { navigatePostDownload } from '@/lib/download';
@@ -36,6 +36,7 @@ import {
 } from '@/lib/participant-access';
 import type { StudyParticipantPolicySetting } from '@/lib/participant-policy';
 import { anySignal, REQUEST_TIMEOUT_MS, timeoutSignal } from '@/lib/request-timeout';
+import { fetch as chronicleFetch, serverIsWaiting } from '@/lib/retry-after';
 import type {
   AndroidCollectionSource,
   IosCollectionSource,
@@ -52,11 +53,19 @@ import {
   type UserActivitySignal,
   waitForReauthentication,
 } from './session-slice';
-import { forgetSettingsRevision, isSettingsConflict, rememberSettingsRevision } from './settings-revision';
+import {
+  forgetSettingsRevision,
+  isSettingsConflict,
+  isStatusRevision,
+  readStrongRevision,
+  rememberSettingsRevision,
+} from './settings-revision';
 
 // Canonical status/policy value sets come from the generated LinkML contract module —
 // re-exported here so existing consumers keep importing them from this API surface.
 export type { ParticipationStatus, StudyLifecycleStatus };
+export type WritableParticipationStatus =
+  operations['updateParticipationStatus']['parameters']['query']['participationStatus'];
 
 type StudyWriteResult<T> = { data: T; settingsRevision: string | undefined };
 const STUDY_DELETIONS_TAG = 'StudyDeletions';
@@ -220,6 +229,9 @@ export const EMPTY_PARTICIPANT_MAP = Object.freeze(normalizeParticipantMap<never
 // RTK Query's default cache merge rebuilds plain objects with Object.prototype.
 const PARTICIPANT_MAP_QUERY_OPTIONS = { structuralSharing: false };
 
+export type ParticipantAlertPage = components['schemas']['ParticipantAlertPage'];
+type AlertChange = { studyId: string; alertId: string; action: 'acknowledge' | 'clear' };
+
 export type ComplianceViolationsMap = components['schemas']['ComplianceViolationsMap'];
 
 export type StudySettingsAuditEntry = components['schemas']['StudySettingsAuditEntry'] &
@@ -275,13 +287,7 @@ export const STUDY_ERASURE_MODE: DataDeletionOperation['mode'] = 'STUDY_ERASURE'
 /** A requested erasure: nothing is erased until an owner runs it; `erasable` is the server's verdict. */
 export type DataDeletionOperation = components['schemas']['DataDeletionOperation'];
 
-export type AndroidDeviceSensorAvailability = components['schemas']['AndroidDeviceSensorAvailability'] &
-  Required<
-    Pick<
-      components['schemas']['AndroidDeviceSensorAvailability'],
-      'participantId' | 'randomDeviceId' | 'availableSensors'
-    >
-  >;
+export type StudySensorAvailability = components['schemas']['StudySensorAvailability'];
 
 export type StudyLimits = components['schemas']['StudyLimits'];
 
@@ -354,6 +360,45 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+// Only offer writes for the UUIDv7 record identities issued by the study alert job.
+function isParticipantAlert(value: unknown) {
+  return (
+    isRecord(value) &&
+    typeof value.alertId === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.alertId) &&
+    typeof value.kind === 'string' &&
+    typeof value.firstSeenAt === 'string' &&
+    typeof value.lastSeenAt === 'string' &&
+    (value.source == null || typeof value.source === 'string') &&
+    (value.lastDataAt == null || typeof value.lastDataAt === 'string') &&
+    (value.details === undefined ||
+      (Array.isArray(value.details) &&
+        value.details.every(
+          (item: unknown) =>
+            isRecord(item) && Object.values(item).every((field) => field == null || typeof field === 'string'),
+        ))) &&
+    (value.acknowledgedAt == null || typeof value.acknowledgedAt === 'string')
+  );
+}
+
+function isParticipantAlertPage(data: unknown, offset: number): data is ParticipantAlertPage {
+  return (
+    isRecord(data) &&
+    Array.isArray(data.participants) &&
+    (data.nextOffset == null ||
+      (typeof data.nextOffset === 'number' && Number.isSafeInteger(data.nextOffset) && data.nextOffset > offset)) &&
+    data.participants.every(
+      (row: unknown) =>
+        isRecord(row) &&
+        typeof row.participantId === 'string' &&
+        (row.lastDataAt == null || typeof row.lastDataAt === 'string') &&
+        (row.lastContactAt == null || typeof row.lastContactAt === 'string') &&
+        Array.isArray(row.alerts) &&
+        row.alerts.every(isParticipantAlert),
+    )
+  );
+}
+
 function isParticipationStatus(value: unknown): value is ParticipationStatus {
   return typeof value === 'string' && (PARTICIPATION_STATUSES as readonly string[]).includes(value);
 }
@@ -364,8 +409,7 @@ function isStudyLifecycleStatus(value: unknown): value is StudyLifecycleStatus {
 
 /** @internal Exported for focused wire-contract regression tests. */
 export function normalizeStudyLifecycleStatus(payload: unknown): StudyLifecycleStatus | null {
-  if (isStudyLifecycleStatus(payload)) return payload;
-  return isRecord(payload) && isStudyLifecycleStatus(payload.status) ? payload.status : null;
+  return isStudyLifecycleStatus(payload) ? payload : null;
 }
 
 function normalizeCandidateId(value: unknown): string {
@@ -440,7 +484,7 @@ export function normalizeParticipantList(payload: unknown): Participant[] {
       participationStatus: isParticipationStatus(participant.participationStatus)
         ? participant.participationStatus
         : PARTICIPATION_STATUS.UNKNOWN,
-      statusRevision: typeof participant.statusRevision === 'number' ? participant.statusRevision : 0,
+      ...(isStatusRevision(participant.statusRevision) && { statusRevision: participant.statusRevision }),
       consentState: normalizeConsentState(participant.consentState),
     };
   });
@@ -462,14 +506,15 @@ async function logoutExpiredSession(
     return false;
   }
   // Register before dispatching: reauthentication can complete synchronously in a listener.
-  const resumed = waitForReauthentication(api.signal, session.user?.id ?? null);
+  // A write needs a fresh decision after sign-in, even for the same researcher.
+  const resumed = api.type === 'query' && waitForReauthentication(api.signal, session.user?.id ?? null);
   if (session.status === SESSION_STATUS.authenticated) api.dispatch(expireSession());
   return resumed;
 }
 
 export async function fetchWithCsrf(url: string, init?: RequestInit, api?: BaseQueryApi): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set('Accept-Language', getBaseLanguageCode(getCurrentLanguage()));
+  headers.set('Accept-Language', getCurrentLanguageTag());
   const csrfToken = getResearcherCsrfToken();
   if (csrfToken) headers.set(RESEARCHER_CSRF_HEADER, csrfToken);
   const participantCsrfToken = getParticipantCsrfToken();
@@ -524,12 +569,13 @@ function restoreFailedActivity(api: ActivityApi, signal: UserActivitySignal | nu
 async function fetchWithActivity(
   url: string,
   init: RequestInit & { signal: AbortSignal },
-  api?: ActivityApi,
+  api?: ActivityApi & Pick<BaseQueryApi, 'endpoint'>,
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   const activitySignal = api ? applyUserActivityHeader(headers, api) : null;
   try {
-    const response = await fetch(url, { ...init, headers, signal: init.signal });
+    const operation = url === AUTH_SESSION_ENDPOINT ? 'authSession' : (api?.endpoint ?? 'participantHistory');
+    const response = await chronicleFetch(url, { ...init, operation, headers, signal: init.signal });
     if (api && !response.ok) restoreFailedActivity(api, activitySignal, response.status);
     return response;
   } catch (error) {
@@ -713,12 +759,14 @@ async function readRevisionedResource<T>(
 ): Promise<{ data: { data: T; revision: string } } | { error: FetchBaseQueryError }> {
   const result = await baseQuery(path);
   if (result.error) return { error: result.error };
-  const revision = result.meta?.response?.headers.get('etag');
+  const revision = readStrongRevision(result.meta?.response?.headers);
   if (!revision) return { error: { status: 'CUSTOM_ERROR', error: 'Missing resource revision' } };
   return { data: { data: normalize(result.data), revision } };
 }
 
 function downloadResource(url: string, filename: string | undefined) {
+  // Native form submissions bypass fetch. Preserve the server refusal instead of blaming the browser.
+  if (serverIsWaiting(window.location.origin)) return { error: { status: 503, data: null } };
   try {
     navigatePostDownload(url, getResearcherCsrfToken() ?? '', filename);
     return { data: null };
@@ -753,12 +801,7 @@ function participantDataQuery({
   return params.toString();
 }
 
-type LifecycleTransition = { studyId: string; ifMatch: string | undefined };
-
-/** Archive and restore apply to the study revision the page shows; lifecycleTags refetch it on 412 too. */
-function ifMatchHeader(ifMatch: string | undefined) {
-  return ifMatch ? { 'If-Match': ifMatch } : undefined;
-}
+type LifecycleTransition = { studyId: string; ifMatch: string };
 
 /** A write the server records in the study's settings audit refreshes that audit with the study itself. */
 function auditedStudyTags(studyId: string) {
@@ -782,7 +825,7 @@ const baseQueryOptions = {
   prepareHeaders: (headers) => {
     // The backend resolves its MessageSource locale from Accept-Language, so server-sent
     // error text follows the dashboard language rather than the browser default.
-    headers.set('Accept-Language', getBaseLanguageCode(getCurrentLanguage()));
+    headers.set('Accept-Language', getCurrentLanguageTag());
     // ChronicleCookieOrBearerTokenResolver requires a matching X-CSRF-Token
     // header for cookie-based auth. Without this, requests with the
     // chronicle_auth cookie fail CSRF validation and return 401.
@@ -798,7 +841,22 @@ const baseQueryOptions = {
     return headers;
   },
 } satisfies Parameters<typeof fetchBaseQuery>[0];
-const researcherBaseQuery = fetchBaseQuery({ ...baseQueryOptions, baseUrl: '/chronicle/api/web' });
+function queryFor(baseUrl: string, endpoint: string) {
+  return fetchBaseQuery({
+    ...baseQueryOptions,
+    baseUrl,
+    fetchFn: (input, init) => {
+      // Two query names read the same route, and one mutation selects between two routes.
+      let operation = endpoint === 'listEnrolledDeviceKeys' ? 'listStudyApiKeys' : endpoint;
+      if (endpoint === 'changeParticipantAlert') {
+        operation = (typeof input === 'string' ? input : input.url).endsWith('/clear')
+          ? 'clearAlert'
+          : 'acknowledgeAlert';
+      }
+      return chronicleFetch(input, { ...init, operation });
+    },
+  });
+}
 
 async function researcherRequest(
   args: string | FetchArgs,
@@ -810,7 +868,7 @@ async function researcherRequest(
   const passive = api.type === 'query' && api.forced;
   if (passive) headers.delete(USER_ACTIVITY_HEADER);
   const activitySignal = passive ? null : applyUserActivityHeader(headers, api);
-  const result = await researcherBaseQuery({ ...request, headers }, api, extraOptions);
+  const result = await queryFor('/chronicle/api/web', api.endpoint)({ ...request, headers }, api, extraOptions);
   if (result.error) restoreFailedActivity(api, activitySignal, result.error.status);
   if (result.error?.status === 'PARSING_ERROR') {
     return {
@@ -826,13 +884,13 @@ async function researcherRequest(
 }
 // Participant forms are reachable only under the public prefix: a self-host participant
 // listener refuses /chronicle/api/web. Endpoints opt in with extraOptions.participantPublic.
-const participantBaseQuery = fetchBaseQuery({ ...baseQueryOptions, baseUrl: PARTICIPANT_PUBLIC_API_BASE });
 type StudyOperationsExtraOptions = { participantPublic?: boolean };
 
 export const studyOperationsApi = createApi({
   refetchOnReconnect: true,
   baseQuery: async (args: string | FetchArgs, api: BaseQueryApi, extraOptions: StudyOperationsExtraOptions = {}) => {
-    if (extraOptions.participantPublic) return participantBaseQuery(args, api, extraOptions);
+    if (extraOptions.participantPublic)
+      return queryFor(PARTICIPANT_PUBLIC_API_BASE, api.endpoint)(args, api, extraOptions);
     const result = await researcherRequest(args, api, extraOptions);
     if (await logoutExpiredSession(result.error?.status, api)) {
       const retried = await researcherRequest(args, api, extraOptions);
@@ -927,13 +985,13 @@ export const studyOperationsApi = createApi({
         setting: Record<string, unknown> | unknown[];
         // Settings revision from the last settings response (settings-revision.ts). Sent as
         // If-Match so a stale form gets 412 instead of overwriting another user's change.
-        ifMatch?: string | undefined;
+        ifMatch: string;
       }
     >({
       invalidatesTags: (_r, _e, { studyId }) => auditedStudyTags(studyId),
       query: ({ studyId, settingType, setting, ifMatch }) => ({
         body: setting,
-        headers: ifMatch ? { 'If-Match': ifMatch } : undefined,
+        headers: { 'If-Match': ifMatch },
         method: 'PATCH',
         url: `/study/${encodeURIComponent(studyId)}/settings/type/${settingType}`,
       }),
@@ -943,12 +1001,12 @@ export const studyOperationsApi = createApi({
       },
       transformResponse: (body: unknown, meta, { studyId }) => {
         rememberSettingsRevision(studyId, meta?.response?.headers);
-        return { data: body, settingsRevision: meta?.response?.headers.get('etag') ?? undefined };
+        return { data: body, settingsRevision: readStrongRevision(meta?.response?.headers) };
       },
     }),
     setStudyLimits: builder.mutation<
       StudyWriteResult<unknown>,
-      { studyId: string; limits: Record<string, unknown>; ifMatch?: string }
+      { studyId: string; limits: Record<string, unknown>; ifMatch: string }
     >({
       invalidatesTags: (_r, _e, { studyId }) => auditedStudyTags(studyId),
       queryFn: async ({ studyId, limits, ifMatch }, api) => {
@@ -957,7 +1015,7 @@ export const studyOperationsApi = createApi({
             `/chronicle/api/web/limits/study/${encodeURIComponent(studyId)}`,
             {
               body: JSON.stringify(limits),
-              headers: { 'Content-Type': 'application/json', ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
+              headers: { 'Content-Type': 'application/json', 'If-Match': ifMatch },
               method: 'PUT',
             },
             api,
@@ -965,7 +1023,7 @@ export const studyOperationsApi = createApi({
           if (!response.ok) return httpError(response, await response.text());
           rememberSettingsRevision(studyId, response.headers);
           const data: unknown = await response.json().catch(() => null);
-          return { data: { data, settingsRevision: response.headers.get('etag') ?? undefined } };
+          return { data: { data, settingsRevision: readStrongRevision(response.headers) } };
         } catch (err) {
           return networkError(err);
         }
@@ -1071,6 +1129,27 @@ export const studyOperationsApi = createApi({
         method: 'POST',
       }),
       invalidatesTags: (_result, _error, { studyId }) => [{ type: STUDY_DELETIONS_TAG, id: studyId }],
+    }),
+    getParticipantAlerts: builder.query<ParticipantAlertPage, { studyId: string; offset: number; limit: number }>({
+      queryFn: async ({ studyId, offset, limit }, _api, _extra, baseQuery) => {
+        const result = await baseQuery({
+          url: `/compliance/study/${encodeURIComponent(studyId)}/alerts`,
+          params: { limit, offset },
+        });
+        if (result.error) return { error: result.error };
+        if (isParticipantAlertPage(result.data, offset)) return { data: result.data };
+        const error = createTranslator(getCurrentLanguage()).t('common.error_unreadable_response');
+        return { error: { status: 'CUSTOM_ERROR', error } };
+      },
+      providesTags: (_result, _error, { studyId }) => [{ id: studyId, type: 'Compliance' }],
+    }),
+    changeParticipantAlert: builder.mutation<void, AlertChange>({
+      query: ({ studyId, alertId, action }) => {
+        if (!['acknowledge', 'clear'].includes(action)) throw new TypeError('Invalid alert action');
+        const path = `/compliance/study/${encodeURIComponent(studyId)}/alerts/${encodeURIComponent(alertId)}`;
+        return { url: action === 'clear' ? `${path}/clear` : `${path}/acknowledge`, method: 'POST' };
+      },
+      invalidatesTags: (_result, _error, { studyId }) => [{ id: studyId, type: 'Compliance' }],
     }),
     getComplianceViolations: builder.query<ComplianceViolationsMap, string>({
       ...PARTICIPANT_MAP_QUERY_OPTIONS,
@@ -1187,7 +1266,7 @@ export const studyOperationsApi = createApi({
         const serverTime = Date.parse(meta?.response?.headers.get('Date') ?? '');
         return {
           ...body,
-          settingsRevision: meta?.response?.headers.get('etag') ?? undefined,
+          settingsRevision: readStrongRevision(meta?.response?.headers),
           clockOriginMs: Number.isFinite(serverTime) ? serverTime - performance.now() : undefined,
         };
       },
@@ -1222,7 +1301,7 @@ export const studyOperationsApi = createApi({
           candidate: { id: '00000000-0000-0000-0000-000000000000' },
           participantId,
           participationStatus: PARTICIPATION_STATUS.ENROLLED,
-        },
+        } satisfies operations['registerParticipant']['requestBody']['content']['application/json'],
         method: 'POST',
         url: `/study/${encodeURIComponent(studyId)}/participant`,
       }),
@@ -1267,25 +1346,26 @@ export const studyOperationsApi = createApi({
       }),
     }),
     updateParticipationStatus: builder.mutation<
-      unknown,
-      { participantId: string; status: ParticipationStatus; statusRevision: number; studyId: string }
+      void,
+      { participantId: string; status: WritableParticipationStatus; ifMatch: string; studyId: string }
     >({
+      transformResponse: () => undefined,
       // Also on 412: the refetch shows the status another window set.
       invalidatesTags: (_result, _error, { studyId }) => [{ id: studyId, type: 'Participants' }],
-      query: ({ participantId, status, statusRevision, studyId }) => ({
-        headers: { 'If-Match': `"${statusRevision}"` },
+      query: ({ participantId, status, ifMatch, studyId }) => ({
+        headers: { 'If-Match': ifMatch },
         method: 'PATCH',
         url: `/study/${encodeURIComponent(studyId)}/participant/${encodeURIComponent(participantId)}/status?participationStatus=${status}`,
       }),
     }),
     setParticipantProcessingBlock: builder.mutation<
       unknown,
-      { studyId: string; participantId: string; blocked: boolean; reason?: string; statusRevision: number }
+      { studyId: string; participantId: string; blocked: boolean; reason?: string; ifMatch: string }
     >({
       // Participants refetch on 412 too, so the dialog's next try starts from the state another window set.
       invalidatesTags: (_result, _error, { studyId }) => [{ id: studyId, type: 'Participants' }],
-      query: ({ studyId, participantId, blocked, reason, statusRevision }) => ({
-        headers: { 'If-Match': `"${statusRevision}"` },
+      query: ({ studyId, participantId, blocked, reason, ifMatch }) => ({
+        headers: { 'If-Match': ifMatch },
         method: blocked ? 'POST' : 'DELETE',
         ...(blocked && { body: { reason } }),
         url: `/study/${encodeURIComponent(studyId)}/participant/${encodeURIComponent(participantId)}/processing-block`,
@@ -1305,24 +1385,24 @@ export const studyOperationsApi = createApi({
     }),
     updateStudy: builder.mutation<
       StudyWriteResult<StudySummary | null>,
-      { study: StudyUpdatePayload; studyId: string; ifMatch?: string }
+      { study: StudyUpdatePayload; studyId: string; ifMatch: string }
     >({
       invalidatesTags: (_result, _error, { studyId }) => [...auditedStudyTags(studyId), { id: 'LIST', type: 'Study' }],
       query: ({ study, studyId, ifMatch }) => ({
         body: study,
-        headers: ifMatch ? { 'If-Match': ifMatch } : undefined,
+        headers: { 'If-Match': ifMatch },
         method: 'PATCH',
         url: `/study/${encodeURIComponent(studyId)}?retrieve=true`,
       }),
       transformResponse: (body: StudySummary | null, meta, { studyId }) => {
         rememberSettingsRevision(studyId, meta?.response?.headers);
-        return { data: body, settingsRevision: meta?.response?.headers.get('etag') ?? undefined };
+        return { data: body, settingsRevision: readStrongRevision(meta?.response?.headers) };
       },
     }),
     archiveStudy: builder.mutation<unknown, LifecycleTransition>({
       invalidatesTags: (_r, _e, { studyId }) => lifecycleTags(studyId),
       query: ({ studyId, ifMatch }) => ({
-        headers: ifMatchHeader(ifMatch),
+        headers: { 'If-Match': ifMatch },
         method: 'POST',
         url: `/study/${encodeURIComponent(studyId)}/archive`,
       }),
@@ -1337,7 +1417,7 @@ export const studyOperationsApi = createApi({
     unarchiveStudy: builder.mutation<unknown, LifecycleTransition>({
       invalidatesTags: (_r, _e, { studyId }) => lifecycleTags(studyId),
       query: ({ studyId, ifMatch }) => ({
-        headers: ifMatchHeader(ifMatch),
+        headers: { 'If-Match': ifMatch },
         method: 'POST',
         url: `/study/${encodeURIComponent(studyId)}/unarchive`,
       }),
@@ -1407,11 +1487,13 @@ export const studyOperationsApi = createApi({
     }),
     downloadQuestionnaireResponses: builder.mutation<
       null,
-      { questionnaireId: string; studyId: string; filename?: string }
+      { questionnaireId: string; studyId: string; filename?: string; schemaVersion?: 2 | undefined }
     >({
-      queryFn: ({ questionnaireId, studyId, filename }) => {
+      queryFn: ({ questionnaireId, studyId, filename, schemaVersion }) => {
+        const params = new URLSearchParams({ type: 'csv' });
+        if (schemaVersion === 2) params.set('schemaVersion', '2');
         return downloadResource(
-          `/chronicle/v3/survey/${encodeURIComponent(studyId)}/questionnaire/${encodeURIComponent(questionnaireId)}/data?type=csv`,
+          `/chronicle/v3/survey/${encodeURIComponent(studyId)}/questionnaire/${encodeURIComponent(questionnaireId)}/data?${params}`,
           filename,
         );
       },
@@ -1458,7 +1540,7 @@ export const studyOperationsApi = createApi({
         }
       },
     }),
-    getStudySensorAvailability: builder.query<AndroidDeviceSensorAvailability[], string>({
+    getStudySensorAvailability: builder.query<StudySensorAvailability[], string>({
       providesTags: (_result, _error, studyId) => [{ id: studyId, type: 'Devices' }],
       query: (studyId) => `/study/${encodeURIComponent(studyId)}/android/sensors/availability`,
     }),
@@ -1625,6 +1707,8 @@ export const {
   useDownloadStudyTudDataMutation,
   useDownloadQuestionnaireResponsesMutation,
   useGetAllStudiesQuery,
+  useGetParticipantAlertsQuery,
+  useChangeParticipantAlertMutation,
   useGetComplianceViolationsQuery,
   useGetAndroidDiagnosticsQuery,
   useGetAndroidQuarantinedRowsQuery,

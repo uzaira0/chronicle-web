@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { STUDY_LIFECYCLE_STATUSES } from '@/generated/chronicle-contracts';
 import { createApiStore } from '@/test/study-operations-store';
+import type { operations } from '@/types/chronicle-api.generated';
 
 import { studyOperationsApi } from './study-operations-api';
 
@@ -38,22 +40,18 @@ describe('getStudyLifecycleStatus wire validation', () => {
     }
   });
 
-  it('accepts the backend lifecycle response as a bare JSON status', async () => {
-    installFetch(
-      () =>
-        new Response(JSON.stringify('ACTIVE'), {
-          headers: { 'content-type': 'application/json' },
-          status: 200,
-        }),
-    );
-    const store = createApiStore();
-    const request = store.dispatch(studyOperationsApi.endpoints.getStudyLifecycleStatus.initiate('bare-status'));
+  type LifecycleResponse = operations['getStudyLifecycleStatus']['responses'][200]['content']['application/json'];
+  for (const status of STUDY_LIFECYCLE_STATUSES satisfies readonly LifecycleResponse[]) {
+    it(`accepts the bare lifecycle status ${status}`, async () => {
+      installFetch(() => Response.json(status));
+      const store = createApiStore();
+      const request = store.dispatch(studyOperationsApi.endpoints.getStudyLifecycleStatus.initiate('bare-status'));
+      expect(await request.unwrap()).toBe(status);
+      request.unsubscribe();
+    });
+  }
 
-    expect(await request.unwrap()).toBe('ACTIVE');
-    request.unsubscribe();
-  });
-
-  it('accepts a recognized lifecycle status envelope for compatibility', async () => {
+  it('rejects an object even when its status field is recognized', async () => {
     installFetch(
       () =>
         new Response(JSON.stringify({ status: 'ARCHIVED' }), {
@@ -64,14 +62,14 @@ describe('getStudyLifecycleStatus wire validation', () => {
     const store = createApiStore();
     const request = store.dispatch(studyOperationsApi.endpoints.getStudyLifecycleStatus.initiate('known-status'));
 
-    expect(await request.unwrap()).toBe('ARCHIVED');
+    expect(await request).toMatchObject({ error: { status: 'PARSING_ERROR' } });
     request.unsubscribe();
   });
 
   it('rejects an unrecognized lifecycle status instead of treating it as active', async () => {
     installFetch(
       () =>
-        new Response(JSON.stringify({ status: 'FUTURE_STATUS' }), {
+        new Response(JSON.stringify('FUTURE_STATUS'), {
           headers: { 'content-type': 'application/json' },
           status: 200,
         }),

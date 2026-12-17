@@ -295,8 +295,12 @@ function enrollmentHandoffTarget(invitation: EnrollmentInvitation, serverUrl: st
   return `enroll?${query.toString()}#${credentialFragment.toString()}`;
 }
 
-export function getAndroidEnrollmentHandoffUrl(invitation: EnrollmentInvitation, serverUrl: string): string {
-  const fallback = encodeURIComponent(ANDROID_PLAY_STORE_URL);
+export function getAndroidEnrollmentHandoffUrl(
+  invitation: EnrollmentInvitation,
+  serverUrl: string,
+  fallbackUrl = ANDROID_PLAY_STORE_URL,
+): string {
+  const fallback = encodeURIComponent(fallbackUrl);
   return (
     `intent://${enrollmentHandoffTarget(invitation, serverUrl)}` +
     `#Intent;scheme=chronicle;package=${ANDROID_PACKAGE};S.browser_fallback_url=${fallback};end`

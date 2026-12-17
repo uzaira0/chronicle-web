@@ -1,7 +1,9 @@
 import { SESSION_IDLE_WINDOW_MS_FIELD } from '@/generated/chronicle-contracts';
+import { getCurrentLanguageTag } from '@/i18n/language-context';
 import { AUTH_DASHBOARD_LOGIN_ENDPOINT, AUTH_SESSION_ENDPOINT } from '@/lib/auth-endpoints';
 import { getErrorMessage } from '@/lib/errors';
 import { timeoutSignal } from '@/lib/request-timeout';
+import { fetch } from '@/lib/retry-after';
 
 const CSRF_COOKIE = 'ol_csrf_token';
 const INSTITUTIONAL_SSO_LABEL = 'Institutional SSO';
@@ -10,7 +12,7 @@ const DASHBOARD_PROVIDER_LABEL = 'Chronicle dashboard';
 // User-facing copy for every way the dashboard password exchange can fail. These are read
 // verbatim by the login page, so they must stay free of internal detail.
 export const DASHBOARD_LOGIN_REJECTED_MESSAGE = 'The server rejected that password. Check it and try again.';
-export const DASHBOARD_LOGIN_RATE_LIMITED_MESSAGE = 'Too many sign-in attempts. Wait a minute before trying again.';
+export const DASHBOARD_LOGIN_RATE_LIMITED_MESSAGE = 'Too many sign-in attempts. Please try again later.';
 export const DASHBOARD_LOGIN_UNAVAILABLE_MESSAGE = 'Sign-in is temporarily unavailable. Try again in a moment.';
 export const AUTH_SESSION_NETWORK_FAILED_MESSAGE =
   'Unable to reach the Chronicle session service. Check your connection and try again.';
@@ -104,7 +106,9 @@ async function fetchServerSession(): Promise<ServerSessionResponse> {
   let response: Response;
   try {
     response = await fetch(AUTH_SESSION_ENDPOINT, {
+      operation: 'authSession',
       credentials: 'same-origin',
+      headers: { 'Accept-Language': getCurrentLanguageTag() },
       signal: timeoutSignal(),
     });
   } catch {
@@ -178,11 +182,10 @@ export async function requestDashboardLogin(password: string): Promise<Bootstrap
   let response: Response;
   try {
     response = await fetch(AUTH_DASHBOARD_LOGIN_ENDPOINT, {
+      operation: 'dashboardLogin',
       body: JSON.stringify({ password }),
       credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Accept-Language': getCurrentLanguageTag(), 'Content-Type': 'application/json' },
       method: 'POST',
       signal: timeoutSignal(),
     });

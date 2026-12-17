@@ -6,7 +6,7 @@ import {
   LanguageCodes,
   PSEUDO_LOCALE,
   resolveLanguageCode,
-  SUPPORTED_BASE_CODES,
+  supportedLocale,
 } from './language-codes';
 import { createTranslator, type Translator } from './translator';
 
@@ -17,15 +17,27 @@ const STORAGE_KEY = 'chronicle.language';
 export type LanguageContextValue = Translator & {
   /** The resolved translation-table code currently rendering (e.g. "es", "he-female"). */
   effectiveCode: string;
-  /** Switch language by base code; gender only matters for gendered tables (Hebrew). */
-  setLanguage: (baseCode: string, gender?: string | null) => void;
+  /** Switch language by tag; gender only matters for gendered tables (Hebrew). */
+  setLanguage: (languageTag: string, gender?: string | null) => void;
 };
 
-let currentEffectiveCode: string = LanguageCodes.ENGLISH;
+function selection(locale: Intl.Locale, gender?: string | null) {
+  const tag = locale.toString();
+  const effectiveCode = tag === PSEUDO_LOCALE ? tag : resolveLanguageCode(locale.language, gender);
+  return { tag, effectiveCode };
+}
+
+const english = new Intl.Locale(LanguageCodes.ENGLISH);
+let current = selection(english);
 
 /** The language the provider is rendering, for code that runs outside React (class components). */
 export function getCurrentLanguage(): string {
-  return currentEffectiveCode;
+  return current.effectiveCode;
+}
+
+/** HTTP uses the selected BCP 47 tag, even when a region shares a translation table. */
+export function getCurrentLanguageTag(): string {
+  return current.tag;
 }
 
 function readStoredLanguage(): string | null {
@@ -36,9 +48,9 @@ function readStoredLanguage(): string | null {
   }
 }
 
-function storeLanguage(effectiveCode: string): void {
+function storeLanguage(choice: string): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, effectiveCode);
+    window.localStorage.setItem(STORAGE_KEY, choice);
   } catch {
     // Storage may be unavailable (private mode, blocked site data); the choice still applies in-page.
   }
@@ -49,15 +61,14 @@ function storeLanguage(effectiveCode: string): void {
  * then a stored choice, then the browser language, then English — the same precedence upstream's
  * i18next detector applied.
  */
-export function resolveInitialLanguage(search: string, stored: string | null, navigatorLanguage: string): string {
+export function resolveInitialLanguage(search: string, stored: string | null, navigatorLanguage: string) {
   const params = new URLSearchParams(search);
-  const requested = params.get('lang');
-  if (requested === PSEUDO_LOCALE) return PSEUDO_LOCALE;
-  if (requested && SUPPORTED_BASE_CODES.has(requested)) return resolveLanguageCode(requested, params.get('gender'));
-  if (stored) return stored;
-  const browserBase = navigatorLanguage.toLowerCase().split('-')[0] ?? '';
-  if (SUPPORTED_BASE_CODES.has(browserBase)) return resolveLanguageCode(browserBase, null);
-  return LanguageCodes.ENGLISH;
+  const requested = supportedLocale(params.get('lang'));
+  if (requested) return selection(requested, params.get('gender'));
+  if (stored === LanguageCodes.HEBREW_FEMALE || stored === LanguageCodes.HEBREW_MALE) {
+    return { tag: getBaseLanguageCode(stored), effectiveCode: stored };
+  }
+  return selection(supportedLocale(stored) ?? supportedLocale(navigatorLanguage) ?? english);
 }
 
 function buildValue(effectiveCode: string, setLanguage: LanguageContextValue['setLanguage']): LanguageContextValue {
@@ -74,28 +85,30 @@ type LanguageProviderProps = PropsWithChildren<{
 }>;
 
 export function LanguageProvider({ children, initialSearch }: LanguageProviderProps) {
-  const [effectiveCode, setEffectiveCode] = useState(() => {
+  const [language, setSelection] = useState(() => {
     const search = initialSearch ?? (typeof window === 'undefined' ? '' : window.location.search);
     const navigatorLanguage = typeof navigator === 'undefined' ? '' : navigator.language;
     return resolveInitialLanguage(search, readStoredLanguage(), navigatorLanguage);
   });
-  currentEffectiveCode = effectiveCode;
+  current = language;
+  const { tag, effectiveCode } = language;
 
-  const setLanguage = useCallback<LanguageContextValue['setLanguage']>((baseCode, gender) => {
-    if (!SUPPORTED_BASE_CODES.has(baseCode)) return;
-    const next = resolveLanguageCode(baseCode, gender);
-    currentEffectiveCode = next;
-    storeLanguage(next);
-    setEffectiveCode(next);
+  const setLanguage = useCallback<LanguageContextValue['setLanguage']>((languageTag, gender) => {
+    const locale = supportedLocale(languageTag);
+    if (!locale) return;
+    const next = selection(locale, gender);
+    current = next;
+    storeLanguage(next.tag === 'he' ? next.effectiveCode : next.tag);
+    setSelection(next);
   }, []);
 
   // The document shipped as `<html lang="en" >`; assistive tech reads the whole page in that
   // language until the root element is told otherwise.
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.documentElement.lang = getBaseLanguageCode(effectiveCode);
+    document.documentElement.lang = tag;
     document.documentElement.dir = isRtlLanguage(effectiveCode) ? 'rtl' : 'ltr';
-  }, [effectiveCode]);
+  }, [tag, effectiveCode]);
 
   const value = useMemo(() => buildValue(effectiveCode, setLanguage), [effectiveCode, setLanguage]);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
