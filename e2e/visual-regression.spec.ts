@@ -102,7 +102,7 @@ async function expectStoredTheme(page: import('@playwright/test').Page, theme: S
 
 /** Switch to dark mode via the theme toggle menu. */
 async function enableDarkMode(page: import('@playwright/test').Page) {
-  const themeToggle = page.getByLabel('Toggle theme').filter({ visible: true }).first();
+  const themeToggle = page.getByLabel('Toggle Theme').filter({ visible: true }).first();
   await expect(themeToggle).toBeVisible({ timeout: 5_000 });
   await themeToggle.click();
   await page.getByRole('menuitem', { name: 'Dark' }).click();
@@ -117,7 +117,7 @@ async function enableDarkMode(page: import('@playwright/test').Page) {
 
 /** Switch to light mode via the theme toggle menu. */
 async function enableLightMode(page: import('@playwright/test').Page) {
-  const themeToggle = page.getByLabel('Toggle theme').filter({ visible: true }).first();
+  const themeToggle = page.getByLabel('Toggle Theme').filter({ visible: true }).first();
   await expect(themeToggle).toBeVisible({ timeout: 5_000 });
   await themeToggle.click();
   await page.getByRole('menuitem', { name: 'Light' }).click();
@@ -219,7 +219,7 @@ test.describe('visual regression — mobile nav overlay', () => {
     await page.goto('/');
     await waitForPageReady(page);
 
-    const menuButton = page.getByLabel('Open navigation');
+    const menuButton = page.getByLabel('Open Navigation');
     await expect(menuButton).toBeVisible({ timeout: 5_000 });
     await menuButton.click();
     await page.waitForTimeout(400); // overlay animation
@@ -232,7 +232,7 @@ test.describe('visual regression — mobile nav overlay', () => {
     await waitForPageReady(page);
     await enableDarkMode(page);
 
-    const menuButton = page.getByLabel('Open navigation');
+    const menuButton = page.getByLabel('Open Navigation');
     await expect(menuButton).toBeVisible({ timeout: 5_000 });
     await menuButton.click();
     await page.waitForTimeout(400);

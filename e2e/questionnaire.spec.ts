@@ -11,7 +11,7 @@ test.describe('questionnaire management', () => {
       });
     });
     await page.goto('/questionnaire');
-    await expect(page.getByRole('heading', { name: 'Participant access unavailable' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Participant Access Unavailable' })).toBeVisible({
       timeout: 10_000,
     });
     await expect(page.getByText('This participant link is missing a valid one-time access code.')).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('questionnaire management', () => {
             await persona.page.getByRole('link', { name: 'Questionnaires', exact: true }).click();
             await expect(
               persona.page.getByRole('button', {
-                name: 'Create questionnaire',
+                name: 'Create Questionnaire',
                 exact: true,
               }),
             ).toBeVisible();

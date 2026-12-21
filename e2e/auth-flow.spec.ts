@@ -24,16 +24,16 @@ test.describe('authentication flow', () => {
     await page.goto('/');
     // The dashboard must never render for an unauthenticated visitor, not even
     // behind a banner.
-    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeHidden();
   });
 
   test('displays the dashboard login form when not authenticated', async ({ page }) => {
     await useUnauthenticatedSession(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Sign in to the dashboard' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Sign In to the Dashboard' })).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByLabel('Dashboard password')).toBeVisible();
+    await expect(page.getByLabel('Dashboard Password')).toBeVisible();
   });
 
   test('dashboard login honors Retry-After across a reload while session reads continue', async ({ page }) => {
@@ -45,8 +45,8 @@ test.describe('authentication flow', () => {
     });
     await page.goto('/');
     for (const password of ['first', 'second']) {
-      await page.getByLabel('Dashboard password').fill(password);
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.getByLabel('Dashboard Password').fill(password);
+      await page.getByRole('button', { name: 'Sign In', exact: true }).click();
       await expect(page.getByRole('alert')).toContainText('Too many sign-in attempts');
       expect(attempts).toBe(1);
       if (password === 'first') await page.reload();
@@ -65,7 +65,7 @@ test.describe('authentication flow', () => {
               exact: true,
             }),
           ).toBeVisible();
-          await expect(persona.page.getByText('Signed in')).toBeVisible();
+          await expect(persona.page.getByText('Signed In')).toBeVisible();
         });
       });
     });
@@ -74,7 +74,7 @@ test.describe('authentication flow', () => {
   test('protected routes show the login page when unauthenticated', async ({ page }) => {
     await useUnauthenticatedSession(page);
     await page.goto('/studies/non-existent-study');
-    await expect(page.getByRole('heading', { name: 'Sign in to the dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign In to the Dashboard' })).toBeVisible();
   });
 
   test('ignores an expired legacy local-storage token', async ({ page }) => {
@@ -84,7 +84,7 @@ test.describe('authentication flow', () => {
       localStorage.setItem('chronicle_jwt', 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjF9.invalid');
     });
     await page.reload();
-    await expect(page.getByText('Signed in')).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Sign in to the dashboard' })).toBeVisible();
+    await expect(page.getByText('Signed In')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Sign In to the Dashboard' })).toBeVisible();
   });
 });

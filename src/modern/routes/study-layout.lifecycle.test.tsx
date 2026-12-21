@@ -96,11 +96,11 @@ test.each([false, true])(
         </MemoryRouter>
       </Provider>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit study' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Study' }));
     const dialog = await screen.findByRole('dialog');
-    let module = await within(dialog).findByRole('group', { name: 'In-app screen names (Android) collection mode' });
+    let module = await within(dialog).findByRole('group', { name: 'In-App Sections (Android) Collection Mode' });
     fireEvent.click(within(module).getByRole('radio', { name: 'Required' }));
-    let save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
+    let save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save Changes' });
     await waitFor(() => expect(save.disabled).toBe(false));
     reconnecting = true;
     summaryUnavailable = failSummary;
@@ -124,8 +124,8 @@ test.each([false, true])(
         await refetch;
         refetch.unsubscribe();
       });
-      module = await within(dialog).findByRole('group', { name: 'In-app screen names (Android) collection mode' });
-      save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
+      module = await within(dialog).findByRole('group', { name: 'In-App Sections (Android) Collection Mode' });
+      save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save Changes' });
     }
     expect(save.disabled).toBe(true);
     fireEvent.submit(save.closest('form') as HTMLFormElement);
@@ -150,41 +150,172 @@ test.each([false, true])(
   },
 );
 
+function renderLimitedStudy(loadParticipants: () => Response, failDevices = false) {
+  window.location.href = 'http://localhost/';
+  globalThis.fetch = routeFetch({
+    'GET /chronicle/api/web/limits/study/limited': () =>
+      Response.json({ participantLimit: 3, studyDataExpires: '2020-01-01T00:00:00Z' }),
+    'GET /chronicle/api/web/study/limited/lifecycle': () => Response.json('ACTIVE'),
+    'GET /chronicle/api/web/study/limited': () => Response.json({ id: 'limited', title: 'Limited study', modules: {} }),
+    'GET /chronicle/api/web/compliance/counts': () => Response.json({ limited: 3 }),
+    'GET /chronicle/api/web/study/limited/participants': loadParticipants,
+    'GET /chronicle/api/web/study/limited/export/availability': () =>
+      Response.json({ dataTypes: ['AndroidAppUsage'], timeUseDiary: false }),
+    'GET /chronicle/api/web/study/limited/devices': (request) =>
+      failDevices
+        ? Response.json({}, { status: 400 })
+        : new URL(request.url).searchParams.get('offset') === '0'
+          ? Response.json({ active: [{}], paused: [{}] }, { headers: { 'X-Next-Offset': '2' } })
+          : Response.json({ active: [{}], completed: [{}], withdrawn: [{}] }),
+  });
+  const store = createApiStore();
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/studies/limited']}>
+        <Routes>
+          <Route element={<StudyLayout />} path="/studies/:studyId">
+            <Route path="compliance" element={<p>Report</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </Provider>,
+  );
+  return store;
+}
+
+test('counts device holders including paused and completed participants once toward the enrollment limit', async () => {
+  const store = renderLimitedStudy(() =>
+    Response.json([
+      { participantId: 'active', participationStatus: 'ENROLLED' },
+      { participantId: 'paused', participationStatus: 'PAUSED' },
+      { participantId: 'completed', participationStatus: 'COLLECTION_COMPLETED' },
+      { participantId: 'withdrawn', participationStatus: 'NOT_ENROLLED' },
+      { participantId: 'no-device', participationStatus: 'ENROLLED' },
+    ]),
+  );
+  expect(await screen.findByText('3 of 3 places filled')).toBeTruthy();
+  expect(document.querySelector('[data-participant-limit-reached]')).toBeTruthy();
+  store.dispatch(studyOperationsApi.util.resetApiState());
+});
+
+test.each([false, true])(
+  'shows unavailable capacity when the participant or device request fails (devices: %s)',
+  async (failDevices) => {
+    const store = renderLimitedStudy(
+      () => (failDevices ? Response.json([]) : Response.json({}, { status: 400 })),
+      failDevices,
+    );
+    await screen.findByText('Unable to load participant data for this study.');
+    expect(screen.queryByText('0 of 3 places filled')).toBeNull();
+    store.dispatch(studyOperationsApi.util.resetApiState());
+  },
+);
+
+test('opening Compliance by its tab clears the rising count on the study header', async () => {
+  localStorage.setItem('chronicle.compliance-seen.limited', '1');
+  const store = renderLimitedStudy(() => Response.json([]));
+  expect(await screen.findByRole('button', { name: 'Dismiss' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('link', { name: 'Compliance' }));
+  await screen.findByText('Report');
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: 'Overview' }));
+  await waitFor(() => expect(screen.queryByText('Report')).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  expect(localStorage.getItem('chronicle.compliance-seen.limited')).toBe('3');
+  localStorage.removeItem('chronicle.compliance-seen.limited');
+  store.dispatch(studyOperationsApi.util.resetApiState());
+});
+
+test('the retention download reports a failed participant load and an empty retry', async () => {
+  let failed = true;
+  const store = renderLimitedStudy(() => (failed ? Response.json({}, { status: 400 }) : Response.json([])));
+  fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
+  expect(await screen.findByText('Failed to Load Participants')).toBeTruthy();
+  failed = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+  expect(await screen.findByText('No participants found for this study.')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  store.dispatch(studyOperationsApi.util.resetApiState());
+});
+
+test.each([false, true])('retention download can dismiss a load with error: %s and reopen', async (failed) => {
+  let ready = false;
+  const store = renderLimitedStudy(() =>
+    ready ? Response.json([{ participantId: 'one' }]) : failed ? Response.json({}, { status: 400 }) : Response.json([]),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
+  const title = failed ? 'Failed to Load Participants' : 'No participants found for this study.';
+  await screen.findByText(title);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByText(title)).toBeNull();
+  ready = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+  await screen.findByRole('dialog');
+  store.dispatch(studyOperationsApi.util.resetApiState());
+});
+
+test('retention download keeps the open draft during a failed background participant refresh', async () => {
+  let failed = false;
+  const store = renderLimitedStudy(() =>
+    failed ? Response.json({}, { status: 400 }) : Response.json([{ participantId: 'one' }]),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
+  const field = await screen.findByLabelText<HTMLInputElement>('Filename (Optional)');
+  fireEvent.change(field, { target: { value: 'my-export' } });
+  failed = true;
+  await act(async () => {
+    await store.dispatch(
+      studyOperationsApi.endpoints.getStudyParticipants.initiate('limited', { forceRefetch: true, subscribe: false }),
+    );
+  });
+  expect(screen.getByLabelText<HTMLInputElement>('Filename (Optional)').value).toBe('my-export');
+  store.dispatch(studyOperationsApi.util.resetApiState());
+});
+
 describe('study lifecycle action visibility', () => {
   test.each([
-    ['2020-01-01T00:00:00Z', true],
-    ['2027-02-01T00:00:00Z', false],
-    [null, false],
-  ])('shows the retention banner only after expiry: %s', async (studyDataExpires, expired) => {
-    setSystemTime(new Date('2031-01-01T00:00:00Z'));
-    window.location.href = 'http://localhost/';
-    globalThis.fetch = routeFetch({
-      'GET /chronicle/api/web/limits/study/retention': () => Response.json({ studyDataExpires }),
-      'GET /chronicle/api/web/study/retention/lifecycle': () => Response.json('ACTIVE'),
-      'GET /chronicle/api/web/study/retention': () =>
-        Response.json(
-          { id: 'retention', title: 'Retention study', modules: {} },
-          {
-            headers: { Date: 'Fri, 1 Jan 2027 00:00:00 GMT' },
-          },
-        ),
-    });
-    const store = createApiStore();
-    render(
-      <Provider store={store}>
-        <MemoryRouter initialEntries={['/studies/retention']}>
-          <Routes>
-            <Route element={<StudyLayout />} path="/studies/:studyId" />
-          </Routes>
-        </MemoryRouter>
-      </Provider>,
-    );
-    await waitFor(() =>
-      expect(studyOperationsApi.endpoints.getStudyLimits.select('retention')(store.getState()).isSuccess).toBe(true),
-    );
-    expect(screen.queryByText('Retention period ended — delete the study.') !== null).toBe(expired);
-    store.dispatch(studyOperationsApi.util.resetApiState());
-  });
+    ['2020-01-01T00:00:00Z', 'due'],
+    // The server clock reads 1 Jan 2027: 30 days before deletion the warning starts, 31 days before it has not.
+    ['2027-01-31T00:00:00Z', 'soon'],
+    ['2027-02-01T00:00:00Z', 'scheduled'],
+    ['2027-06-01T00:00:00Z', 'scheduled'],
+    [null, null],
+  ])(
+    'shows the deletion date, the warning and the after-date banner by the server clock: %s',
+    async (studyDataExpires, notice) => {
+      setSystemTime(new Date('2031-01-01T00:00:00Z'));
+      window.location.href = 'http://localhost/';
+      globalThis.fetch = routeFetch({
+        'GET /chronicle/api/web/limits/study/retention': () => Response.json({ studyDataExpires }),
+        'GET /chronicle/api/web/study/retention/lifecycle': () => Response.json('ACTIVE'),
+        'GET /chronicle/api/web/study/retention': () =>
+          Response.json(
+            { id: 'retention', title: 'Retention study', modules: {} },
+            {
+              headers: { Date: 'Fri, 1 Jan 2027 00:00:00 GMT' },
+            },
+          ),
+      });
+      const store = createApiStore();
+      render(
+        <Provider store={store}>
+          <MemoryRouter initialEntries={['/studies/retention']}>
+            <Routes>
+              <Route element={<StudyLayout />} path="/studies/:studyId" />
+            </Routes>
+          </MemoryRouter>
+        </Provider>,
+      );
+      await waitFor(() =>
+        expect(studyOperationsApi.endpoints.getStudyLimits.select('retention')(store.getState()).isSuccess).toBe(true),
+      );
+      await waitFor(() =>
+        expect(document.querySelector('[data-retention]')?.getAttribute('data-retention') ?? null).toBe(notice),
+      );
+      if (notice === 'due') expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+      store.dispatch(studyOperationsApi.util.resetApiState());
+    },
+  );
 
   test('hides every management action while lifecycle status is unavailable', () => {
     expect(getStudyLifecycleActionVisibility(undefined)).toEqual(hiddenActions);
@@ -277,12 +408,12 @@ describe('study lifecycle action visibility', () => {
       </Provider>,
     );
 
-    const actionsTrigger = await screen.findByRole('button', { name: 'Study actions' });
+    const actionsTrigger = await screen.findByRole('button', { name: 'Study Actions' });
     // Radix opens its menu on pointerdown, not click.
     fireEvent.pointerDown(actionsTrigger, { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive study' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive Study' }));
     const dialog = await screen.findByRole('dialog');
-    const staleConfirmation = within(dialog).getByRole('button', { name: 'Archive study' });
+    const staleConfirmation = within(dialog).getByRole('button', { name: 'Archive Study' });
 
     lifecycleStatus = 'FUTURE_STATUS';
     await act(async () => {
@@ -293,8 +424,8 @@ describe('study lifecycle action visibility', () => {
       refetch.unsubscribe();
     });
 
-    expect(screen.queryByRole('button', { name: 'Study actions' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Edit study' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Study Actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit Study' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText(/Study lifecycle status is unavailable/)).toBeTruthy();
 
@@ -337,9 +468,9 @@ describe('study lifecycle action visibility', () => {
       </Provider>,
     );
 
-    expect(await screen.findByRole('button', { name: 'Erase now' })).toBeTruthy();
-    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Study actions' }), { button: 0, ctrlKey: false });
-    expect(await screen.findByRole('menuitem', { name: 'Cancel deletion' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Erase Now' })).toBeTruthy();
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Study Actions' }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole('menuitem', { name: 'Cancel Deletion' })).toBeTruthy();
     store.dispatch(studyOperationsApi.util.resetApiState());
   });
 
@@ -390,14 +521,14 @@ describe('study lifecycle action visibility', () => {
       </Provider>,
     );
 
-    const actionsTrigger = await screen.findByRole('button', { name: 'Study actions' });
-    expect(screen.queryByRole('button', { name: 'Edit study' })).toBeNull();
+    const actionsTrigger = await screen.findByRole('button', { name: 'Study Actions' });
+    expect(screen.queryByRole('button', { name: 'Edit Study' })).toBeNull();
     fireEvent.pointerDown(actionsTrigger, { button: 0, ctrlKey: false });
-    expect(screen.queryByRole('menuitem', { name: 'Delete study' })).toBeNull();
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Cancel deletion' }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete Study' })).toBeNull();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Cancel Deletion' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/restore its previous lifecycle state/)).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel deletion' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel Deletion' }));
 
     await waitFor(() => expect(cancellationRequests).toBe(1));
     expect(unarchiveRequests).toBe(0);
@@ -451,15 +582,15 @@ describe('study lifecycle action visibility', () => {
       </Provider>,
     );
 
-    const actionsTrigger = await screen.findByRole('button', { name: 'Study actions' });
+    const actionsTrigger = await screen.findByRole('button', { name: 'Study Actions' });
     fireEvent.pointerDown(actionsTrigger, { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete study' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete Study' }));
     const dialog = await screen.findByRole('dialog');
     const confirmationInput = within(dialog).getByRole('textbox');
     const confirmationTitle = confirmationInput.getAttribute('placeholder');
     expect(confirmationTitle).toBeTruthy();
     fireEvent.change(confirmationInput, { target: { value: confirmationTitle } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Request deletion' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Request Deletion' }));
 
     await waitFor(() => expect(scheduleRequests).toBe(1));
     expect(destroyRequests).toBe(0);
@@ -471,9 +602,9 @@ describe('study lifecycle action visibility', () => {
 test.each([...STUDY_LIFECYCLE_STATUSES])('mutation refusals stay inside lifecycle dialogs for %s', async (status) => {
   const visibility = visibilityFor(status);
   const actions = [
-    ...(visibility.showArchive ? ['Archive study'] : []),
-    ...(visibility.showRestore ? [status === 'SCHEDULED_FOR_DELETION' ? 'Cancel deletion' : 'Restore study'] : []),
-    ...(visibility.showDelete ? ['Delete study'] : []),
+    ...(visibility.showArchive ? ['Archive Study'] : []),
+    ...(visibility.showRestore ? [status === 'SCHEDULED_FOR_DELETION' ? 'Cancel Deletion' : 'Restore Study'] : []),
+    ...(visibility.showDelete ? ['Delete Study'] : []),
   ];
   for (const label of actions) {
     globalThis.fetch = routeFetch({
@@ -501,16 +632,16 @@ test.each([...STUDY_LIFECYCLE_STATUSES])('mutation refusals stay inside lifecycl
         </MemoryRouter>
       </Provider>,
     );
-    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Study actions' }), { button: 0, ctrlKey: false });
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Study Actions' }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole('menuitem', { name: label }));
     const dialog = await screen.findByRole('dialog');
-    if (label === 'Delete study') {
+    if (label === 'Delete Study') {
       // Type the title the dialog asks for: other files' module mocks can change the summary it shows.
       const confirmation = within(dialog).getByRole('textbox');
       fireEvent.change(confirmation, { target: { value: confirmation.getAttribute('placeholder') } });
     }
     fireEvent.click(
-      within(dialog).getByRole('button', { name: label === 'Delete study' ? 'Request deletion' : label }),
+      within(dialog).getByRole('button', { name: label === 'Delete Study' ? 'Request Deletion' : label }),
     );
     expect((await within(dialog).findByRole('alert')).textContent).toContain('Mutation refused');
     expect(screen.getByRole('dialog')).toBe(dialog);
@@ -543,18 +674,18 @@ test('archive sends the revision the page shows and a conflict shows the server 
       </MemoryRouter>
     </Provider>,
   );
-  fireEvent.pointerDown(await screen.findByRole('button', { name: 'Study actions' }), { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive study' }));
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'Study Actions' }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive Study' }));
   const dialog = await screen.findByRole('dialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Archive study' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Archive Study' }));
   expect((await within(dialog).findByRole('alert')).textContent).toBe(conflict);
   expect(ifMatch).toEqual(['"9"']);
   store.dispatch(studyOperationsApi.util.resetApiState());
 });
 
 test.each([
-  ['ACTIVE', 'Archive study'],
-  ['ARCHIVED', 'Restore study'],
+  ['ACTIVE', 'Archive Study'],
+  ['ARCHIVED', 'Restore Study'],
 ] as const)('%s: %s waits for the study revision instead of sending a blind write', async (status, label) => {
   const writes: string[] = [];
   globalThis.fetch = routeFetch({
@@ -574,7 +705,7 @@ test.each([
     </Provider>
   );
   const { rerender } = render(view(undefined));
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'Study actions' }), { button: 0, ctrlKey: false });
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Study Actions' }), { button: 0, ctrlKey: false });
   const item = await screen.findByRole('menuitem', { name: label });
   expect(item.getAttribute('aria-disabled')).toBe('true');
   fireEvent.click(item);
@@ -592,8 +723,8 @@ test('Cancel deletion needs no study revision', async () => {
       <StudyLifecycleActions status="SCHEDULED_FOR_DELETION" studyId="unread" title="Unread" />
     </Provider>,
   );
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'Study actions' }), { button: 0, ctrlKey: false });
-  const item = await screen.findByRole('menuitem', { name: 'Cancel deletion' });
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Study Actions' }), { button: 0, ctrlKey: false });
+  const item = await screen.findByRole('menuitem', { name: 'Cancel Deletion' });
   expect(item.getAttribute('aria-disabled')).toBeNull();
   fireEvent.click(item);
   expect(await screen.findByRole('dialog')).toBeTruthy();
@@ -626,7 +757,7 @@ test('the lifecycle status refreshes on the same terms as the study summary', as
     </Provider>
   );
   const first = render(page());
-  await screen.findByRole('button', { name: 'Study actions' });
+  await screen.findByRole('button', { name: 'Study Actions' });
   first.unmount();
   render(page());
   await waitFor(() => expect(requests.summary).toBe(2));

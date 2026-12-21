@@ -18,7 +18,7 @@ import { StudyLayout } from './study-layout';
 
 async function confirmCancelPending(trigger: HTMLElement) {
   fireEvent.click(trigger);
-  const [confirm] = (await screen.findAllByRole('button', { name: 'Revoke enrollment code' })).slice(-1);
+  const [confirm] = (await screen.findAllByRole('button', { name: 'Revoke Enrollment Code' })).slice(-1);
   fireEvent.click(confirm as HTMLElement);
 }
 
@@ -291,11 +291,11 @@ function renderStudyWithServer(withSessionGate = false, setup?: (server: StudySe
 }
 
 async function openEditDialog() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit study' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Study' }));
   const dialog = await screen.findByRole('dialog');
-  const policyVersion = () => within(dialog).getByLabelText<HTMLInputElement>(/^Policy version/);
+  const policyVersion = () => within(dialog).getByLabelText<HTMLInputElement>(/^Policy Version/);
   await waitFor(() => expect(policyVersion().value).toBe('policy-v1'));
-  const save = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+  const save = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
   return { dialog, policyVersion, save };
 }
 
@@ -310,12 +310,12 @@ test('pending enrollment conflict keeps the draft, shows blockers in the body, a
   expect(within(dialog).getByText(/These changes did not save: study details/)).toBeTruthy();
   const participantId = within(dialog).getByText(PENDING_PARTICIPANTS.first, { exact: true });
   expect(policyVersion().value).toBe(draft);
-  expect(within(dialog).getByRole('button', { name: 'Save changes' }).parentElement?.contains(participantId)).toBe(
+  expect(within(dialog).getByRole('button', { name: 'Save Changes' }).parentElement?.contains(participantId)).toBe(
     false,
   );
-  await confirmCancelPending(within(dialog).getByRole('button', { name: 'Cancel pending enrollment' }));
+  await confirmCancelPending(within(dialog).getByRole('button', { name: 'Cancel Pending Enrollment' }));
   await waitFor(() => expect(server.cancellations).toHaveLength(1));
-  await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Cancel pending enrollment' })).toBeNull());
+  await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Cancel Pending Enrollment' })).toBeNull());
   expect(policyVersion().value).toBe(draft);
   const patchesBeforeRetry = server.patches.length;
   save();
@@ -337,7 +337,7 @@ test('collects failures and blockers when an ordinary write fails before a later
     await within(dialog).findByText(/These changes did not save: participant policy, study details\./),
   ).toBeTruthy();
   expect(within(dialog).getByText(PENDING_PARTICIPANTS.first, { exact: true })).toBeTruthy();
-  await confirmCancelPending(within(dialog).getByRole('button', { name: 'Cancel pending enrollment' }));
+  await confirmCancelPending(within(dialog).getByRole('button', { name: 'Cancel Pending Enrollment' }));
   await waitFor(() => expect(within(dialog).queryByText(/Enrollment is pending/)).toBeNull());
   expect(within(dialog).getByText(/These changes did not save: participant policy, study details\./)).toBeTruthy();
 });
@@ -352,12 +352,12 @@ test('partial cancellation leaves only the current blocker in the panel and its 
 
   const row = within(dialog).getByText(PENDING_PARTICIPANTS.first, { exact: true }).closest('li');
   if (!row) throw new Error('Missing blocker row');
-  await confirmCancelPending(within(row).getByRole('button', { name: 'Cancel pending enrollment' }));
+  await confirmCancelPending(within(row).getByRole('button', { name: 'Cancel Pending Enrollment' }));
 
   await waitFor(() => expect(server.cancellations).toEqual([PENDING_PARTICIPANTS.first]));
   await waitFor(() => expect(dialog.textContent).not.toContain(PENDING_PARTICIPANTS.first));
   expect(within(dialog).getByText(PENDING_PARTICIPANTS.second, { exact: true })).toBeTruthy();
-  expect(within(dialog).getAllByRole('button', { name: 'Cancel pending enrollment' })).toHaveLength(1);
+  expect(within(dialog).getAllByRole('button', { name: 'Cancel Pending Enrollment' })).toHaveLength(1);
   expect(within(dialog).getAllByRole('alert')).toHaveLength(2);
 });
 
@@ -369,7 +369,7 @@ test('clears the conflict after concurrent cancellation of every pending partici
   save();
   await within(dialog).findByText(/Enrollment is pending/);
 
-  for (const button of within(dialog).getAllByRole('button', { name: 'Cancel pending enrollment' }))
+  for (const button of within(dialog).getAllByRole('button', { name: 'Cancel Pending Enrollment' }))
     await confirmCancelPending(button);
 
   await waitFor(() => expect(server.cancellations).toHaveLength(2));
@@ -416,18 +416,18 @@ test('a save 401 preserves the draft and requires another save after sign-in', a
   const { server } = renderStudyWithServer(true);
   const { dialog, policyVersion, save } = await openEditDialog();
   fireEvent.change(policyVersion(), { target: { value: 'unsaved-policy' } });
-  fireEvent.change(within(dialog).getByLabelText('Data retention (days)'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Data Retention (Days)'), { target: { value: '12' } });
   server.sessionExpired = true;
   save();
   const password = await screen.findByLabelText(/dashboard password/i);
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(within(dialog).getByLabelText<HTMLInputElement>(/^Policy version/).value).toBe('unsaved-policy');
-  expect(within(dialog).getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('12');
+  expect(within(dialog).getByLabelText<HTMLInputElement>(/^Policy Version/).value).toBe('unsaved-policy');
+  expect(within(dialog).getByLabelText<HTMLInputElement>('Data Retention (Days)').value).toBe('12');
   fireEvent.change(password, { target: { value: 'test-password' } });
   fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
   await screen.findByRole('dialog');
   expect(policyVersion().value).toBe('unsaved-policy');
-  expect(within(dialog).getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('12');
+  expect(within(dialog).getByLabelText<HTMLInputElement>('Data Retention (Days)').value).toBe('12');
   expect(server.patches).toHaveLength(0);
   expect(server.detailsPatches).toHaveLength(0);
   expect(server.limitsPuts).toHaveLength(0);
@@ -447,7 +447,7 @@ test('a study loaded without a revision saves nothing and asks for a reload', as
     setup.omitRevision = true;
   });
   const { dialog, save } = await openEditDialog();
-  fireEvent.change(within(dialog).getByLabelText(/^Study name/), { target: { value: 'Renamed Study' } });
+  fireEvent.change(within(dialog).getByLabelText(/^Study Name/), { target: { value: 'Renamed Study' } });
   save();
   await within(dialog).findByText(/changed by someone else/);
   expect(server.patches).toHaveLength(0);
@@ -458,7 +458,7 @@ test('a study loaded without a revision saves nothing and asks for a reload', as
 test('a settings conflict prevents stale details and limits writes', async () => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
-  fireEvent.change(within(dialog).getByLabelText('Data retention (days)'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Data Retention (Days)'), { target: { value: '12' } });
   server.revision = 2;
   save();
   await within(dialog).findByText(/changed by someone else/);
@@ -469,7 +469,12 @@ test('a settings conflict prevents stale details and limits writes', async () =>
 test('editing survey frequency saves its setting separately from details', async () => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
-  fireEvent.change(within(dialog).getByLabelText('App usage survey frequency'), { target: { value: 'HOURLY' } });
+  const sharedDevices = dialog.querySelector<HTMLInputElement>(
+    'input[name="source-mode-android_user_identification"][value="optional"]',
+  );
+  if (!sharedDevices) throw new Error('[test] no optional mode for android_user_identification');
+  fireEvent.click(sharedDevices);
+  fireEvent.change(within(dialog).getByLabelText('App Usage Survey Frequency'), { target: { value: 'HOURLY' } });
   save();
   await waitFor(() => expect(server.detailsPatches).toHaveLength(1));
   expect(server.patches.find(({ settingType }) => settingType === 'AppUsageSurvey')?.body.appUsageFrequency).toBe(
@@ -480,7 +485,7 @@ test('editing survey frequency saves its setting separately from details', async
 test('details uses the revision returned by the last settings patch', async () => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
-  fireEvent.change(within(dialog).getByLabelText(/^Study name/), { target: { value: 'Renamed Study' } });
+  fireEvent.change(within(dialog).getByLabelText(/^Study Name/), { target: { value: 'Renamed Study' } });
   save();
   await waitFor(() => expect(server.detailsPatches).toHaveLength(1));
   expect(server.detailsPatches[0]?.ifMatch).toBe(`"${server.detailsPatches[0]?.revision}"`);
@@ -491,7 +496,7 @@ test('chains each mutation response token despite overlapping GETs remembering a
   const { server, store } = renderStudyWithServer();
   const { dialog, policyVersion, save } = await openEditDialog();
   fireEvent.change(policyVersion(), { target: { value: 'my-policy' } });
-  fireEvent.change(within(dialog).getByLabelText('Data retention (days)'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Data Retention (Days)'), { target: { value: '12' } });
   server.readRevision = 50;
   server.afterWrite = async () => {
     await store.dispatch(studyOperationsApi.util.getRunningQueryThunk('getStudySettings', STUDY_ID));
@@ -514,7 +519,7 @@ test('a concurrent edit between PATCHes preserves the draft despite an overlappi
   const { server, store } = renderStudyWithServer();
   const { dialog, policyVersion, save } = await openEditDialog();
   fireEvent.change(policyVersion(), { target: { value: 'my-policy' } });
-  fireEvent.change(within(dialog).getByLabelText('Data retention (days)'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Data Retention (Days)'), { target: { value: '12' } });
   server.afterWrite = async () => {
     server.afterWrite = null;
     server.revision += 1;
@@ -529,8 +534,8 @@ test('a concurrent edit between PATCHes preserves the draft despite an overlappi
   save();
   await within(dialog).findByText(/changed by someone else/);
   expect(policyVersion().value).toBe('my-policy');
-  expect(within(dialog).getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('12');
-  expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(true);
+  expect(within(dialog).getByLabelText<HTMLInputElement>('Data Retention (Days)').value).toBe('12');
+  expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save Changes' }).disabled).toBe(true);
   expect(server.patches.map((p) => p.ifMatch)).toEqual(['"1"', '"2"']);
   expect(server.detailsPatches).toEqual([]);
   expect(server.limitsPuts).toEqual([]);
@@ -545,13 +550,13 @@ test('keeps the conflicted draft until an explicit discard and reload, then save
   expect(server.patches).toHaveLength(1);
   expect(server.patches[0]?.ifMatch).toBe('"1"');
 
-  const reload = await within(dialog).findByRole('button', { name: 'Discard draft and reload latest' });
+  const reload = await within(dialog).findByRole('button', { name: 'Discard Draft and Reload Latest' });
   expect(policyVersion().value).toBe('unsaved-policy');
-  expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(true);
+  expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save Changes' }).disabled).toBe(true);
   fireEvent.click(reload);
   const confirmation = screen.getAllByRole('dialog').find((candidate) => candidate !== dialog);
   if (!confirmation) throw new Error('Discard confirmation is missing');
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard draft and reload latest' }));
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard Draft and Reload Latest' }));
   await waitFor(() => expect(policyVersion().value).toBe('policy-v2'));
 
   save();
@@ -595,7 +600,7 @@ test('names the failed limits step while the settings PATCHes still saved', asyn
   const { dialog, save } = await openEditDialog();
 
   server.limitsFails = true;
-  fireEvent.change(within(dialog).getByLabelText('Data retention (days)'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Data Retention (Days)'), { target: { value: '12' } });
   save();
   expect(await within(dialog).findByText(/These changes did not save: study limits\./)).toBeTruthy();
   expect(within(dialog).queryByText(/changed by someone else/)).toBeNull();
@@ -607,12 +612,12 @@ test('retries a partial save from the committed revision without losing unsaved 
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
   server.limitsFails = true;
-  fireEvent.change(within(dialog).getByLabelText('Data retention (days)'), { target: { value: '12' } });
+  fireEvent.change(within(dialog).getByLabelText('Data Retention (Days)'), { target: { value: '12' } });
   save();
   await within(dialog).findByText(/These changes did not save: study limits\./);
   const committedRevision = server.revision;
   const patchCount = server.patches.length;
-  expect(within(dialog).getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('12');
+  expect(within(dialog).getByLabelText<HTMLInputElement>('Data Retention (Days)').value).toBe('12');
   server.limitsFails = false;
   save();
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -632,16 +637,16 @@ test('a title-only edit does not re-send the loaded limits', async () => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
   await waitFor(() =>
-    expect(within(dialog).getByLabelText<HTMLInputElement>('Study duration (days)').value).not.toBe(''),
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Study Duration (Days)').value).not.toBe(''),
   );
-  fireEvent.change(within(dialog).getByLabelText(/^Study name/), { target: { value: 'Renamed Study' } });
+  fireEvent.change(within(dialog).getByLabelText(/^Study Name/), { target: { value: 'Renamed Study' } });
   await saveAndSettle(save, server);
   expect(server.limitsPuts).toEqual([]);
 });
 
 test.each([
-  ['Study duration (days)', 'studyDuration', 'studyEnds'],
-  ['Data retention (days)', 'dataRetentionDuration', 'studyDataExpires'],
+  ['Study Duration (Days)', 'studyDuration', 'studyEnds'],
+  ['Data Retention (Days)', 'dataRetentionDuration', 'studyDataExpires'],
 ] as const)('editing %s recomputes its dependent deadlines', async (label, duration, deadline) => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
@@ -656,7 +661,7 @@ test.each([
 test('clearing both loaded limits saves an open-ended study', async () => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
-  for (const label of ['Study duration (days)', 'Data retention (days)']) {
+  for (const label of ['Study Duration (Days)', 'Data Retention (Days)']) {
     fireEvent.change(within(dialog).getByLabelText(label), { target: { value: '' } });
   }
   await saveAndSettle(save, server);
@@ -678,7 +683,7 @@ test('enabling collection saves the retained usage and battery choices from a fe
     };
   });
   const { dialog, save } = await openEditDialog();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Data collection' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Data Collection' }));
   save();
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   const saved = server.patches.find((patch) => patch.settingType === 'DataCollection');
@@ -698,8 +703,8 @@ test('enabling collection saves the retained usage and battery choices from a fe
 test('a settings failure reports downstream details and limits as unsaved', async () => {
   const { server } = renderStudyWithServer();
   const { dialog, save } = await openEditDialog();
-  fireEvent.change(within(dialog).getByLabelText(/^Study name/), { target: { value: 'Unsaved title' } });
-  fireEvent.change(within(dialog).getByLabelText('Study duration (days)'), { target: { value: '60' } });
+  fireEvent.change(within(dialog).getByLabelText(/^Study Name/), { target: { value: 'Unsaved title' } });
+  fireEvent.change(within(dialog).getByLabelText('Study Duration (Days)'), { target: { value: '60' } });
   server.pendingEnrollment = true;
   save();
   expect(await within(dialog).findByText(/These changes did not save:.*study details.*study limits/)).toBeTruthy();

@@ -8,6 +8,7 @@ import { isRtlLanguage, LanguageSwitcher, type Translator, useTranslator } from 
 import { useUnsavedParticipantAnswers } from '@/lib/participant-access-guard';
 import { REQUEST_STATES } from '@/lib/request-state';
 import type { AppUsageAnswer } from '@/state/study-operations-api';
+import { appUsageAnswerLabel } from './app-usage-answers';
 import {
   AnsweredApps,
   AppUsageAnswerFields,
@@ -19,20 +20,23 @@ import {
   useAppUsageSurvey,
 } from './app-usage-survey';
 import {
+  allRangesChosen,
   buildHourlySubmission,
   groupByHourly,
   type HourlyApp,
   type HourlyGrouped,
+  type HourlyProgress,
   type HourlyStep,
   hourlyNextStep,
   hourlyPrevStep,
+  hourRangeLabel,
   isHourlyFinalStep,
   mergeSelections,
   remainingRanges,
   sortedBucketRanges,
 } from './hourly-survey-core';
 
-// Step instructions are upstream's verbatim wording, keyed into the shared translation tables.
+// Step instructions are upstream's, worded for any participant instead of a parent and child.
 const INSTRUCTION_KEYS: Record<HourlyStep, string> = {
   intro: 'app_usage_survey.instructions_intro',
   selectChildApps: 'app_usage_survey.instructions.select_child_apps',
@@ -49,8 +53,17 @@ type State = {
   step: HourlyStep;
 };
 
+/** Upstream's step numbers (the intro is step 0), shown as "Step N". */
+const STEP_NUMBERS: Record<HourlyStep, number> = {
+  intro: 0,
+  selectChildApps: 1,
+  selectSharedApps: 2,
+  resolveSharedApps: 3,
+  resolveOtherApps: 4,
+};
+
 type Action =
-  | { type: 'next' }
+  | { progress: HourlyProgress; type: 'next' }
   | { type: 'back' }
   | { pkg: string; type: 'toggleChildApp' }
   | { pkg: string; type: 'toggleSharedApp' }
@@ -77,7 +90,7 @@ function toggle<T>(set: Set<T>, value: T): Set<T> {
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'next': {
-      const next = hourlyNextStep(state.step, state.sharedApps.size > 0);
+      const next = hourlyNextStep(state.step, action.progress);
       return next ? { ...state, step: next } : state;
     }
     case 'back': {
@@ -103,6 +116,15 @@ function reducer(state: State, action: Action): State {
       return { ...state, [field]: map };
     }
   }
+}
+
+/** What the answers so far decide about the next step, as upstream's `isFinalStep`. */
+function progressOf(state: State, allApps: readonly string[], grouped: HourlyGrouped): HourlyProgress {
+  return {
+    allChildOnly: allApps.length > 0 && allApps.every((pkg) => state.childOnlyApps.has(pkg)),
+    hasSharedApps: state.sharedApps.size > 0,
+    allSharedHoursChosen: allRangesChosen(grouped, state.sharedApps, state.initialSelections),
+  };
 }
 
 /** Child-only apps (all buckets) + each shared app's merged (primary ∪ remaining) selected buckets. */
@@ -153,7 +175,10 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
     [grouped, state.sharedApps],
   );
 
-  const isFinal = isHourlyFinalStep(state.step, state.sharedApps.size > 0);
+  const progress = progressOf(state, allApps, grouped);
+  const isFinal = isHourlyFinalStep(state.step, progress);
+  const stepNumber = STEP_NUMBERS[state.step];
+  const label = (user: string) => appUsageAnswerLabel(t.t, user);
   const isPending = submitState === REQUEST_STATES.PENDING;
   const handleSubmit = () => {
     const data = buildPayload(state, grouped);
@@ -180,7 +205,7 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
         day={day}
         dir={dir}
         failure={failure}
-        label={(user) => user}
+        label={label}
         onConfirm={() => submit([])}
         pending={isPending}
       />
@@ -198,16 +223,22 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
           <LanguageSwitcher />
         </div>
         <AppUsageSurveyDate date={props.date} />
+        {stepNumber > 0 && (
+          <p className="text-sm font-semibold text-muted-foreground">
+            {t.t('app_usage_survey.step_title', { step: String(stepNumber) })}
+          </p>
+        )}
         <CardDescription>{t.t(INSTRUCTION_KEYS[state.step])}</CardDescription>
       </CardHeader>
       <CardContent spacing={6}>
         <ParticipantSessionBanner onRetry={keepAlive.retry} status={keepAlive.status} translate={t.t} />
-        <AnsweredApps apps={day.apps} label={(user) => user} />
+        <AnsweredApps apps={day.apps} label={label} />
         <AppUsageAnswerFields submitted={hasSubmitted}>
           <HourlyStepBody
             allApps={allApps}
             dispatch={dispatch}
             grouped={grouped}
+            hourLabel={(range, blockStart) => hourRangeLabel(range, blockStart, day.timeZone, t.effectiveCode)}
             sharedAppEntries={sharedAppEntries}
             sharedCandidates={sharedCandidates}
             state={state}
@@ -231,7 +262,7 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
               {isPending ? t.t('app_usage_survey.submitting') : t.t('app_usage_survey.submit_survey')}
             </Button>
           ) : (
-            <Button onClick={() => dispatch({ type: 'next' })} type="button">
+            <Button onClick={() => dispatch({ progress, type: 'next' })} type="button">
               {state.step === 'intro' ? t.t('app_usage_survey.begin_survey') : t.t('button_next')}
             </Button>
           )}
@@ -243,6 +274,8 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
 
 type StepBodyProps = {
   allApps: string[];
+  /** The page-language text for an hour bucket of an app. */
+  hourLabel: (range: string, blockStart: string) => string;
   dispatch: Dispatch<Action>;
   grouped: HourlyGrouped;
   sharedAppEntries: SharedApp[];
@@ -252,7 +285,7 @@ type StepBodyProps = {
 };
 
 function HourlyStepBody(props: StepBodyProps) {
-  const { allApps, dispatch, grouped, sharedAppEntries, sharedCandidates, state, translator } = props;
+  const { allApps, dispatch, grouped, hourLabel, sharedAppEntries, sharedCandidates, state, translator } = props;
   switch (state.step) {
     case 'selectChildApps':
       return (
@@ -277,6 +310,7 @@ function HourlyStepBody(props: StepBodyProps) {
     case 'resolveSharedApps':
       return (
         <BucketChecklists
+          hourLabel={hourLabel}
           entries={sharedAppEntries}
           onToggle={(pkg, range) => dispatch({ pass: 'initial', pkg, range, type: 'toggleBucket' })}
           rangesFor={(_pkg, app) => sortedBucketRanges(app)}
@@ -287,7 +321,11 @@ function HourlyStepBody(props: StepBodyProps) {
     case 'resolveOtherApps':
       return (
         <BucketChecklists
-          entries={sharedAppEntries}
+          hourLabel={hourLabel}
+          // As upstream, an app whose every hour was chosen in the first pass is not listed again.
+          entries={sharedAppEntries.filter(
+            ({ app, pkg }) => remainingRanges(app, state.initialSelections[pkg] ?? new Set()).length > 0,
+          )}
           onToggle={(pkg, range) => dispatch({ pass: 'other', pkg, range, type: 'toggleBucket' })}
           rangesFor={(pkg, app) => remainingRanges(app, state.initialSelections[pkg] ?? new Set())}
           selections={state.otherSelections}
@@ -331,18 +369,19 @@ function AppChecklist({ apps, grouped, onToggle, selected, translator }: AppChec
   );
 }
 
-/** An app the participant used together with the child, keyed by its package name. */
+/** An app the Study Participant shared with someone else, keyed by its package name. */
 type SharedApp = { app: HourlyApp; pkg: string };
 
 type BucketChecklistsProps = {
   entries: SharedApp[];
+  hourLabel: (range: string, blockStart: string) => string;
   onToggle: (pkg: string, range: string) => void;
   rangesFor: (pkg: string, app: HourlyApp) => string[];
   selections: Record<string, Set<string>>;
   translator: Translator;
 };
 
-function BucketChecklists({ entries, onToggle, rangesFor, selections, translator }: BucketChecklistsProps) {
+function BucketChecklists({ entries, hourLabel, onToggle, rangesFor, selections, translator }: BucketChecklistsProps) {
   if (entries.length === 0) {
     return <p className="text-sm text-muted-foreground">{translator.t('app_usage_survey.no_shared_apps')}</p>;
   }
@@ -357,26 +396,22 @@ function BucketChecklists({ entries, onToggle, rangesFor, selections, translator
                 {app.appLabel || pkg}
               </Badge>
             </legend>
-            {ranges.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{translator.t('app_usage_survey.no_remaining_times')}</p>
-            ) : (
-              <div className="space-y-2">
-                {ranges.map((range) => (
-                  <label
-                    className="flex items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-4 py-2 text-sm text-foreground"
-                    key={range}
-                  >
-                    <input
-                      checked={selections[pkg]?.has(range) ?? false}
-                      className="h-4 w-4 rounded border-border text-primary"
-                      onChange={() => onToggle(pkg, range)}
-                      type="checkbox"
-                    />
-                    <span>{range}</span>
-                  </label>
-                ))}
-              </div>
-            )}
+            <div className="space-y-2">
+              {ranges.map((range) => (
+                <label
+                  className="flex items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-4 py-2 text-sm text-foreground"
+                  key={range}
+                >
+                  <input
+                    checked={selections[pkg]?.has(range) ?? false}
+                    className="h-4 w-4 rounded border-border text-primary"
+                    onChange={() => onToggle(pkg, range)}
+                    type="checkbox"
+                  />
+                  <span>{hourLabel(range, app.buckets[range] ?? '')}</span>
+                </label>
+              ))}
+            </div>
           </fieldset>
         );
       })}

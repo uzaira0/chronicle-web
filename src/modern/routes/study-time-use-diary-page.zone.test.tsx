@@ -61,7 +61,7 @@ async function searchAndDownloadInStudyZone() {
   await waitFor(() => expect(searches).toHaveLength(1));
   expect(Object.fromEntries(searches[0] ?? [])).toEqual({ ...SANTIAGO_DAY, timeZone: 'America/Santiago' });
   await act(async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Download all summarized data' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Download All Summarized Data' }));
     await Promise.resolve();
   });
   expect(downloads).toHaveLength(1);
@@ -96,9 +96,9 @@ test('the diary page offers no search or export before the study zone is known',
 test('a failed study load shows the error with retry, and the retried study zone is used', async () => {
   let attempts = 0;
   renderPage(() => (++attempts === 1 ? Response.json({ message: 'boom' }, { status: 500 }) : santiagoStudy()));
-  expect(await screen.findByText('Failed to load study summary')).toBeTruthy();
+  expect(await screen.findByText('Failed to Load Study Summary')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
   await searchAndDownloadInStudyZone();
   expect(attempts).toBe(2);
 });

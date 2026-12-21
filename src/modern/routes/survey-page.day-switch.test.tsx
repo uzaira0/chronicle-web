@@ -161,15 +161,15 @@ const STORED_SESSION = {
   studyId: 's1',
 } as const;
 
-const openDay = () => screen.getByRole('button', { name: 'Jun 1, 2026: Not answered' });
-const otherDay = () => screen.getByRole('button', { name: 'Jun 2, 2026: Not answered' });
+const openDay = () => screen.getByRole('button', { name: 'Jun 1, 2026: Not Answered' });
+const otherDay = () => screen.getByRole('button', { name: 'Jun 2, 2026: Not Answered' });
 
 describe.each(['DAILY', 'HOURLY'] as const)('%s survey day switches', (frequency) => {
   async function answerInput() {
     if (frequency === 'HOURLY' && !screen.queryByLabelText('YouTube')) {
-      fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
     }
-    return screen.findByLabelText<HTMLInputElement>(frequency === 'DAILY' ? 'Child alone' : 'YouTube');
+    return screen.findByLabelText<HTMLInputElement>(frequency === 'DAILY' ? 'Study Participant' : 'YouTube');
   }
 
   test('declining keeps the open day and its answer', async () => {
@@ -245,8 +245,7 @@ describe.each(['DAILY', 'HOURLY'] as const)('%s survey day switches', (frequency
     const prompts = answerConfirm(false);
     const { submissions } = renderRoute(frequency);
     fireEvent.click(await answerInput());
-    if (frequency === 'HOURLY') fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit survey' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Survey' }));
 
     const answeredDay = await screen.findByRole('button', { name: 'Jun 1, 2026: Answered' });
     expect(answeredDay.getAttribute('aria-pressed')).toBe('true');
@@ -256,7 +255,7 @@ describe.each(['DAILY', 'HOURLY'] as const)('%s survey day switches', (frequency
           {
             appPackageName: 'com.google.android.youtube',
             blockStart: '2026-06-01T10:00:00.000Z',
-            users: [frequency === 'DAILY' ? 'Child alone' : 'Target Child'],
+            users: [frequency === 'DAILY' ? 'Study Participant' : 'Study Participant'],
           },
         ],
         date: '2026-06-01',
@@ -275,12 +274,12 @@ describe.each(['DAILY', 'HOURLY'] as const)('%s survey language switch', (freque
     answerConfirm(true);
     storeParticipantSessionContext(STORED_SESSION);
     renderRoute(frequency, { withAccessBootstrap: true });
-    await screen.findByRole('button', { name: 'Jun 1, 2026: Not answered' });
+    await screen.findByRole('button', { name: 'Jun 1, 2026: Not Answered' });
     const calendarDays = () => screen.getAllByRole('button').filter((button) => button.hasAttribute('aria-pressed'));
     const picked = calendarDays().indexOf(otherDay());
     fireEvent.click(otherDay());
-    if (frequency === 'HOURLY') fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
-    fireEvent.click(await screen.findByLabelText(frequency === 'DAILY' ? 'Child alone' : 'YouTube'));
+    if (frequency === 'HOURLY') fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
+    fireEvent.click(await screen.findByLabelText(frequency === 'DAILY' ? 'Study Participant' : 'YouTube'));
 
     await act(async () => {
       window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: window.localStorage }));
@@ -306,7 +305,7 @@ test.each(['store', 'storage event'])(
   async (source) => {
     storeParticipantSessionContext(STORED_SESSION);
     renderRoute('DAILY', { withAccessBootstrap: true });
-    await screen.findByRole('button', { name: 'Jun 1, 2026: Not answered' });
+    await screen.findByRole('button', { name: 'Jun 1, 2026: Not Answered' });
     await act(async () => {
       const context = { ...STORED_SESSION, participantId: 'someone-else' };
       if (source === 'store') storeParticipantSessionContext(context);
@@ -322,19 +321,19 @@ test.each(['store', 'storage event'])(
       await Promise.resolve();
     });
     expect(await screen.findByText(english.participant_access.link_mismatch)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Jun 1, 2026: Not answered' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Jun 1, 2026: Not Answered' })).toBeNull();
   },
 );
 
 test('a non-authentication read failure keeps Retry and repeats the failed reads', async () => {
   storeParticipantSessionContext(STORED_SESSION);
   const { reads } = renderRoute('DAILY', { withAccessBootstrap: true, readStatus: 503 });
-  const retry = await screen.findByRole('button', { name: 'Try again' });
+  const retry = await screen.findByRole('button', { name: 'Try Again' });
   expect(screen.queryByText(spanish.participant_session.expired_description)).toBeNull();
   const before = reads.length;
   fireEvent.click(retry);
   await waitFor(() => expect(reads.length).toBe(before + 2));
-  expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Try Again' })).toBeTruthy();
 });
 
 function DashboardLanguageSwitch() {
@@ -393,7 +392,7 @@ test.each(['?studyId=s2&participantId=p1', '?studyId=s1&participantId=p2'])(
   async (search) => {
     storeParticipantSessionContext(STORED_SESSION);
     const { router, reads } = renderRoute('DAILY', { withAccessBootstrap: true });
-    await screen.findByRole('button', { name: 'Jun 1, 2026: Not answered' });
+    await screen.findByRole('button', { name: 'Jun 1, 2026: Not Answered' });
     await act(() => router.navigate(`/survey${search}`));
     expect(await screen.findByText(english.participant_access.link_mismatch)).toBeTruthy();
     expect(reads).toContain('/chronicle/v3/participant-access/session');
@@ -403,10 +402,10 @@ test.each(['?studyId=s2&participantId=p1', '?studyId=s1&participantId=p2'])(
 test('new access codes exchange again while a later stored context supersedes the consumed code', async () => {
   storeParticipantSessionContext(STORED_SESSION);
   const { router, exchanges } = renderRoute('DAILY', { withAccessBootstrap: true });
-  await screen.findByRole('button', { name: 'Jun 1, 2026: Not answered' });
+  await screen.findByRole('button', { name: 'Jun 1, 2026: Not Answered' });
   for (const accessCode of ['bootstrap-input-first', 'bootstrap-input-second']) {
     await act(() => router.navigate(`/survey?studyId=s1&participantId=p1#accessCode=${accessCode}`));
-    await screen.findByRole('button', { name: 'Jun 1, 2026: Not answered' });
+    await screen.findByRole('button', { name: 'Jun 1, 2026: Not Answered' });
   }
   expect(exchanges).toEqual([
     expect.objectContaining({ accessCode: 'bootstrap-input-first' }),
@@ -416,7 +415,7 @@ test('new access codes exchange again while a later stored context supersedes th
     storeParticipantSessionContext({ ...STORED_SESSION, csrfToken: 'replacement-csrf' });
     await Promise.resolve();
   });
-  await screen.findByRole('button', { name: 'Jun 1, 2026: Not answered' });
+  await screen.findByRole('button', { name: 'Jun 1, 2026: Not Answered' });
   expect(readParticipantSessionContext()?.csrfToken).toBe('replacement-csrf');
   expect(exchanges).toHaveLength(2);
 });

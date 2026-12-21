@@ -9,6 +9,7 @@ import { isRtlLanguage, LanguageSwitcher, type Translator, useTranslator } from 
 import { useUnsavedParticipantAnswers } from '@/lib/participant-access-guard';
 import { REQUEST_STATES } from '@/lib/request-state';
 import type { AppUsageAnswer, AppUsageDayApp } from '@/state/study-operations-api';
+import { APP_USAGE_ANSWER, appUsageAnswerLabel } from './app-usage-answers';
 import {
   AnsweredApps,
   AppUsageAnswerFields,
@@ -21,26 +22,18 @@ import {
   useAppUsageSurvey,
 } from './app-usage-survey';
 
-/** Who used each app — verbatim from upstream methodic-labs daily app-usage survey. */
+/**
+ * Who used each app. Upstream methodic-labs asked "Parent alone", "Child alone", "Parent and child together" and
+ * "Other family member"; the generic answers below replace them so the survey fits any study participant.
+ */
 export const APP_USAGE_USER_OPTIONS = [
-  'Parent alone',
-  'Child alone',
-  'Parent and child together',
-  'Other family member',
+  APP_USAGE_ANSWER.STUDY_PARTICIPANT,
+  APP_USAGE_ANSWER.SOMEONE_ELSE,
+  APP_USAGE_ANSWER.STUDY_PARTICIPANT_WITH_SOMEONE_ELSE,
 ] as const;
 
-/** "None of the above / don't know" — exclusive; stored as the app's answer like any other. */
-export const APP_USAGE_NONE_OPTION = "I don't know";
-
-// Submitted `users` values stay the canonical English strings above; only the labels are
-// translated, so a language switch never changes what the study receives.
-const USER_OPTION_KEYS: Record<string, string> = {
-  'Parent alone': 'app_usage_survey.user_options.parent_alone',
-  'Child alone': 'app_usage_survey.user_options.child_alone',
-  'Parent and child together': 'app_usage_survey.user_options.parent_and_child',
-  'Other family member': 'app_usage_survey.user_options.other_family_member',
-  [APP_USAGE_NONE_OPTION]: 'app_usage_survey.user_options.dont_know',
-};
+/** "I Don't Know" is exclusive; stored as the app's answer like any other (upstream's "I don't know"). */
+export const APP_USAGE_NONE_OPTION = APP_USAGE_ANSWER.DONT_KNOW;
 
 /** Keyed by app package: a refresh can reorder the apps, and an answer must stay with its app. */
 type SelectionMap = Record<string, string[]>;
@@ -83,7 +76,9 @@ export function ParticipantSurveyForm(props: AppUsageSurveyProps) {
   }, []);
 
   const asked = useMemo(() => (day?.apps ?? []).filter(isUnanswered), [day]);
-  const label = (user: string) => t.t(USER_OPTION_KEYS[user] ?? user);
+  // Submitted `users` values stay the canonical English strings; only the labels are translated, so a language
+  // switch never changes what the study receives.
+  const label = (user: string) => appUsageAnswerLabel(t.t, user);
 
   // As upstream: the answered apps are submitted and the rest stay asked. The server refuses an empty answer.
   const handleSubmit = useCallback(() => {
@@ -216,7 +211,7 @@ export function AppUsageRow({ app, id, index, invalid, onToggle, selection, tran
               onChange={(event) => onToggle(app.appPackageName, option, event.currentTarget.checked)}
               type="checkbox"
             />
-            <span>{t.t(USER_OPTION_KEYS[option] ?? option)}</span>
+            <span>{appUsageAnswerLabel(t.t, option)}</span>
           </label>
         ))}
       </div>

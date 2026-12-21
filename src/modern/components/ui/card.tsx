@@ -30,7 +30,7 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
 }
 
 const titleVariants = cva('text-lg text-balance font-semibold tracking-tight text-foreground', {
-  variants: { layout: { icon: 'flex items-center gap-2' } },
+  variants: { layout: { icon: 'flex items-center gap-2 [&>svg]:shrink-0' } },
 });
 
 type CardTitleProps = React.HTMLAttributes<HTMLHeadingElement> &

@@ -1,6 +1,6 @@
 import { chronicleTest as test, expect } from './fixtures/chronicle-test';
 import { apiGet } from './dsl/di/api-client';
-import { fillRequiredParticipantPolicy, headerCreateStudyButton, setStudyFeature } from './fixtures/study-form';
+import { fillRequiredParticipantPolicy, headerCreateStudyButton, openStudyForm, setStudyFeature } from './fixtures/study-form';
 
 interface StudySummary { id?: string; title: string }
 
@@ -42,13 +42,13 @@ test.describe('persona: adversary (UI)', () => {
           // millisecond. Include the project/worker identity so this assertion
           // measures one dialog's submission fence rather than a parallel test.
           const title = `Adversary-Dup-${testInfo.project.name}-${testInfo.workerIndex}-${Date.now()}`;
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const dialog = page.getByRole('dialog');
           await expect(dialog).toBeVisible();
           await dialog.getByLabel(/study name/i).fill(title);
           await dialog.getByLabel(/contact email/i).fill('adv@chronicle.test');
           await fillRequiredParticipantPolicy(dialog, `adversary-${Date.now()}`);
-          await setStudyFeature(dialog, 'Data collection', true);
+          await setStudyFeature(dialog, 'Data Collection', true);
           const submit = dialog.getByRole('button', { name: /^create study$/i });
           // Playwright's normal click waits for a disabled button to become
           // actionable again, so two concurrent locator.click() calls can turn

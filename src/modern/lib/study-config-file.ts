@@ -1,6 +1,8 @@
 import {
   APP_USAGE_FREQUENCIES,
   type AppUsageFrequency,
+  COLLECTION_PRESETS,
+  type CollectionPreset,
   ENROLLMENT_LOCKED_SETTING_FIELDS,
   type StudySettingType,
   WITHDRAWAL_MODE,
@@ -65,6 +67,8 @@ export type PortableStudyConfig = Omit<
   | 'loadedWithdrawalMode'
   | 'loadedTimeZone'
   | 'loadedTimeUseDiary'
+  | 'loadedCollectionMode'
+  | 'loadedSilentAfterHours'
 >;
 
 const STRING_FIELDS = [
@@ -87,7 +91,11 @@ type CoveredField =
   | 'sources'
   | 'features'
   | 'participantPolicy'
-  | 'withdrawalMode';
+  | 'withdrawalMode'
+  | 'collectionPreset'
+  | 'originalChronicle'
+  | 'silentAfterHours'
+  | 'participantLimit';
 /** @public Compile-time proof that every portable field is parsed. */
 export const _everyPortableFieldIsParsed: Exclude<keyof PortableStudyConfig, CoveredField> extends never
   ? true
@@ -108,6 +116,8 @@ export function toPortableStudyConfig(form: StudyFormData): PortableStudyConfig 
   delete portable.loadedWithdrawalMode;
   delete portable.loadedTimeZone;
   delete portable.loadedTimeUseDiary;
+  delete portable.loadedCollectionMode;
+  delete portable.loadedSilentAfterHours;
   return portable;
 }
 
@@ -206,7 +216,6 @@ function sourceDraftFromFile(source: CollectionSourceDescriptor, value: unknown,
   const accepted = new Set<string>(['mode', ...source.options.map((option) => DRAFT_FIELD_BY_OPTION[option])]);
   if (
     Object.keys(parsed.data).some((key) => !accepted.has(key)) ||
-    (source.alwaysOn && parsed.data.mode === 'disabled') ||
     (!source.requiredAllowed && parsed.data.mode === 'required') ||
     ('healthConnectRecordTypes' in parsed.data &&
       parsed.data.healthConnectRecordTypes?.some((type) => !isKnownHealthConnectRecordType(type)))
@@ -256,6 +265,16 @@ export function parseStudyConfig(text: string): PortableStudyConfig {
     APP_USAGE_FREQUENCIES.some((frequency) => frequency === value),
   );
   config.timeZone = optionalField(study, 'timeZone', isString);
+  config.collectionPreset = optionalField(study, 'collectionPreset', (value): value is CollectionPreset =>
+    COLLECTION_PRESETS.some((preset) => preset === value),
+  );
+  config.originalChronicle = optionalField(
+    study,
+    'originalChronicle',
+    (value): value is boolean => typeof value === 'boolean',
+  );
+  config.silentAfterHours = optionalField(study, 'silentAfterHours', isString);
+  config.participantLimit = optionalField(study, 'participantLimit', isString);
   config.sources = sourceDraftsFromFile(study);
   const policy = study.participantPolicy;
   if (policy !== undefined && !isRecord(policy)) fail('study_config.invalid_field', { field: 'participantPolicy' });

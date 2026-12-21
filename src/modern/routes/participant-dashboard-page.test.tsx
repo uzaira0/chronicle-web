@@ -54,7 +54,7 @@ describe('ParticipantDashboardPage', () => {
         <ParticipantDashboardPage />
       </MemoryRouter>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }));
     await waitFor(() => expect(requests).toBe(2));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
@@ -97,7 +97,7 @@ describe('ParticipantDashboardPage', () => {
         return Promise.resolve(Response.json({}));
       }) as unknown as typeof fetch;
       renderAt(search);
-      expect(await screen.findByText('Participant link is incomplete')).toBeTruthy();
+      expect(await screen.findByText('Participant Link Is Incomplete')).toBeTruthy();
       expect(screen.queryByRole('link')).toBeNull();
       await act(async () => {});
       expect(requests).toBe(0);
@@ -114,10 +114,10 @@ describe('ParticipantDashboardPage', () => {
         }),
       )) as unknown as typeof fetch;
     renderAt('?studyId=s1&participantId=p1');
-    await screen.findByText('submission id: 7');
-    const ids = screen.getAllByText(/^submission id: /).map((row) => row.textContent);
-    expect(ids).toEqual(['submission id: 7', 'submission id: first-a', 'submission id: first-b']);
-    expect(screen.getAllByText('Time use diary')).toHaveLength(3);
+    await screen.findByText('Submission ID: 7');
+    const ids = screen.getAllByText(/^Submission ID: /).map((row) => row.textContent);
+    expect(ids).toEqual(['Submission ID: 7', 'Submission ID: first-a', 'Submission ID: first-b']);
+    expect(screen.getAllByText('Time Use Diary')).toHaveLength(3);
     expect(screen.queryByText(/No time-use diary submissions/)).toBeNull();
   });
 
@@ -138,7 +138,7 @@ describe('ParticipantDashboardPage', () => {
     }) as unknown as typeof fetch;
     try {
       renderAt('?studyId=s1&participantId=p1');
-      expect(await screen.findByText('submission id: diary-1')).toBeTruthy();
+      expect(await screen.findByText('Submission ID: diary-1')).toBeTruthy();
       expect(sent).toHaveLength(1);
       expect(sent[0]?.get(PARTICIPANT_CSRF_HEADER)).toBe('portal-csrf');
       expect(sent[0]?.get(IDEMPOTENCY_KEY_HEADER)).toBeTruthy();
@@ -154,7 +154,7 @@ describe('ParticipantDashboardPage', () => {
     expect(
       await screen.findByText('No time-use diary submissions were found for the recent 90-day window.'),
     ).toBeTruthy();
-    expect(screen.queryByText(/^submission id: /)).toBeNull();
+    expect(screen.queryByText(/^Submission ID: /)).toBeNull();
   });
 });
 

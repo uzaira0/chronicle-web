@@ -147,9 +147,9 @@ test('distinguishes held-record reasons from generic quarantine history', () => 
     },
   ];
   render(<AndroidDiagnosticsPanel studyId="study-1" participantId="participant-1" />);
-  expect(screen.getByText('Sample quarantined · 1')).toBeTruthy();
-  expect(screen.getByText('Capture time uncertain · 2')).toBeTruthy();
-  expect(screen.getByText('Original sharing permission unavailable · 3')).toBeTruthy();
+  expect(screen.getByText('Sample Quarantined · 1')).toBeTruthy();
+  expect(screen.getByText('Capture Time Uncertain · 2')).toBeTruthy();
+  expect(screen.getByText('Original Sharing Permission Unavailable · 3')).toBeTruthy();
   expect(screen.getByText(/Counts show records held when reported/)).toBeTruthy();
 });
 
@@ -174,10 +174,10 @@ afterEach(() => {
 describe('AndroidDiagnosticsPanel study zone', () => {
   test('exports diagnostics days in the study time zone', async () => {
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-    fireEvent.change(screen.getByLabelText('From day'), { target: { value: '2026-09-06' } });
-    fireEvent.change(screen.getByLabelText('To day'), { target: { value: '2026-09-06' } });
+    fireEvent.change(screen.getByLabelText('From Day'), { target: { value: '2026-09-06' } });
+    fireEvent.change(screen.getByLabelText('To Day'), { target: { value: '2026-09-06' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
       await Promise.resolve();
     });
     expect(downloadCalls).toEqual([expect.objectContaining({ startDate: '2026-09-06', timeZone: 'America/Santiago' })]);
@@ -186,7 +186,7 @@ describe('AndroidDiagnosticsPanel study zone', () => {
   test('cannot download before the study zone is known', () => {
     studySummary = {};
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Download diagnostics' });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Download Diagnostics' });
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(downloadCalls).toHaveLength(0);
@@ -197,9 +197,9 @@ describe('AndroidDiagnosticsPanel study zone', () => {
     (currentData) => {
       studySummary = { currentData, isError: true, error: { status: 500, data: { message: 'study down' } } };
       render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download diagnostics' }).disabled).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Download Diagnostics' }).disabled).toBe(true);
       expect(screen.getByRole('alert')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
       expect(studyRefetches).toBe(1);
       expect(downloadCalls).toHaveLength(0);
     },
@@ -209,7 +209,7 @@ describe('AndroidDiagnosticsPanel study zone', () => {
 describe('AndroidDiagnosticsPanel', () => {
   test('defaults to 30 inclusive days and accepts a 400 day range', async () => {
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -219,9 +219,9 @@ describe('AndroidDiagnosticsPanel', () => {
     const end = new Date(`${defaults.endDate}T12:00:00`);
     expect(Math.round((end.getTime() - start.getTime()) / 86_400_000)).toBe(29);
 
-    fireEvent.change(screen.getByLabelText('From day'), { target: { value: '2025-01-01' } });
-    fireEvent.change(screen.getByLabelText('To day'), { target: { value: '2026-02-05' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+    fireEvent.change(screen.getByLabelText('From Day'), { target: { value: '2025-01-01' } });
+    fireEvent.change(screen.getByLabelText('To Day'), { target: { value: '2026-02-05' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -229,15 +229,15 @@ describe('AndroidDiagnosticsPanel', () => {
     expect(downloadCalls.at(-1)).toMatchObject({ startDate: '2025-01-01', endDate: '2026-02-05' });
   });
   test.each([
-    { label: 'To day', value: '2026-09-30', expected: { endDate: '2026-09-30' } },
-    { label: 'From day', value: '2026-09-01', expected: { startDate: '2026-09-01' } },
+    { label: 'To Day', value: '2026-09-30', expected: { endDate: '2026-09-30' } },
+    { label: 'From Day', value: '2026-09-01', expected: { startDate: '2026-09-01' } },
   ])(
     'a single $label bound downloads exactly the history range, with no synthesized other bound',
     async ({ label, value, expected }) => {
       setSystemTime(new Date('2026-10-31T12:00:00'));
       render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-      fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
       await act(async () => {
         await Promise.resolve();
       });
@@ -259,31 +259,31 @@ describe('AndroidDiagnosticsPanel', () => {
     jest.useFakeTimers();
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
 
-    for (const category of ['Data loss', 'Quarantined', 'Upload failures', 'App crashes', 'Collection paused']) {
+    for (const category of ['Data Loss', 'Quarantined', 'Upload Failures', 'App Crashes', 'Collection Paused']) {
       expect(screen.getByText(category)).toBeDefined();
     }
     for (const chip of [
-      'Local buffer full · 4',
-      'Sample quarantined · 1',
-      'Connection failed · 2',
-      'App crash · 1',
-      'Collection paused for storage · 1',
-      'Collection access missing · 1',
+      'Local Buffer Full · 4',
+      'Sample Quarantined · 1',
+      'Connection Failed · 2',
+      'App Crash · 1',
+      'Collection Paused for Storage · 1',
+      'Collection Access Missing · 1',
       // A code this build does not know keeps its raw name.
       'FUTURE_ISSUE · 1',
     ]) {
       expect(screen.getByText(chip)).toBeDefined();
     }
-    expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Local storage' }).value).toBe('LOCAL_STORE');
+    expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Local Storage' }).value).toBe('LOCAL_STORE');
     expect(screen.getByText(/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/)).toBeDefined();
 
-    fireEvent.change(screen.getByLabelText('From day'), { target: { value: '2026-09-01' } });
-    fireEvent.change(screen.getByLabelText('To day'), { target: { value: '2026-09-25' } });
-    fireEvent.change(screen.getByLabelText('Random device ID'), {
+    fireEvent.change(screen.getByLabelText('From Day'), { target: { value: '2026-09-01' } });
+    fireEvent.change(screen.getByLabelText('To Day'), { target: { value: '2026-09-25' } });
+    fireEvent.change(screen.getByLabelText('Random Device ID'), {
       target: { value: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
     });
-    fireEvent.change(screen.getByLabelText('Module family'), { target: { value: 'LOCAL_STORE' } });
-    fireEvent.change(screen.getByLabelText('Issue code'), { target: { value: 'LOCAL_WRITE_FAILED' } });
+    fireEvent.change(screen.getByLabelText('Module Family'), { target: { value: 'LOCAL_STORE' } });
+    fireEvent.change(screen.getByLabelText('Issue Code'), { target: { value: 'LOCAL_WRITE_FAILED' } });
     await act(() => jest.advanceTimersByTime(300));
     expect(queryCalls.at(-1)).toMatchObject({
       participantId: 'participant-1',
@@ -296,12 +296,12 @@ describe('AndroidDiagnosticsPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(queryCalls.at(-1)).toMatchObject({ cursor: 'next-page-cursor' });
-    fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
     await act(async () => {
       await Promise.resolve();
     });
     expect(downloadCalls.at(-1)).toMatchObject({
-      dataType: 'AndroidUploadDiagnostics',
+      dataType: 'AndroidChronicleDiagnostics',
       participantIds: ['participant-1'],
       startDate: '2026-09-01',
       studyId: 'study-1',
@@ -338,19 +338,19 @@ describe('AndroidDiagnosticsPanel', () => {
       },
     ];
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-    expect(screen.getAllByText(/^Connection failed · /).map((chip) => chip.textContent)).toEqual([
-      'Connection failed · 6',
+    expect(screen.getAllByText(/^Connection Failed · /).map((chip) => chip.textContent)).toEqual([
+      'Connection Failed · 6',
     ]);
     const first = formatDisplayDateTime('2026-09-26T08:00:00Z');
     const latest = formatDisplayDateTime('2026-09-26T12:00:00Z');
-    expect(screen.getByText(`First ${first} · latest ${latest}`)).toBeDefined();
+    expect(screen.getByText(`First ${first} · Latest ${latest}`)).toBeDefined();
   });
 
   test('a failed diagnostics download tells the researcher it did not happen', async () => {
     downloadFailure = { status: 'FETCH_ERROR', error: 'TypeError: Failed to fetch' };
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
       await Promise.resolve();
     });
     expect(downloadCalls).toHaveLength(1);
@@ -367,15 +367,17 @@ describe('AndroidDiagnosticsPanel', () => {
     expect(screen.getByText('Cierre inesperado de la aplicación · 1')).toBeDefined();
     expect(screen.getByText('FUTURE_ISSUE · 1')).toBeDefined();
     expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Almacenamiento local' }).value).toBe('LOCAL_STORE');
-    expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Uso/ciclo de vida' }).value).toBe('USAGE_LIFECYCLE');
+    expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Uso de aplicaciones y del dispositivo' }).value).toBe(
+      'USAGE_LIFECYCLE',
+    );
   });
 
   test('debounces device text filtering while inputs stay immediate and clearing remains responsive', async () => {
     jest.useFakeTimers();
     render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
 
-    const deviceInput = screen.getByLabelText<HTMLInputElement>('Random device ID');
-    const issueInput = screen.getByLabelText<HTMLInputElement>('Issue code');
+    const deviceInput = screen.getByLabelText<HTMLInputElement>('Random Device ID');
+    const issueInput = screen.getByLabelText<HTMLInputElement>('Issue Code');
     expect(deviceInput.getAttribute('spellcheck')).toBe('false');
     expect(issueInput.getAttribute('spellcheck')).toBe('false');
     const initialQueryCount = queryCalls.length;
@@ -428,7 +430,7 @@ test('diagnostics filters and cursor pages survive a shared link independently p
     'cursor-2',
     'next-page-cursor',
   ]);
-  fireEvent.change(screen.getByLabelText('From day'), { target: { value: '2026-09-02' } });
+  fireEvent.change(screen.getByLabelText('From Day'), { target: { value: '2026-09-02' } });
   const filtered = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
   expect(filtered.get('diagnostics.participant-1.from')).toBe('2026-09-02');
   expect(filtered.get('diagnostics.participant-1.pages')).toBeNull();
@@ -439,7 +441,7 @@ test('diagnostics history failure announces a retry action', async () => {
   historyError = true;
   render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
   expect(screen.getByRole('alert').textContent).toContain('Unable to load diagnostics history');
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
   expect(historyRefetches).toBe(1);
   const scratch = resolve('build/operator-test-runs/L01-diagnostics');
   mkdirSync(scratch, { recursive: true });
@@ -455,14 +457,14 @@ test('diagnostics history failure announces a retry action', async () => {
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
     await page.route('**/*', (route) => route.abort());
-    const markup = screen.getByRole('region', { name: 'Android diagnostics history' }).outerHTML;
+    const markup = screen.getByRole('region', { name: 'Android Diagnostics History' }).outerHTML;
     await page.setContent(
       `<!doctype html><html lang="en"><head><title>Diagnostics history</title><style>${css ?? ''}</style></head><body class="bg-background p-6 text-foreground">${markup}</body></html>`,
     );
     await page.screenshot({ path: `${scratch}/desktop.png`, fullPage: true });
     await page.setViewportSize({ width: 390, height: 850 });
     await page.screenshot({ path: `${scratch}/mobile.png`, fullPage: true });
-    expect(await page.getByRole('button', { name: 'Try again' }).isVisible()).toBe(true);
+    expect(await page.getByRole('button', { name: 'Try Again' }).isVisible()).toBe(true);
   } finally {
     await browser.close();
   }
@@ -477,10 +479,10 @@ test.each([
   for (const fromDay of ['', '2026-01-10'])
     for (const toDay of ['', '2026-01-20']) {
       const view = render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-      if (fromDay) fireEvent.change(screen.getByLabelText('From day'), { target: { value: fromDay } });
-      if (toDay) fireEvent.change(screen.getByLabelText('To day'), { target: { value: toDay } });
+      if (fromDay) fireEvent.change(screen.getByLabelText('From Day'), { target: { value: fromDay } });
+      if (toDay) fireEvent.change(screen.getByLabelText('To Day'), { target: { value: toDay } });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
         await Promise.resolve();
       });
       const expected =
@@ -503,7 +505,7 @@ test('default diagnostics history and exports use the current Santiago day from 
   render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
   expect(queryCalls.at(-1)).toMatchObject({ fromDay: '2027-08-07', toDay: '2027-09-05' });
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
     await Promise.resolve();
   });
   expect(downloadCalls.at(-1)).toMatchObject({ startDate: '2027-08-07', endDate: '2027-09-05' });
@@ -524,7 +526,7 @@ test('a panel left open across study midnight updates its history and download r
     });
     expect(queryCalls.at(-1)).toMatchObject({ fromDay: '2026-12-03', toDay: '2027-01-01' });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Download diagnostics' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download Diagnostics' }));
       await Promise.resolve();
     });
     expect(downloadCalls.at(-1)).toMatchObject({ startDate: '2026-12-03', endDate: '2027-01-01' });
@@ -559,17 +561,17 @@ test('expired usage history reports a coverage gap without inferring a lost row'
     },
   ];
   render(<AndroidDiagnosticsPanel participantId="participant-1" studyId="study-1" />);
-  expect(screen.getByText('Usage coverage')).toBeTruthy();
-  expect(screen.getAllByText('Usage coverage unknown · 1')).toHaveLength(2);
+  expect(screen.getByText('Usage Coverage')).toBeTruthy();
+  expect(screen.getAllByText('Usage Coverage Unknown · 1')).toHaveLength(2);
   expect(
     screen.getByText(
-      `Uncovered interval · ${formatDisplayDateTime('2026-09-26T09:00:00Z')} – ${formatDisplayDateTime('2026-09-26T11:00:00Z')}`,
+      `Uncovered Interval · ${formatDisplayDateTime('2026-09-26T09:00:00Z')} – ${formatDisplayDateTime('2026-09-26T11:00:00Z')}`,
     ),
   ).toBeTruthy();
   expect(
     screen.getByText(
-      `Uncovered interval · ${formatDisplayDateTime('2026-09-26T12:00:00Z')} – ${formatDisplayDateTime('2026-09-26T13:00:00Z')}`,
+      `Uncovered Interval · ${formatDisplayDateTime('2026-09-26T12:00:00Z')} – ${formatDisplayDateTime('2026-09-26T13:00:00Z')}`,
     ),
   ).toBeTruthy();
-  expect(screen.queryByText('Data loss')).toBeNull();
+  expect(screen.queryByText('Data Loss')).toBeNull();
 });

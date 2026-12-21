@@ -241,7 +241,7 @@ describe('normalizeParticipantList output contracts', () => {
       ],
     ],
     ['with tags', [{ participantId: 'p-1', participantTags: ['tag1', 'tag2'] }]],
-    ['with notes', [{ participantId: 'p-1', participantNotes: 'Some notes' }]],
+    ['with tags', [{ participantId: 'p-1', participantTags: ['control'] }]],
     ['minimal', [{ participantId: 'p-1' }]],
   ];
 

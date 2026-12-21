@@ -6,7 +6,7 @@ import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { APP_USAGE_FREQUENCIES, type AppUsageFrequency, WITHDRAWAL_MODE } from '@/generated/chronicle-contracts';
+import { WITHDRAWAL_MODE } from '@/generated/chronicle-contracts';
 import { translateCatalog, useTranslator } from '@/i18n';
 import { triggerBlobDownload } from '@/lib/download';
 import { getErrorMessage } from '@/lib/errors';
@@ -27,6 +27,7 @@ import {
   STUDY_FEATURES,
   type WithdrawalMode,
 } from '@/lib/study-constants';
+import { PARTICIPANT_LIMIT_MAX, setOriginalChronicle, sourcesLostToOriginalChronicle } from '@/lib/study-form-helpers';
 import { type StudyFormData, studyFieldName } from '@/lib/study-form-model';
 import { StudyCollectionFields } from './collection-fields';
 import type { StudyFieldChange, StudyFormMode } from './types';
@@ -140,43 +141,33 @@ function StudyConfigTransfer(props: StudyConfigTransferProps) {
   );
 }
 
-function AppUsageFrequencyField({ form, update }: { form: StudyFormData; update: StudyFieldChange }) {
-  const { t } = useTranslator();
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor="app-usage-frequency">{t('study_form.app_usage_frequency')}</Label>
-      <select
-        id="app-usage-frequency"
-        name="app-usage-frequency"
-        className="w-full rounded-md border border-input bg-background px-3 py-2"
-        value={form.appUsageFrequency ?? 'DAILY'}
-        onChange={(event) => update('appUsageFrequency', event.target.value as AppUsageFrequency)}
-      >
-        {APP_USAGE_FREQUENCIES.map((frequency) => (
-          <option key={frequency} value={frequency}>
-            {t(`study_form.app_usage_frequency_${frequency}`)}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-type LimitField = 'dataRetentionDays' | 'studyDurationDays' | 'withdrawalMode' | 'timeZone';
+type LimitField =
+  | 'dataRetentionDays'
+  | 'studyDurationDays'
+  | 'participantLimit'
+  | 'silentAfterHours'
+  | 'withdrawalMode'
+  | 'timeZone';
 
 function StudyLimitsFieldset({
   studyDurationDays,
   dataRetentionDays,
+  participantLimit,
+  silentAfterHours,
   withdrawalMode,
   withdrawalLocked,
   timeZone,
+  timeZoneLocked,
   onChange,
 }: {
   studyDurationDays: string;
   dataRetentionDays: string;
+  participantLimit: string;
+  silentAfterHours: string;
   withdrawalMode: WithdrawalMode | undefined;
   withdrawalLocked: boolean;
   timeZone: string | undefined;
+  timeZoneLocked: boolean;
   onChange: <K extends LimitField>(field: K, value: StudyFormData[K]) => void;
 }) {
   const { t } = useTranslator();
@@ -191,6 +182,35 @@ function StudyLimitsFieldset({
         dataRetentionDays={dataRetentionDays}
         onChange={onChange}
       />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="participant-limit">{t('study_form.participant_limit')}</Label>
+          <Input
+            aria-describedby="participant-limit-hint"
+            id="participant-limit"
+            max={PARTICIPANT_LIMIT_MAX}
+            min={1}
+            name="participant-limit"
+            onChange={(event) => onChange('participantLimit', event.target.value)}
+            type="number"
+            value={participantLimit}
+          />
+          <FieldHint id="participant-limit-hint">{t('study_form.participant_limit_hint')}</FieldHint>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="silent-after-hours">{t('study_form.silence_form')}</Label>
+          <Input
+            aria-describedby="silent-after-hours-hint"
+            id="silent-after-hours"
+            min={1}
+            name="silent-after-hours"
+            onChange={(event) => onChange('silentAfterHours', event.target.value)}
+            type="number"
+            value={silentAfterHours}
+          />
+          <FieldHint id="silent-after-hours-hint">{t('study_form.silence_form_hint')}</FieldHint>
+        </div>
+      </div>
       <div className="space-y-1.5">
         <Label htmlFor="withdrawal-mode">{t('study_form.withdrawal_mode')}</Label>
         <select
@@ -209,11 +229,13 @@ function StudyLimitsFieldset({
         <Label htmlFor="study-time-zone">{t('study_form.time_zone')}</Label>
         <Input
           id="study-time-zone"
+          disabled={timeZoneLocked}
           spellCheck={false}
           name="study-time-zone"
           value={timeZone ?? DEFAULT_STUDY_TIME_ZONE}
           onChange={(event) => onChange('timeZone', event.target.value)}
         />
+        {timeZoneLocked && <FieldHint>{t('study_form.locked_at_enrollment')}</FieldHint>}
       </div>
     </fieldset>
   );
@@ -460,17 +482,30 @@ export function StudyFormEditor({ form, setForm, mode, showValidationErrors, con
         />
       </fieldset>
       {form.features.includes('CHRONICLE_DATA_COLLECTION') && (
-        <StudyCollectionFields sources={form.sources} onChange={fields.setSource} />
+        <StudyCollectionFields
+          appUsageFrequency={form.appUsageFrequency ?? 'DAILY'}
+          onAppUsageFrequencyChange={(frequency) => fields.update('appUsageFrequency', frequency)}
+          appUsageFrequencyLocked={studyFieldLocked(form, 'appUsageFrequency')}
+          onChange={fields.setSource}
+          sources={form.sources}
+          originalChronicle={form.originalChronicle === true}
+          collectionPreset={form.collectionPreset ?? (form.originalChronicle ? 'ORIGINAL_CHRONICLE' : 'EIGHT_TYPES')}
+          modeLocked={studyFieldLocked(form, 'originalChronicle')}
+          onOriginalChronicleChange={(on) => setForm((previous) => setOriginalChronicle(previous, on))}
+          lostToOriginalChronicle={sourcesLostToOriginalChronicle(form)}
+        />
       )}
       <StudyLimitsFieldset
         studyDurationDays={form.studyDurationDays}
         dataRetentionDays={form.dataRetentionDays}
+        participantLimit={form.participantLimit ?? ''}
+        silentAfterHours={form.silentAfterHours ?? ''}
         withdrawalMode={form.withdrawalMode}
         withdrawalLocked={studyFieldLocked(form, 'withdrawalMode')}
         timeZone={form.timeZone}
+        timeZoneLocked={studyFieldLocked(form, 'timeZone')}
         onChange={fields.update}
       />
-      <AppUsageFrequencyField form={form} update={fields.update} />
       <StudyConfigTransfer form={form} onImport={(next) => setForm(next)} />
     </>
   );

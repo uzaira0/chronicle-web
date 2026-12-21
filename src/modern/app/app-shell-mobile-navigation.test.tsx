@@ -20,7 +20,7 @@ describe('mobile application navigation', () => {
       </Provider>,
     );
 
-    const opener = screen.getByRole('button', { name: 'Open navigation' });
+    const opener = screen.getByRole('button', { name: 'Open Navigation' });
     opener.focus();
     fireEvent.click(opener);
 

@@ -119,7 +119,7 @@ describe('SurveyRoutePage', () => {
     renderRoute('?studyId=study-1');
 
     expect(screen.getByTestId('participant-landing-card')).toBeTruthy();
-    expect(screen.getByText('App usage survey')).toBeTruthy();
+    expect(screen.getByText('App Usage Survey')).toBeTruthy();
   });
 
   // A dateless link opens the server's oldest open day, whatever the participant's own clock says.
@@ -156,10 +156,10 @@ describe('SurveyRoutePage', () => {
     renderRoute('?studyId=study-1&participantId=participant-1');
 
     expect(screen.getByRole('button', { name: 'Oct 1, 2026: Answered' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Oct 2, 2026: New apps to answer' }).getAttribute('aria-pressed')).toBe(
+    expect(screen.getByRole('button', { name: 'Oct 2, 2026: New Apps to Answer' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Oct 3, 2026: Not answered' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Oct 3, 2026: Not Answered' })).toBeTruthy();
     // Today and later days have not ended: they cannot be opened.
     expect(screen.getByRole('button', { name: 'Oct 4, 2026' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Oct 31, 2026' }).hasAttribute('disabled')).toBe(true);
@@ -172,7 +172,7 @@ describe('SurveyRoutePage', () => {
     daysHookState.currentData = { timeZone: 'America/Santiago', today: '2026-10-04', days: [] };
     renderRoute('?studyId=study-1&participantId=participant-1');
 
-    expect(screen.getByText('No day to answer yet')).toBeTruthy();
+    expect(screen.getByText('No Day to Answer Yet')).toBeTruthy();
     expect(screen.queryByTestId('daily-survey-form')).toBeNull();
   });
 
@@ -241,7 +241,7 @@ test('first frequency failure blocks submission, retry resolves HOURLY, refresh 
   expect(screen.queryByTestId('daily-survey-form')).toBeNull();
   expect(screen.queryByTestId('hourly-survey-form')).toBeNull();
   expect(screen.getByRole('alert')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
   expect(retryCalls).toBe(1);
   const route = (
     <LanguageProvider initialSearch={search}>
@@ -283,6 +283,6 @@ test('a reconnect that changes the frequency keeps the unsent DAILY answer until
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Unsent answer' }).checked).toBe(true);
   expect(screen.queryByTestId('hourly-survey-form')).toBeNull();
   // The next opening the participant chooses uses the study's current instrument.
-  fireEvent.click(screen.getByRole('button', { name: 'Oct 3, 2026: Not answered' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Oct 3, 2026: Not Answered' }));
   expect(screen.getByTestId('hourly-survey-form').textContent).toBe('study-1|p1|2026-10-03');
 });

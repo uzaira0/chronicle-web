@@ -25,13 +25,13 @@ describe('CopyButton', () => {
 
   it('renders with copy icon initially', () => {
     render(<CopyButton value="test-value" />);
-    expect(screen.getByLabelText('Copy to clipboard')).toBeTruthy();
+    expect(screen.getByLabelText('Copy to Clipboard')).toBeTruthy();
     expect(document.querySelector('svg.lucide-copy')).toBeTruthy();
   });
 
   it('shows check icon after clicking', async () => {
     render(<CopyButton value="test-value" />);
-    const button = screen.getByLabelText('Copy to clipboard');
+    const button = screen.getByLabelText('Copy to Clipboard');
 
     fireEvent.click(button);
 
@@ -42,7 +42,7 @@ describe('CopyButton', () => {
 
   it('reverts to copy icon after timeout', async () => {
     render(<CopyButton value="test-value" />);
-    const button = screen.getByLabelText('Copy to clipboard');
+    const button = screen.getByLabelText('Copy to Clipboard');
 
     fireEvent.click(button);
     expect(await screen.findByLabelText('Copied!')).toBeTruthy();
@@ -52,7 +52,7 @@ describe('CopyButton', () => {
       await new Promise((resolve) => setTimeout(resolve, 2100));
     });
 
-    expect(screen.getByLabelText('Copy to clipboard')).toBeTruthy();
+    expect(screen.getByLabelText('Copy to Clipboard')).toBeTruthy();
     expect(document.querySelector('svg.lucide-copy')).toBeTruthy();
   });
 
@@ -64,8 +64,8 @@ describe('CopyButton', () => {
   it.each(['false', 'rejection'])('shows accessible manual-copy guidance on %s', async (outcome) => {
     copyResult = false;
     if (outcome === 'rejection') writeTextMock.mockRejectedValueOnce(new Error('Clipboard denied'));
-    render(<CopyButton aria-label="Copy enrollment link" value="https://chronicle.test/enrollment" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Copy enrollment link' }));
+    render(<CopyButton aria-label="Copy Enrollment Link" value="https://chronicle.test/enrollment" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Enrollment Link' }));
     const failure = await screen.findByRole('alert');
     expect(failure.textContent).toBe('Copy failed. Select the displayed text and copy it manually.');
     expect(failure.classList.contains('sr-only')).toBe(false);

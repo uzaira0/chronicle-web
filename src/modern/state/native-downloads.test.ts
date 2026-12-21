@@ -38,9 +38,7 @@ test('synchronous file downloads use browser form submissions without buffering'
       filename,
     };
     await store
-      .dispatch(
-        studyOperationsApi.endpoints.downloadParticipantData.initiate({ ...args, dataType: 'AndroidUsageEvents' }),
-      )
+      .dispatch(studyOperationsApi.endpoints.downloadParticipantData.initiate({ ...args, dataType: 'AndroidAppUsage' }))
       .unwrap();
     await store
       .dispatch(studyOperationsApi.endpoints.downloadParticipantTudData.initiate({ ...args, dataType: 'DayTime' }))

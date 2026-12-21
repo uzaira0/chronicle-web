@@ -54,7 +54,7 @@ describe('EnrollmentHandoff', () => {
     renderHandoff(iosLink);
     expect(shownLinks()).toEqual([
       ['Open Chronicle for Android', ANDROID_LINK],
-      ['Google Play (enrolled testers only)', PLAY_URL],
+      ['Google Play (Enrolled Testers Only)', PLAY_URL],
     ]);
     expect(screen.getByText('Play note')).toBeDefined();
     expect(screen.queryByText(english.enrollment.ios_install_note)).toBeNull();
@@ -65,7 +65,7 @@ describe('EnrollmentHandoff', () => {
     onDevice(ANDROID_UA, 'Linux armv8l', 5);
     renderHandoff(IOS_LINK, 'After note');
     const note = screen.getByText('After note');
-    const play = screen.getByRole('link', { name: 'Google Play (enrolled testers only)' });
+    const play = screen.getByRole('link', { name: 'Google Play (Enrolled Testers Only)' });
     expect(play.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 

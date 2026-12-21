@@ -13,7 +13,13 @@ import { studyOperationsApi } from '@/state/study-operations-api';
 import { leaveIsBlocked } from '@/test/browser-env';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
-import { ParticipantNotesEditor } from './participant-notes-editor';
+import { ParticipantTagsEditor } from './participant-tags-editor';
+
+/** The tags the editor shows, by their remove buttons. */
+const shownTags = () =>
+  screen
+    .queryAllByRole('button', { name: /^Remove Tag / })
+    .map((button) => button.getAttribute('aria-label')?.slice('Remove Tag '.length));
 
 const savedFetch = globalThis.fetch;
 let restoreRequest: () => void;
@@ -25,7 +31,7 @@ afterEach(() => {
   restoreRequest();
 });
 
-test('notes load a locked snapshot, preserve a rejected draft, and reload only when explicitly discarded', async () => {
+test('tags load a locked snapshot, preserve a rejected draft, and reload only when explicitly discarded', async () => {
   restoreRequest = installRelativeRequest();
   let revision = '"one"';
   const sent: { tag: string | null; body: string }[] = [];
@@ -38,8 +44,7 @@ test('notes load a locked snapshot, preserve a rejected draft, and reload only w
     'GET /chronicle/api/web/study/study/participant/p/annotations': () =>
       Response.json(
         {
-          participantNotes: revision === '"one"' ? 'locked notes' : 'latest notes',
-          participantTags: ['original'],
+          participantTags: revision === '"one"' ? ['locked'] : ['latest'],
         },
         { headers: { etag: revision } },
       ),
@@ -48,9 +53,9 @@ test('notes load a locked snapshot, preserve a rejected draft, and reload only w
   render(
     <Provider store={store}>
       <LanguageProvider initialSearch="">
-        <ParticipantNotesEditor
+        <ParticipantTagsEditor
           studyId="study"
-          participant={{ participantId: 'p', participantNotes: 'cached notes', participantTags: [] } as never}
+          participant={{ participantId: 'p', participantTags: ['cached'] } as never}
           onClose={() => {
             closed = true;
           }}
@@ -58,32 +63,30 @@ test('notes load a locked snapshot, preserve a rejected draft, and reload only w
       </LanguageProvider>
     </Provider>,
   );
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('locked notes'));
+  await waitFor(() => expect(shownTags()).toEqual(['locked']));
   expect(leaveIsBlocked()).toBe(false);
-  fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'unsaved notes' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Tag locked' }));
   expect(leaveIsBlocked()).toBe(true);
   revision = '"two"';
-  fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Tags' }));
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Your draft is still here'));
-  expect(sent).toEqual([
-    { tag: '"one"', body: JSON.stringify({ participantNotes: 'unsaved notes', participantTags: ['original'] }) },
-  ]);
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('unsaved notes');
+  expect(sent).toEqual([{ tag: '"one"', body: JSON.stringify({ participantTags: [] }) }]);
+  expect(shownTags()).toEqual([]);
   expect(closed).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Discard draft and reload latest' }));
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('latest notes'));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard Draft and Reload Latest' }));
+  await waitFor(() => expect(shownTags()).toEqual(['latest']));
   expect(leaveIsBlocked()).toBe(false);
   store.dispatch(studyOperationsApi.util.resetApiState());
 });
 
-test('notes and every tag control are disabled until a pending save completes', async () => {
+test('every tag control is disabled until a pending save completes', async () => {
   restoreRequest = installRelativeRequest();
   const response = Promise.withResolvers<Response>();
   const sent: unknown[] = [];
   const onClose = mock(() => undefined);
   globalThis.fetch = routeFetch({
     'GET /chronicle/api/web/study/study/participant/p/annotations': () =>
-      Response.json({ participantNotes: 'saved notes', participantTags: ['original'] }, { headers: { etag: '"one"' } }),
+      Response.json({ participantTags: ['original'] }, { headers: { etag: '"one"' } }),
     'PATCH /chronicle/api/web/study/study/participant/p/annotations': async (request) => {
       sent.push(await request.json());
       return response.promise;
@@ -92,24 +95,22 @@ test('notes and every tag control are disabled until a pending save completes', 
   const store = createApiStore();
   render(
     <Provider store={store}>
-      <ParticipantNotesEditor
+      <ParticipantTagsEditor
         studyId="study"
         participant={{ participantId: 'p', participantTags: [] } as never}
         onClose={onClose}
       />
     </Provider>,
   );
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('saved notes'));
-  fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'click-time notes' } });
+  await waitFor(() => expect(shownTags()).toEqual(['original']));
   fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'draft-tag' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Tags' }));
   await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent).toEqual([{ participantNotes: 'click-time notes', participantTags: ['original', 'draft-tag'] }]);
+  expect(sent).toEqual([{ participantTags: ['original', 'draft-tag'] }]);
   const controls = [
-    screen.getByLabelText('Notes'),
     screen.getByLabelText('Tags'),
-    screen.getByRole('button', { name: 'Add tag' }),
-    screen.getByRole('button', { name: 'Remove tag original' }),
+    screen.getByRole('button', { name: 'Add Tag' }),
+    screen.getByRole('button', { name: 'Remove Tag original' }),
   ];
   for (const control of controls) {
     expect(control.matches(':disabled') || control.closest('fieldset[disabled]') !== null).toBe(true);
@@ -119,10 +120,9 @@ test('notes and every tag control are disabled until a pending save completes', 
     const page = await browser.newPage();
     await page.setContent(screen.getByRole('dialog').outerHTML);
     for (const control of [
-      page.getByLabel('Notes', { exact: true }),
       page.getByLabel('Tags', { exact: true }),
-      page.getByRole('button', { name: 'Add tag' }),
-      page.getByRole('button', { name: 'Remove tag original' }),
+      page.getByRole('button', { name: 'Add Tag' }),
+      page.getByRole('button', { name: 'Remove Tag original' }),
     ]) {
       expect(await control.isDisabled()).toBe(true);
       await control.evaluate((element) => {
@@ -132,25 +132,24 @@ test('notes and every tag control are disabled until a pending save completes', 
       });
       await page.keyboard.insertText('pending edit');
     }
-    expect(await page.getByLabel('Notes', { exact: true }).inputValue()).toBe('click-time notes');
     expect(await page.getByLabel('Tags', { exact: true }).inputValue()).toBe('draft-tag');
   } finally {
     await browser.close();
   }
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('click-time notes');
-  expect(screen.getByRole('button', { name: 'Remove tag original' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Remove tag draft-tag' })).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>('Tags').value).toBe('draft-tag');
+  expect(screen.getByRole('button', { name: 'Remove Tag original' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Remove Tag draft-tag' })).toBeNull();
   expect(onClose).not.toHaveBeenCalled();
   await act(() => {
     response.resolve(Response.json({}));
     return response.promise;
   });
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(sent).toEqual([{ participantNotes: 'click-time notes', participantTags: ['original', 'draft-tag'] }]);
+  expect(sent).toEqual([{ participantTags: ['original', 'draft-tag'] }]);
   store.dispatch(studyOperationsApi.util.resetApiState());
 });
 
-test('notes and tags retain their draft and original revision through idle lock and password reauthentication', async () => {
+test('tags retain their draft and original revision through idle lock and password reauthentication', async () => {
   restoreRequest = installRelativeRequest();
   const session = {
     ...dashboardStore.getState().session,
@@ -172,7 +171,7 @@ test('notes and tags retain their draft and original revision through idle lock 
     'GET /chronicle/api/web/study/study/participant/p/annotations': () => {
       loads += 1;
       return Response.json(
-        { participantNotes: loads === 1 ? 'saved notes' : 'new server notes', participantTags: ['original'] },
+        { participantTags: loads === 1 ? ['original'] : ['new-server-tag'] },
         { headers: { etag: loads === 1 ? '"one"' : '"two"' } },
       );
     },
@@ -182,7 +181,7 @@ test('notes and tags retain their draft and original revision through idle lock 
     <Provider store={dashboardStore}>
       <MemoryRouter>
         <SessionBootstrap>
-          <ParticipantNotesEditor
+          <ParticipantTagsEditor
             studyId="study"
             participant={{ participantId: 'p', participantTags: [] } as never}
             onClose={() => undefined}
@@ -191,11 +190,10 @@ test('notes and tags retain their draft and original revision through idle lock 
       </MemoryRouter>
     </Provider>,
   );
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('saved notes'));
-  fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'unsaved notes' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Remove tag original' }));
+  await waitFor(() => expect(shownTags()).toEqual(['original']));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Tag original' }));
   fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'draft-tag' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Tag' }));
   await act(() => dashboardStore.dispatch(expireSession()));
   const password = await screen.findByLabelText(/dashboard password/i);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -204,16 +202,13 @@ test('notes and tags retain their draft and original revision through idle lock 
   fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
   await screen.findByRole('dialog');
   await waitFor(() =>
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save notes' }).disabled).toBe(false),
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Tags' }).disabled).toBe(false),
   );
-  expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('unsaved notes');
-  expect(screen.getByRole('button', { name: 'Remove tag draft-tag' })).toBeTruthy();
+  expect(shownTags()).toEqual(['draft-tag']);
   expect(loads).toBe(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Tags' }));
   await screen.findByRole('alert');
-  expect(sent).toEqual([
-    { tag: '"one"', body: JSON.stringify({ participantNotes: 'unsaved notes', participantTags: ['draft-tag'] }) },
-  ]);
+  expect(sent).toEqual([{ tag: '"one"', body: JSON.stringify({ participantTags: ['draft-tag'] }) }]);
 });
 
 test('a pending save cannot be dismissed, and a failed save keeps the draft until a confirmed discard', async () => {
@@ -228,7 +223,7 @@ test('a pending save cannot be dismissed, and a failed save keeps the draft unti
   };
   globalThis.fetch = routeFetch({
     'GET /chronicle/api/web/study/study/participant/p/annotations': () =>
-      Response.json({ participantNotes: 'saved notes', participantTags: [] }, { headers: { etag: '"one"' } }),
+      Response.json({ participantTags: ['saved'] }, { headers: { etag: '"one"' } }),
     'PATCH /chronicle/api/web/study/study/participant/p/annotations': () => response.promise,
   });
   const store = createApiStore();
@@ -236,7 +231,7 @@ test('a pending save cannot be dismissed, and a failed save keeps the draft unti
     jest.useFakeTimers();
     render(
       <Provider store={store}>
-        <ParticipantNotesEditor
+        <ParticipantTagsEditor
           studyId="study"
           participant={{ participantId: 'p', participantTags: [] } as never}
           onClose={onClose}
@@ -245,10 +240,12 @@ test('a pending save cannot be dismissed, and a failed save keeps the draft unti
     );
     await act(() => jest.advanceTimersByTime(0));
     jest.useRealTimers();
-    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('saved notes'));
-    fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'unsent notes' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
-    await waitFor(() => expect(screen.getByLabelText('Notes').closest('fieldset[disabled]')).not.toBeNull());
+    await waitFor(() => expect(shownTags()).toEqual(['saved']));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Tag saved' }));
+    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'unsent' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Tag' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Tags' }));
+    await waitFor(() => expect(screen.getByLabelText('Tags').closest('fieldset[disabled]')).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
@@ -261,14 +258,14 @@ test('a pending save cannot be dismissed, and a failed save keeps the draft unti
       return response.promise;
     });
     await screen.findByRole('alert');
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('unsent notes');
+    expect(shownTags()).toEqual(['unsent']);
     // The draft now exists only here: dismissing asks first, and declining keeps the editor.
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' });
     expect(prompts).toEqual([english.common.leave_unsaved, english.common.leave_unsaved, english.common.leave_unsaved]);
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('unsent notes');
+    expect(shownTags()).toEqual(['unsent']);
     expect(screen.getByRole('alert')).toBeTruthy();
   } finally {
     jest.useRealTimers();
@@ -278,9 +275,9 @@ test('a pending save cannot be dismissed, and a failed save keeps the draft unti
   }
 });
 
-// A dropped connection while opening the editor must not leave the cached (possibly stale) notes saveable: the editor
+// A dropped connection while opening the editor must not leave the cached (possibly stale) tags saveable: the editor
 // stays locked until a reload reads the server's revision. Tags typed with Enter are added once and saved.
-test('a failed notes load keeps the editor locked until reload, and Enter adds each tag once', async () => {
+test('a failed tags load keeps the editor locked until reload, and Enter adds each tag once', async () => {
   restoreRequest = installRelativeRequest();
   let loadStatus = 503;
   const sent: { tag: string | null; body: unknown }[] = [];
@@ -288,10 +285,7 @@ test('a failed notes load keeps the editor locked until reload, and Enter adds e
   globalThis.fetch = routeFetch({
     'GET /chronicle/api/web/study/study/participant/p/annotations': () =>
       loadStatus === 200
-        ? Response.json(
-            { participantNotes: 'server notes', participantTags: ['wave-1'] },
-            { headers: { etag: '"one"' } },
-          )
+        ? Response.json({ participantTags: ['wave-1'] }, { headers: { etag: '"one"' } })
         : Response.json({}, { status: loadStatus }),
     'PATCH /chronicle/api/web/study/study/participant/p/annotations': async (request) => {
       sent.push({ tag: request.headers.get('If-Match'), body: await request.json() });
@@ -301,20 +295,20 @@ test('a failed notes load keeps the editor locked until reload, and Enter adds e
   const store = createApiStore();
   render(
     <Provider store={store}>
-      <ParticipantNotesEditor
+      <ParticipantTagsEditor
         studyId="study"
-        participant={{ participantId: 'p', participantNotes: 'cached notes', participantTags: [] } as never}
+        participant={{ participantId: 'p', participantTags: ['cached'] } as never}
         onClose={onClose}
       />
     </Provider>,
   );
-  expect((await screen.findByRole('alert')).textContent).toContain('Unable to load annotations.');
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save notes' }).disabled).toBe(true);
-  expect(screen.getByLabelText('Notes').closest('fieldset[disabled]')).not.toBeNull();
+  expect((await screen.findByRole('alert')).textContent).toContain('Unable to load the tags.');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Tags' }).disabled).toBe(true);
+  expect(screen.getByLabelText('Tags').closest('fieldset[disabled]')).not.toBeNull();
 
   loadStatus = 200;
   fireEvent.click(screen.getByRole('button', { name: english.writes.reload_discard }));
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('server notes'));
+  await waitFor(() => expect(shownTags()).toEqual(['wave-1']));
   expect(screen.queryByRole('alert')).toBeNull();
   const tagInput = screen.getByLabelText<HTMLInputElement>('Tags');
   for (const value of ['  consent-call ', 'consent-call']) {
@@ -322,12 +316,10 @@ test('a failed notes load keeps the editor locked until reload, and Enter adds e
     fireEvent.keyDown(tagInput, { key: 'Enter' });
     expect(tagInput.value).toBe('');
   }
-  expect(screen.getAllByRole('button', { name: 'Remove tag consent-call' })).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+  expect(screen.getAllByRole('button', { name: 'Remove Tag consent-call' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Save Tags' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(sent).toEqual([
-    { tag: '"one"', body: { participantNotes: 'server notes', participantTags: ['wave-1', 'consent-call'] } },
-  ]);
+  expect(sent).toEqual([{ tag: '"one"', body: { participantTags: ['wave-1', 'consent-call'] } }]);
   store.dispatch(studyOperationsApi.util.resetApiState());
 });
 
@@ -340,10 +332,7 @@ test('typing a pending tag protects Cancel and saves it without Enter', async ()
   window.confirm = confirm;
   globalThis.fetch = routeFetch({
     'GET /chronicle/api/web/study/study/participant/p/annotations': () =>
-      Response.json(
-        { participantNotes: 'server notes', participantTags: ['original'] },
-        { headers: { etag: '"one"' } },
-      ),
+      Response.json({ participantTags: ['original'] }, { headers: { etag: '"one"' } }),
     'PATCH /chronicle/api/web/study/study/participant/p/annotations': async (request) => {
       sent.push(await request.json());
       return Response.json({});
@@ -353,22 +342,22 @@ test('typing a pending tag protects Cancel and saves it without Enter', async ()
   try {
     render(
       <Provider store={store}>
-        <ParticipantNotesEditor
+        <ParticipantTagsEditor
           studyId="study"
           participant={{ participantId: 'p', participantTags: [] } as never}
           onClose={onClose}
         />
       </Provider>,
     );
-    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>('Notes').value).toBe('server notes'));
+    await waitFor(() => expect(shownTags()).toEqual(['original']));
     fireEvent.change(screen.getByLabelText('Tags'), { target: { value: '  pending-tag  ' } });
     expect(leaveIsBlocked()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(confirm).toHaveBeenCalledWith(english.common.leave_unsaved);
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Tags' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(sent).toEqual([{ participantNotes: 'server notes', participantTags: ['original', 'pending-tag'] }]);
+    expect(sent).toEqual([{ participantTags: ['original', 'pending-tag'] }]);
   } finally {
     if (savedConfirmDescriptor) Object.defineProperty(window, 'confirm', savedConfirmDescriptor);
     else Reflect.deleteProperty(window, 'confirm');

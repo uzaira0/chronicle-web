@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, MoreVertical, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type Ref, useImperativeHandle, useRef, useState } from 'react';
 import { AsyncConfirmDialog } from '@/components/async-confirm-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -208,22 +208,31 @@ function StudyActionMenu({
   );
 }
 
+/** Lets the retention banner open the same deletion confirmation as the action menu. */
+export type StudyLifecycleActionsHandle = { openDelete: () => void; canDelete: boolean };
+
 export function StudyLifecycleActions({
   studyId,
   title,
   status,
   settingsRevision,
+  ref,
 }: {
   studyId: string;
   title: string;
   status: StudyLifecycleStatus | undefined;
   /** The study revision the page shows; archive and restore apply only to it. */
   settingsRevision?: string | undefined;
+  ref?: Ref<StudyLifecycleActionsHandle>;
 }) {
   const { t } = useTranslator();
   const visibility = getStudyLifecycleActionVisibility(status);
   const table = useLifecycleActionTable(studyId, status, settingsRevision);
   const action = useGuardedLifecycleAction(table);
+  useImperativeHandle(ref, () => ({ openDelete: () => action.open('delete'), canDelete: table.delete.allowed }), [
+    action,
+    table.delete.allowed,
+  ]);
   return (
     <>
       {visibility.showActions && (

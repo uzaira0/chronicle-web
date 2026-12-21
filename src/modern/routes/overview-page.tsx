@@ -116,8 +116,8 @@ export function OverviewPage() {
         title={t('overview.title')}
       />
 
-      <section className="grid items-start gap-6 lg:grid-cols-3">
-        <dl className="flex flex-wrap gap-x-6 gap-y-3 tabular-nums lg:col-span-2">
+      <section className="grid items-start gap-6 lg:grid-cols-5">
+        <dl className="flex flex-wrap gap-x-6 gap-y-3 tabular-nums lg:col-span-3">
           {(
             [
               ['overview.stat_studies', studies.length],
@@ -131,7 +131,7 @@ export function OverviewPage() {
           ))}
         </dl>
 
-        <Card>
+        <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle layout="icon">
               <Activity className="h-4 w-4 text-primary" />
@@ -139,11 +139,11 @@ export function OverviewPage() {
             </CardTitle>
           </CardHeader>
           <CardContent spacing={3} size="small">
-            <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-muted/50 px-3 py-2.5">
               <span className="text-muted-foreground">{t('overview.auth_mode')}</span>
               <span className="font-medium">{statusLabel(t, 'auth_mode', session.authMode)}</span>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-muted/50 px-3 py-2.5">
               <span className="text-muted-foreground">{t('overview.session')}</span>
               <Badge variant={session.status === 'authenticated' ? 'success' : 'warning'}>
                 {statusLabel(t, 'session', session.status)}

@@ -80,7 +80,7 @@ describe('StatePanel', () => {
   test('onRetry renders a Try again button that calls it', () => {
     let calls = 0;
     render(<StatePanel {...defaultProps} onRetry={() => calls++} tone="destructive" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(calls).toBe(1);
   });
 

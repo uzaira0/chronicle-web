@@ -184,45 +184,39 @@ export function PublicEnrollmentPage() {
               <h2 className="text-balance text-xl font-semibold">{t('enrollment.disclosure')}</h2>
               <div>
                 <h3 className="font-semibold">{t('enrollment.purpose')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">{state.preview.participantPolicy.purpose}</p>
-              </div>
-              <div>
-                <h3 className="font-semibold">{t('enrollment.procedures')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">{state.preview.participantPolicy.procedures}</p>
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.purpose}</p>
               </div>
               <div>
                 <h3 className="font-semibold">{t('enrollment.expected_duration')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">
-                  {state.preview.participantPolicy.expectedDuration}
-                </p>
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.expectedDuration}</p>
+              </div>
+              <div>
+                <h3 className="font-semibold">{t('enrollment.procedures')}</h3>
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.procedures}</p>
               </div>
               <div>
                 <h3 className="font-semibold">{t('enrollment.foreseeable_risks')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">
-                  {state.preview.participantPolicy.foreseeableRisks}
-                </p>
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.foreseeableRisks}</p>
               </div>
               <div>
                 <h3 className="font-semibold">{t('enrollment.expected_benefits')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">
-                  {state.preview.participantPolicy.expectedBenefits}
-                </p>
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.expectedBenefits}</p>
               </div>
               <div>
                 <h3 className="font-semibold">{t('enrollment.data_use_and_sharing')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">
-                  {state.preview.participantPolicy.dataUseAndSharing}
-                </p>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  {t('enrollment.platform_always_records')}
-                </p>
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.dataUseAndSharing}</p>
+                <ul className="mt-2 list-disc space-y-2 ps-5 leading-7 marker:text-primary">
+                  {t('enrollment.platform_always_records')
+                    .split('\n')
+                    .map((sentence) => (
+                      <li key={sentence}>{sentence}</li>
+                    ))}
+                </ul>
               </div>
               <div>
                 <h3 className="font-semibold">{t('enrollment.retention_and_deletion')}</h3>
-                <p className="mt-1 leading-7 text-muted-foreground">
-                  {state.preview.participantPolicy.retentionAndDeletion}
-                </p>
-                <p className="mt-1 leading-7 text-muted-foreground">
+                <p className="mt-1 leading-7">{state.preview.participantPolicy.retentionAndDeletion}</p>
+                <p className="mt-1 leading-7">
                   {t(
                     state.preview.withdrawalMode === 'ERASE'
                       ? 'enrollment.withdrawal_policy'
@@ -259,6 +253,19 @@ export function PublicEnrollmentPage() {
                 )}
               </div>
             </section>
+
+            {state.preview.sharedDeviceUse && (
+              <section
+                aria-labelledby="enrollment-shared-phone"
+                className="space-y-2 rounded-xl border border-border bg-card p-6"
+                data-enrollment-shared-phone
+              >
+                <h2 className="text-balance text-xl font-semibold" id="enrollment-shared-phone">
+                  {t('enrollment.shared_phone_title')}
+                </h2>
+                <p className="leading-7">{t('enrollment.shared_phone_body')}</p>
+              </section>
+            )}
 
             <EnrollmentHandoff
               handoffUrl={state.handoffUrl}

@@ -16,7 +16,7 @@ test('announces asynchronous settings reads and failures', () => {
     </StudyFormContents>,
   );
   expect(screen.getByRole('alert').textContent).toContain('settings');
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
   expect(retry).toHaveBeenCalledTimes(1);
   view.rerender(
     <StudyFormContents onRetry={() => undefined} onSubmit={() => undefined} readState="ready">

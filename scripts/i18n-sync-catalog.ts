@@ -1,6 +1,9 @@
 #!/usr/bin/env bun
 // Regenerates the English `catalog` namespace in src/modern/i18n/en/translation.json from
-// the web presentation constants, so a translation table can override any catalog label.
+// the web presentation constants, so a translation table can override any catalog label, and
+// the Spanish source names and descriptions (`catalog.source`, `catalog.source_records` in
+// es/translation.json) from the generated contract's `labelEs` and `descriptionEs`, which are
+// mirrored with the English ones. Spanish keys English no longer has are removed.
 //   bun --tsconfig-override tsconfig.app.json scripts/i18n-sync-catalog.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -21,6 +24,7 @@ import {
 } from '../src/modern/lib/study-constants';
 
 const TABLE = resolve(import.meta.dir, '../src/modern/i18n/en/translation.json');
+const SPANISH_TABLE = resolve(import.meta.dir, '../src/modern/i18n/es/translation.json');
 
 function entries(pairs: ReadonlyArray<readonly [string, string]>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -28,12 +32,41 @@ function entries(pairs: ReadonlyArray<readonly [string, string]>): Record<string
   return out;
 }
 
+/** Both platforms' offered sources in form order; source ids carry their platform, so one key space holds both. */
+function offeredSources(): readonly CollectionSourceDescriptor[] {
+  return COLLECTION_PLATFORM_ORDER.flatMap((platform): readonly CollectionSourceDescriptor[] => OFFERED_SOURCES[platform]);
+}
+
+/** The Spanish source names and descriptions, from the generated contract. */
+export function buildSpanishSourceCatalog(): Record<'source' | 'source_records', Record<string, string>> {
+  const sources = offeredSources();
+  return {
+    source: entries(sources.map(({ labelEs, value }) => [value, labelEs] as const)),
+    source_records: entries(sources.map(({ recordsEs, value }) => [value, recordsEs] as const)),
+  };
+}
+
+/**
+ * The Spanish catalog: the hand-translated groups as they are, minus keys English no longer has, with the source
+ * names and descriptions replaced by the contract's.
+ */
+export function buildSpanishCatalog(
+  current: Record<string, Record<string, string>>,
+  english: Record<string, Record<string, string>>,
+): Record<string, Record<string, string>> {
+  const generated: Record<string, Record<string, string>> = buildSpanishSourceCatalog();
+  const out: Record<string, Record<string, string>> = {};
+  for (const group of Object.keys(english)) {
+    const wanted = english[group] ?? {};
+    const kept = Object.fromEntries(Object.entries(current[group] ?? {}).filter(([key]) => Object.hasOwn(wanted, key)));
+    out[group] = generated[group] ?? kept;
+  }
+  return out;
+}
+
 /** The English `catalog` namespace, generated from the presentation constants. */
 export function buildCatalog(): Record<string, Record<string, string>> {
-  // Both platforms' offered sources in form order; source ids carry their platform, so one key space holds both.
-  const sources: readonly CollectionSourceDescriptor[] = COLLECTION_PLATFORM_ORDER.flatMap(
-    (platform): readonly CollectionSourceDescriptor[] => OFFERED_SOURCES[platform],
-  );
+  const sources = offeredSources();
   return {
     android_sensor: entries(ANDROID_SENSOR_TYPES.map(({ label, value }) => [value, label] as const)),
     // A source's export is shown under the source's name (catalog.source), so only the other exports are listed here.
@@ -62,5 +95,8 @@ if (import.meta.main) {
   const table = JSON.parse(readFileSync(TABLE, 'utf8')) as Record<string, unknown>;
   table.catalog = catalog;
   writeFileSync(TABLE, `${JSON.stringify(table, null, 2)}\n`);
+  const spanish = JSON.parse(readFileSync(SPANISH_TABLE, 'utf8')) as Record<string, unknown>;
+  spanish.catalog = buildSpanishCatalog((spanish.catalog ?? {}) as Record<string, Record<string, string>>, catalog);
+  writeFileSync(SPANISH_TABLE, `${JSON.stringify(spanish, null, 2)}\n`);
   console.log(`catalog: ${Object.values(catalog).reduce((n, group) => n + Object.keys(group).length, 0)} keys written`);
 }

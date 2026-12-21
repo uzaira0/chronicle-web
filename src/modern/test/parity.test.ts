@@ -83,7 +83,6 @@ describe('Parity — Participant fixtures', () => {
     if (result.success) {
       expect(result.data.participantId).toBe('p-sleep-001');
       expect(result.data.participationStatus).toBe('ENROLLED');
-      expect(result.data.participantNotes).toBe('Completed initial screening');
       expect(result.data.participantTags).toContain('control');
       expect(result.data.participantTags).toContain('wave-1');
     }
@@ -97,7 +96,6 @@ describe('Parity — Participant fixtures', () => {
 
     expect(reparsed.participantId).toBe(parsed.participantId);
     expect(reparsed.participationStatus).toBe(parsed.participationStatus);
-    expect(reparsed.participantNotes).toBe(parsed.participantNotes);
     expect(reparsed.participantTags).toEqual(parsed.participantTags);
   });
 

@@ -61,7 +61,7 @@ describe('SectionHeader', () => {
     expect(root.className).toContain('extra-class');
   });
 
-  test('lets an unbroken long study title shrink and wrap beside its actions', () => {
+  test('lets an unbroken long study title shrink and wrap beside its actions, breaking a word only when it cannot fit', () => {
     const longTitle = 'study'.repeat(100);
     render(
       <SectionHeader
@@ -72,7 +72,11 @@ describe('SectionHeader', () => {
     );
 
     const heading = screen.getByRole('heading', { name: longTitle });
-    expect(heading.className).toContain('break-all');
+    // Words wrap whole ("Integration synthetic study" never becomes "Integration sy / nthetic study"); a single word
+    // wider than the column still breaks. Any-character wrapping is kept for ids and codes.
+    expect(heading.className).toContain('wrap-break-word');
+    expect(heading.className).not.toContain('break-all');
+    expect(heading.className).not.toContain('wrap-anywhere');
     expect(heading.parentElement?.parentElement?.className).toContain('min-w-0');
     expect(screen.getByRole('button', { name: 'Open study' })).toBeTruthy();
   });

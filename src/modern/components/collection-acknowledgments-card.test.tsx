@@ -73,7 +73,7 @@ test('accepted and declined sources read as their names in the language on scree
       />
     </LanguageProvider>,
   );
-  expect(screen.getByText('Eventos de uso de aplicaciones, Sueño')).toBeTruthy();
+  expect(screen.getByText('Uso de aplicaciones, Sueño')).toBeTruthy();
   expect(screen.getByText('Batería')).toBeTruthy();
   expect(screen.getByText('versión de investigación para Android')).toBeTruthy();
   render(<LanguageProvider initialSearch="?lang=en" />);

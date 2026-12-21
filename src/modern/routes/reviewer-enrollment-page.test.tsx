@@ -67,8 +67,8 @@ describe('ReviewerEnrollmentPage', () => {
     const fetchMock = mock(() => Promise.resolve(Response.json({})));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     render(<ReviewerEnrollmentPage />);
-    const input = screen.getByLabelText('Reviewer secret');
-    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Verify reviewer enrollment' });
+    const input = screen.getByLabelText('Reviewer Secret');
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Verify Reviewer Enrollment' });
     expect(submit.disabled).toBe(false);
     fireEvent.change(input, { target: { value: 'short' } });
     fireEvent.click(submit);
@@ -84,8 +84,8 @@ describe('ReviewerEnrollmentPage', () => {
     render(<ReviewerEnrollmentPage />);
 
     expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('Reviewer secret'), { target: { value: REVIEWER_SECRET } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify reviewer enrollment' }));
+    fireEvent.change(screen.getByLabelText('Reviewer Secret'), { target: { value: REVIEWER_SECRET } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify Reviewer Enrollment' }));
 
     expect(await screen.findByRole('heading', { name: 'Chronicle Reviewer Study' })).toBeTruthy();
     const [requestUrl, requestInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -118,8 +118,8 @@ describe('ReviewerEnrollmentPage', () => {
     const fetchMock = mock(() => Promise.resolve(new Response(JSON.stringify(reviewerResponse()))));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     render(<ReviewerEnrollmentPage />);
-    fireEvent.change(screen.getByLabelText('Reviewer secret'), { target: { value: REVIEWER_SECRET } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify reviewer enrollment' }));
+    fireEvent.change(screen.getByLabelText('Reviewer Secret'), { target: { value: REVIEWER_SECRET } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify Reviewer Enrollment' }));
     expect(await screen.findByText('This page is not running on the configured public study server.')).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('link', { name: 'Open Chronicle for Android' })).toBeNull();
@@ -135,10 +135,10 @@ describe('ReviewerEnrollmentPage', () => {
       .mockImplementationOnce(() => Promise.resolve(new Response(JSON.stringify(reviewerResponse()))));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     render(<ReviewerEnrollmentPage />);
-    fireEvent.change(screen.getByLabelText('Reviewer secret'), { target: { value: REVIEWER_SECRET } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify reviewer enrollment' }));
-    const retry = await screen.findByRole('button', { name: 'Try again' });
-    expect(screen.getByLabelText('Reviewer secret')).toHaveProperty('value', '');
+    fireEvent.change(screen.getByLabelText('Reviewer Secret'), { target: { value: REVIEWER_SECRET } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify Reviewer Enrollment' }));
+    const retry = await screen.findByRole('button', { name: 'Try Again' });
+    expect(screen.getByLabelText('Reviewer Secret')).toHaveProperty('value', '');
     expect(screen.queryByText(/check the reviewer secret/i)).toBeNull();
     expect(
       screen.getByText(
@@ -175,10 +175,10 @@ describe('ReviewerEnrollmentPage', () => {
   ])('shows the established cause for HTTP %s', async (status, body, message) => {
     globalThis.fetch = mock(() => Promise.resolve(new Response(body, { status }))) as unknown as typeof fetch;
     render(<ReviewerEnrollmentPage />);
-    fireEvent.change(screen.getByLabelText('Reviewer secret'), { target: { value: REVIEWER_SECRET } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify reviewer enrollment' }));
+    fireEvent.change(screen.getByLabelText('Reviewer Secret'), { target: { value: REVIEWER_SECRET } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify Reviewer Enrollment' }));
     expect(await screen.findByText(message)).toBeTruthy();
-    if (body === 'not-json') expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    else expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    if (body === 'not-json') expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy();
+    else expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
   });
 });

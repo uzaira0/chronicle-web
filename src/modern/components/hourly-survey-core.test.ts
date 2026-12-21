@@ -3,9 +3,11 @@ import { describe, expect, test } from 'bun:test';
 import type { AppUsageDayApp } from '@/state/study-operations-api';
 import { simulateUnsupportedTimeZone } from '@/test/browser-env';
 import {
+  allRangesChosen,
   buildHourlySubmission,
   getTimeRange,
   groupByHourly,
+  HOURLY_OTHER_USER,
   HOURLY_SURVEY_USER,
   hourlyNextStep,
   hourlyPrevStep,
@@ -71,7 +73,7 @@ describe('groupByHourly + sortedBucketRanges', () => {
         { ...answered, blocks: [{ ...must(first), users: [] }, must(second)] },
         {
           ...app('com.b', 'B', '2024-01-15T09:00:00.000Z'),
-          blocks: [{ ...must(app('', '', '2024-01-15T09:00:00.000Z').blocks[0]), users: ['Target Child'] }],
+          blocks: [{ ...must(app('', '', '2024-01-15T09:00:00.000Z').blocks[0]), users: ['Study Participant'] }],
         },
       ],
       'UTC',
@@ -119,21 +121,40 @@ describe('groupByHourly + sortedBucketRanges', () => {
   });
 });
 
-describe('wizard step machine', () => {
+describe('wizard step machine (upstream HourlyAppUsageSurvey getNextStep)', () => {
+  const open = { allChildOnly: false, hasSharedApps: true, allSharedHoursChosen: false };
+
   test('forward flow with shared apps walks every step then submits', () => {
-    expect(hourlyNextStep('intro', true)).toBe('selectChildApps');
-    expect(hourlyNextStep('selectChildApps', true)).toBe('selectSharedApps');
-    expect(hourlyNextStep('selectSharedApps', true)).toBe('resolveSharedApps');
-    expect(hourlyNextStep('resolveSharedApps', true)).toBe('resolveOtherApps');
-    expect(hourlyNextStep('resolveOtherApps', true)).toBeNull();
+    expect(hourlyNextStep('intro', open)).toBe('selectChildApps');
+    expect(hourlyNextStep('selectChildApps', open)).toBe('selectSharedApps');
+    expect(hourlyNextStep('selectSharedApps', open)).toBe('resolveSharedApps');
+    expect(hourlyNextStep('resolveSharedApps', open)).toBe('resolveOtherApps');
+    expect(hourlyNextStep('resolveOtherApps', open)).toBeNull();
   });
 
   test('no shared apps short-circuits to submit after the shared-apps step', () => {
-    expect(hourlyNextStep('selectSharedApps', false)).toBeNull();
-    expect(isHourlyFinalStep('selectSharedApps', false)).toBe(true);
-    expect(isHourlyFinalStep('selectSharedApps', true)).toBe(false);
-    expect(isHourlyFinalStep('intro', false)).toBe(false);
-    expect(isHourlyFinalStep('resolveOtherApps', true)).toBe(true);
+    const none = { ...open, hasSharedApps: false };
+    expect(hourlyNextStep('selectSharedApps', none)).toBeNull();
+    expect(isHourlyFinalStep('selectSharedApps', none)).toBe(true);
+    expect(isHourlyFinalStep('selectSharedApps', open)).toBe(false);
+    expect(isHourlyFinalStep('intro', none)).toBe(false);
+    expect(isHourlyFinalStep('resolveOtherApps', open)).toBe(true);
+  });
+
+  // Upstream: selecting every app as the participant's alone enables Submit on the first step.
+  test('every app marked as the participant alone submits from the first step', () => {
+    const all = { ...open, allChildOnly: true };
+    expect(hourlyNextStep('selectChildApps', all)).toBeNull();
+    expect(isHourlyFinalStep('selectChildApps', all)).toBe(true);
+    expect(isHourlyFinalStep('selectChildApps', open)).toBe(false);
+  });
+
+  // Upstream: once every hour of every shared app is chosen in the first pass, nothing remains and Submit shows.
+  test('every shared hour chosen in the first pass submits without the remaining-hours step', () => {
+    const chosen = { ...open, allSharedHoursChosen: true };
+    expect(hourlyNextStep('resolveSharedApps', chosen)).toBeNull();
+    expect(isHourlyFinalStep('resolveSharedApps', chosen)).toBe(true);
+    expect(isHourlyFinalStep('resolveSharedApps', open)).toBe(false);
   });
 
   test('prev walks back and stops at intro', () => {
@@ -163,7 +184,13 @@ describe('mergeSelections + remainingRanges (primary + remaining passes)', () =>
 });
 
 describe('buildHourlySubmission — every asked block gets an answer', () => {
-  test('child-only apps and selected shared hours are the child; every other asked hour is no one', () => {
+  // The stored `users` values are the canonical English strings, whatever the page language.
+  test('the stored answers are the canonical strings', () => {
+    expect(HOURLY_SURVEY_USER).toBe('Study Participant');
+    expect(HOURLY_OTHER_USER).toBe('Someone Else');
+  });
+
+  test('participant-only apps and chosen shared hours are the participant; every other asked hour is someone else', () => {
     const grouped = groupByHourly(
       [
         app('com.child', 'Child', '2024-01-15T09:00:00.000Z', '2024-01-15T14:00:00.000Z'),
@@ -179,20 +206,43 @@ describe('buildHourlySubmission — every asked block gets an answer', () => {
 
     const rows = submission.map((row) => `${row.appPackageName}@${row.blockStart}=${row.users.join('|')}`).sort();
     expect(rows).toEqual([
-      `com.child@2024-01-15T09:00:00.000Z=${HOURLY_SURVEY_USER}`,
-      `com.child@2024-01-15T14:00:00.000Z=${HOURLY_SURVEY_USER}`,
-      `com.shared@2024-01-15T09:00:00.000Z=${HOURLY_SURVEY_USER}`,
-      'com.shared@2024-01-15T10:00:00.000Z=',
-      'com.untouched@2024-01-15T11:00:00.000Z=',
+      'com.child@2024-01-15T09:00:00.000Z=Study Participant',
+      'com.child@2024-01-15T14:00:00.000Z=Study Participant',
+      'com.shared@2024-01-15T09:00:00.000Z=Study Participant',
+      'com.shared@2024-01-15T10:00:00.000Z=Someone Else',
+      'com.untouched@2024-01-15T11:00:00.000Z=Someone Else',
     ]);
   });
 
-  test('an app that is both child-only and in shared selections is answered once per hour', () => {
+  test('an app that is both participant-only and in shared selections is answered once per hour', () => {
     const grouped = groupByHourly(
       [app('com.dup', 'Dup', '2024-01-15T09:00:00.000Z', '2024-01-15T10:00:00.000Z')],
       'UTC',
     );
     const submission = buildHourlySubmission(grouped, new Set(['com.dup']), { 'com.dup': new Set(['9am - 10am']) });
     expect(submission).toHaveLength(2);
+  });
+});
+
+describe('allRangesChosen', () => {
+  test('is true only when every hour of every shared app is chosen', () => {
+    const grouped = groupByHourly(
+      [
+        app('com.a', 'A', '2024-01-15T09:00:00.000Z', '2024-01-15T10:00:00.000Z'),
+        app('com.b', 'B', '2024-01-15T11:00:00.000Z'),
+      ],
+      'UTC',
+    );
+    const shared = new Set(['com.a', 'com.b']);
+    expect(
+      allRangesChosen(grouped, shared, { 'com.a': new Set(['9am - 10am']), 'com.b': new Set(['11am - 12pm']) }),
+    ).toBe(false);
+    expect(
+      allRangesChosen(grouped, shared, {
+        'com.a': new Set(['9am - 10am', '10am - 11am']),
+        'com.b': new Set(['11am - 12pm']),
+      }),
+    ).toBe(true);
+    expect(allRangesChosen(grouped, new Set(), {})).toBe(false);
   });
 });

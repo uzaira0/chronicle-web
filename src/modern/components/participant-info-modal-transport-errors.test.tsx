@@ -58,7 +58,7 @@ describe('ParticipantInfoModal transport errors', () => {
       </Provider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
     expect(
       await screen.findByText(
         'Unable to issue participant links. (could not reach the server; check your connection and try again)',
@@ -105,7 +105,7 @@ describe('ParticipantInfoModal transport errors', () => {
         </Provider>,
       );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
       expect(await screen.findByText('TUD — Yesterday')).toBeDefined();
       if (language === 'en') {
         expect(await screen.findByText('TUD — Today')).toBeDefined();
@@ -160,7 +160,7 @@ describe('ParticipantInfoModal transport errors', () => {
       </Provider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
     expect(await screen.findByText('TUD — Yesterday')).toBeDefined();
     expect(issued.map((request) => request.logicalDate)).toEqual(['2027-04-02']);
   });
@@ -201,7 +201,7 @@ describe('ParticipantInfoModal transport errors', () => {
         />
       </Provider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
     expect(await screen.findByText('TUD — Yesterday')).toBeDefined();
     expect(screen.queryByText('TUD — Today')).toBeNull();
 
@@ -251,8 +251,8 @@ test('a failed diary issuance preserves other links and retries only the failed 
       />
     </Provider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
-  expect(await screen.findByText('App usage survey')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
+  expect(await screen.findByText('App Usage Survey')).toBeTruthy();
   expect(screen.getByRole('alert')).toBeTruthy();
   failDiary = false;
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -301,15 +301,15 @@ test('opening and reopening Info issues form and enrollment codes only after an 
   cleanup();
   render(modal);
   expect(issued).toEqual([]);
-  fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
   expect(await screen.findByText('TUD — Today')).toBeTruthy();
   expect(await screen.findByText('TUD — Yesterday')).toBeTruthy();
-  expect(await screen.findByText('App usage survey')).toBeTruthy();
+  expect(await screen.findByText('App Usage Survey')).toBeTruthy();
   expect(issued.sort()).toEqual(['APP_USAGE', 'TIME_USE_DIARY', 'TIME_USE_DIARY']);
   cleanup();
   render(modal);
   expect(issued).toHaveLength(3);
-  fireEvent.click(screen.getByRole('button', { name: 'Issue one-time enrollment link' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Issue One-Time Enrollment Link' }));
   await waitFor(() => expect(issued).toEqual(['APP_USAGE', 'TIME_USE_DIARY', 'TIME_USE_DIARY', 'ENROLLMENT']));
   expect(await screen.findByRole('img', { name: /participant-7/ })).toBeTruthy();
   store.dispatch(studyOperationsApi.util.resetApiState());
@@ -341,7 +341,7 @@ test('a deployment without a public server URL reports why no survey link can be
       />
     </Provider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Issue participant form links' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Issue Participant Form Links' }));
   expect(await screen.findByText(english.participant_access.missing_server)).toBeTruthy();
   expect(issued).toEqual(['APP_USAGE']);
   expect(screen.queryAllByText((text) => text.includes('/survey?')).length).toBe(0);

@@ -58,7 +58,7 @@ describe('RouteOutlet', () => {
     spyOn(console, 'error').mockImplementation(() => undefined);
     renderLayoutWithFailingPage('render bug');
     expect(screen.getByText('shell navigation')).toBeTruthy();
-    expect(screen.getByText('Something went wrong')).toBeTruthy();
+    expect(screen.getByText('Something Went Wrong')).toBeTruthy();
   });
 
   test('reloads the page when the retry follows a failed chunk load', () => {
@@ -66,7 +66,7 @@ describe('RouteOutlet', () => {
     spyOn(console, 'error').mockImplementation(() => undefined);
     const reload = spyOn(window.location, 'reload').mockImplementation(() => undefined);
     renderLayoutWithFailingPage('Failed to fetch dynamically imported module: /chunk-abc.js');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
@@ -98,7 +98,7 @@ describe('RouteOutlet', () => {
         </MemoryRouter>
       </Provider>,
     );
-    expect(await screen.findByText('Something went wrong')).toBeTruthy();
+    expect(await screen.findByText('Something Went Wrong')).toBeTruthy();
   });
 
   test('crash fallback text and retry button keep normal-text contrast in light and dark themes', () => {
@@ -106,7 +106,7 @@ describe('RouteOutlet', () => {
     spyOn(console, 'error').mockImplementation(() => undefined);
     const { container } = renderLayoutWithFailingPage('render bug');
     const description = container.querySelector('p');
-    const retry = screen.getByRole('button', { name: 'Try again' });
+    const retry = screen.getByRole('button', { name: 'Try Again' });
     expect(description?.classList.contains('text-muted-foreground')).toBe(true);
     expect(retry.classList.contains('bg-foreground')).toBe(true);
     expect(retry.classList.contains('text-background')).toBe(true);

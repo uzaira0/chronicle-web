@@ -17,6 +17,7 @@ import { STUDY_SAVE_STEPS, StudySaveError } from '@/lib/study-save';
 import { SESSION_STATUS, sessionReducer } from '@/state/session-slice';
 import { forgetSettingsRevision } from '@/state/settings-revision';
 import { studyOperationsApi } from '@/state/study-operations-api';
+import { passCreationWizard } from '@/test/creation-wizard';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { VALID_PARTICIPANT_POLICY } from '@/test/participant-policy';
 import { sourceDraftsWith } from '@/test/source-drafts';
@@ -219,7 +220,7 @@ function renderCreate(failSetting?: string, { failedReads = 0, heldSetting = '' 
   };
 }
 
-const studyName = () => screen.getByLabelText<HTMLInputElement>(/^Study name/);
+const studyName = () => screen.getByLabelText<HTMLInputElement>(/^Study Name/);
 const submitRealDialog = () => fireEvent.submit(studyName().closest('form') as HTMLFormElement);
 
 function fillParticipantPolicy() {
@@ -232,9 +233,10 @@ function fillParticipantPolicy() {
 
 /** Opens the real create dialog, enters a valid draft and submits it. */
 function createWithRealDialog(submits = 1) {
-  fireEvent.click(screen.getAllByRole('button', { name: 'Create new study' })[0] as HTMLElement);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Create New Study' })[0] as HTMLElement);
+  passCreationWizard();
   fireEvent.change(studyName(), { target: { value: 'Pilot draft' } });
-  fireEvent.change(screen.getByLabelText(/^Contact email/), { target: { value: 'study@example.org' } });
+  fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'study@example.org' } });
   fillParticipantPolicy();
   act(() => {
     for (let index = 0; index < submits; index++) submitRealDialog();
@@ -333,9 +335,9 @@ test('reloading after a create conflict edits the created study and saves it wit
     submitRealDialog();
     await screen.findByText(/Study settings were changed by someone else/);
     expect(server.creates()).toBe(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Discard draft and reload latest' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Draft and Reload Latest' }));
     const confirm = screen.getAllByRole('dialog').at(-1) as HTMLElement;
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Discard draft and reload latest' }));
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Discard Draft and Reload Latest' }));
     // The form now shows the created study as the server holds it, including the other tab's edit.
     await waitFor(() => expect(studyName().value).toBe('Edited in another tab'));
     submitRealDialog();
@@ -354,9 +356,9 @@ test('closing after a partial create reopens the created study instead of creati
     await screen.findByText(/Configuration unavailable/);
     server.recover();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard Changes' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getAllByRole('button', { name: 'Create new study' })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create New Study' })[0] as HTMLElement);
     await waitFor(() => expect(studyName().value).toBe('Pilot draft'));
     submitRealDialog();
     await screen.findByText('Created study page');
@@ -399,15 +401,16 @@ test('a new study draft survives a reconnect that populates the empty catalog', 
         </MemoryRouter>
       </Provider>,
     );
-    await screen.findByText('No studies found');
+    await screen.findByText('No Studies Found');
     // Header trigger plus the empty-catalog button: one mounted editor, no second trigger.
-    expect(screen.getAllByRole('button', { name: 'Create new study' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Create New Study' })).toHaveLength(2);
     const emptyCatalogCreate = within(
-      screen.getByText('No studies found').closest('[role="status"]') as HTMLElement,
-    ).getByRole('button', { name: 'Create new study' });
+      screen.getByText('No Studies Found').closest('[role="status"]') as HTMLElement,
+    ).getByRole('button', { name: 'Create New Study' });
     fireEvent.click(emptyCatalogCreate);
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Pilot draft' } });
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Pilot draft' } });
     populated = true;
     await act(async () => {
       const refetch = store?.dispatch(
@@ -417,7 +420,7 @@ test('a new study draft survives a reconnect that populates the empty catalog', 
       refetch?.unsubscribe();
     });
     expect(screen.getByRole('dialog')).toBe(dialog);
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Pilot draft');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Pilot draft');
   } finally {
     faking = true;
   }
@@ -430,14 +433,14 @@ test('returning after navigation resumes the partially created study with its fr
     createWithRealDialog();
     await screen.findByText(/Configuration unavailable/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search studies' }), { target: { value: 'Pilot' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard Changes' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search Studies' }), { target: { value: 'Pilot' } });
     await waitFor(() => expect(server.router.state.location.search).toContain('Pilot'));
     await act(() => server.router.navigate('/away'));
     server.recover();
     server.competingSave();
     await act(() => server.router.navigate(-1));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Create new study' })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create New Study' })[0] as HTMLElement);
     await waitFor(() => expect(studyName().value).toBe('Edited in another tab'));
     // A second writer after recovery still conflicts with the exact snapshot on screen.
     server.competingSave();
@@ -489,7 +492,7 @@ test('returning while the first settings save is still pending cannot create a s
     await waitFor(() => expect(server.calls).toContain('TimeUseDiary'));
     await act(() => server.router.navigate('/away'));
     await act(() => server.router.navigate(-1));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Create new study' })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create New Study' })[0] as HTMLElement);
     await waitFor(() => expect(studyName().value).toBe('Pilot draft'));
     fillParticipantPolicy();
     submitRealDialog();
@@ -540,9 +543,9 @@ test('the studies list names each study feature and sorts by contact and by last
   await screen.findByText('Alpha pilot');
   expect(titles()).toEqual(['Alpha pilot', 'Beta pilot']);
   const alphaRow = screen.getByText('Alpha pilot').closest('tr') as HTMLElement;
-  expect(within(alphaRow).getByText('Data collection')).toBeTruthy();
-  expect(within(alphaRow).getByText('Time use diary')).toBeTruthy();
-  expect(within(screen.getByText('Beta pilot').closest('tr') as HTMLElement).getByText('No modules')).toBeTruthy();
+  expect(within(alphaRow).getByText('Data Collection')).toBeTruthy();
+  expect(within(alphaRow).getByText('Time Use Diary')).toBeTruthy();
+  expect(within(screen.getByText('Beta pilot').closest('tr') as HTMLElement).getByText('No Modules')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('button', { name: /Contact/ }));
   expect(titles()).toEqual(['Beta pilot', 'Alpha pilot']);

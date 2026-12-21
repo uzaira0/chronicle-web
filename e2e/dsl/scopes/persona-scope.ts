@@ -87,13 +87,13 @@ export class PersonaScope {
   /**
    * In-app destinations reachable from the current page's navigation.
    *
-   * At mobile widths AppShell collapses the nav behind an "Open navigation" button, so a
+   * At mobile widths AppShell collapses the nav behind an "Open Navigation" button, so a
    * plain `nav a:visible` query returns nothing there and any test that walks the navigation
    * fails on the mobile projects for a layout reason rather than a real one. Open the overlay
    * first when the collapsed trigger is present.
    */
   async navigableHrefs(): Promise<string[]> {
-    const menuButton = this.page.getByLabel('Open navigation');
+    const menuButton = this.page.getByLabel('Open Navigation');
     if (await menuButton.isVisible().catch(() => false)) {
       await menuButton.click();
       await expect(this.page.locator('nav a:visible').first()).toBeVisible({ timeout: 5_000 });

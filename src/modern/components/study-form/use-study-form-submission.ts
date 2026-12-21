@@ -11,6 +11,7 @@ import {
   healthConnectScopeMissing,
   invalidStudyLimitFields,
   requiredSourcesMissingFromPublicBuilds,
+  silenceFormInvalid,
 } from '@/lib/study-form-helpers';
 import { type StudyFormData, studyFieldName } from '@/lib/study-form-model';
 import type { StudyFormDialogProps, StudyValidationProblem } from './types';
@@ -22,13 +23,24 @@ export type SubmitOutcome =
   | { type: 'saved' }
   | { type: 'failed'; error: unknown };
 
-const LIMIT_FIELD_IDS = { studyDurationDays: 'study-duration', dataRetentionDays: 'data-retention' } as const;
+const LIMIT_FIELD_IDS = {
+  studyDurationDays: 'study-duration',
+  dataRetentionDays: 'data-retention',
+  participantLimit: 'participant-limit',
+} as const;
 
 function studyLimitsValidationProblems(form: StudyFormData, t: Translator['t']): StudyValidationProblem[] {
-  return invalidStudyLimitFields(form).map((field) => ({
-    fieldId: LIMIT_FIELD_IDS[field],
-    message: t('study_form.limits_whole_days'),
-  }));
+  return [
+    ...invalidStudyLimitFields(form).map((field) => ({
+      fieldId: LIMIT_FIELD_IDS[field],
+      message: t(
+        field === 'participantLimit' ? 'study_form.participant_limit_invalid' : 'study_form.limits_whole_days',
+      ),
+    })),
+    ...(silenceFormInvalid(form)
+      ? [{ fieldId: 'silent-after-hours', message: t('study_form.silence_form_invalid') }]
+      : []),
+  ];
 }
 
 function timeZoneValidationProblems(form: StudyFormData, t: Translator['t']) {

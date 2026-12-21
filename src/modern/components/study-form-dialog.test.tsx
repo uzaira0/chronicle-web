@@ -43,6 +43,7 @@ await mock.module('@/state/study-operations-api', () => ({
 }));
 
 import { leaveIsBlocked, simulateUnsupportedTimeZone } from '@/test/browser-env';
+import { clickAndSettle, passCreationWizard } from '@/test/creation-wizard';
 import { type StudyFormData, StudyFormDialog } from './study-form-dialog';
 
 const POLICY = {
@@ -74,27 +75,36 @@ const EDIT_STUDY = {
 
 function fillParticipantPolicy() {
   const values: Record<string, string> = {
-    'Responsible institution': POLICY.responsibleInstitution,
-    'Server operator': POLICY.serverOperator,
-    'Research contact': POLICY.researchContact,
-    'Study purpose': POLICY.purpose,
-    'Expected participation duration': POLICY.expectedDuration,
+    'Responsible Institution': POLICY.responsibleInstitution,
+    'Server Operator': POLICY.serverOperator,
+    'Research Contact': POLICY.researchContact,
+    'Study Purpose': POLICY.purpose,
+    'Expected Participation Duration': POLICY.expectedDuration,
     Procedures: POLICY.procedures,
-    'Foreseeable risks': POLICY.foreseeableRisks,
-    'Expected benefits': POLICY.expectedBenefits,
-    'Data use and sharing': POLICY.dataUseAndSharing,
-    'Retention and deletion': POLICY.retentionAndDeletion,
-    'Study privacy policy URL': POLICY.privacyPolicyUrl,
+    'Foreseeable Risks': POLICY.foreseeableRisks,
+    'Expected Benefits': POLICY.expectedBenefits,
+    'Data Use and Sharing': POLICY.dataUseAndSharing,
+    'Retention and Deletion': POLICY.retentionAndDeletion,
+    'Study Privacy Policy URL': POLICY.privacyPolicyUrl,
     'Withdrawal URL': POLICY.withdrawalUrl,
-    'Consent document URL (optional)': POLICY.consentDocumentUrl,
-    'Policy version': POLICY.version,
-    'Policy effective at': POLICY.effectiveAt,
+    'Consent Document URL (Optional)': POLICY.consentDocumentUrl,
+    'Policy Version': POLICY.version,
+    'Policy Effective At': POLICY.effectiveAt,
   };
   for (const [label, value] of Object.entries(values)) {
-    fireEvent.change(screen.getByLabelText(label.includes('(optional)') ? label : new RegExp(`^${label}`)), {
+    fireEvent.change(screen.getByLabelText(label.includes('(Optional)') ? label : new RegExp(`^${label}`)), {
       target: { value },
     });
   }
+}
+
+/** Sets the Android User Identification source (shared devices), the source the App Usage Survey depends on. */
+function setSharedDevices(root: ParentNode, mode: 'disabled' | 'optional' | 'required') {
+  const radio = root.querySelector<HTMLInputElement>(
+    `input[name="source-mode-android_user_identification"][value="${mode}"]`,
+  );
+  if (!radio) throw new Error(`[test] no ${mode} mode for android_user_identification`);
+  fireEvent.click(radio);
 }
 
 function restoreOwn(target: object, key: string, original: PropertyDescriptor | undefined) {
@@ -112,16 +122,18 @@ afterEach(() => {
 
 test('asks before a reload once the open form holds edits', () => {
   render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
   expect(leaveIsBlocked()).toBe(false);
-  fireEvent.change(screen.getByLabelText(/Study name/), { target: { value: 'Draft study' } });
+  // The setup chosen in the wizard is the researcher's first edit.
+  passCreationWizard();
   expect(leaveIsBlocked()).toBe(true);
 });
 
 test('code fields keep literal spelling and example placeholders follow the input convention', () => {
   render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-  for (const label of [/^Study time zone/, /^Version/, /^Policy version/]) {
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+  passCreationWizard();
+  for (const label of [/^Study Time Zone/, /^Version/, /^Policy Version/]) {
     expect(screen.getByLabelText(label).getAttribute('spellcheck')).toBe('false');
   }
   for (const example of [
@@ -147,8 +159,9 @@ test('collection source radios show an inset focus ring on their labels during k
     writeFileSync(resolve(directory, 'trace.json'), JSON.stringify(stages, null, 2));
   };
   render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-  const group = screen.getByRole('group', { name: 'App usage events (Android) collection mode' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+  passCreationWizard();
+  const group = screen.getByRole('group', { name: 'App Usage (Android) Collection Mode' });
   if (!group) throw new Error('Collection source radio group was not rendered.');
   trace('rendered', group.outerHTML);
   const stylesheet = resolve('src/modern/styles/index.css');
@@ -208,13 +221,14 @@ test('collection source radios show an inset focus ring on their labels during k
 }, 20_000);
 
 const PUBLIC_BUILD_TITLE = 'Keep requirements that prevent enrollment with store apps?';
-const PUBLIC_BUILD_CONFIRM = 'Keep required and save';
+const PUBLIC_BUILD_CONFIRM = 'Keep Required and Save';
 
 describe('StudyFormDialog submission fence', () => {
   test('defaults new studies to keeping prior data', () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    expect(screen.getByLabelText<HTMLSelectElement>('Participant withdrawal').value).toBe(
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    expect(screen.getByLabelText<HTMLSelectElement>('Participant Withdrawal').value).toBe(
       WITHDRAWAL_MODE.KEEP_PRIOR_DATA,
     );
   });
@@ -228,8 +242,9 @@ describe('StudyFormDialog submission fence', () => {
     });
     try {
       render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-      const field = screen.getByLabelText<HTMLInputElement>('Study time zone (IANA)');
+      fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+      passCreationWizard();
+      const field = screen.getByLabelText<HTMLInputElement>('Study Time Zone (IANA)');
       expect(field.value).toBe('Asia/Tokyo');
       fireEvent.change(field, { target: { value: 'America/Santiago' } });
       expect(field.value).toBe('America/Santiago');
@@ -241,8 +256,8 @@ describe('StudyFormDialog submission fence', () => {
   test('defaults existing studies without a withdrawal setting to keeping prior data', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     render(<StudyFormDialog mode="edit" study={EDIT_STUDY} onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    expect(screen.getByLabelText<HTMLSelectElement>('Participant withdrawal').value).toBe(
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Participant Withdrawal').value).toBe(
       WITHDRAWAL_MODE.KEEP_PRIOR_DATA,
     );
   });
@@ -251,10 +266,10 @@ describe('StudyFormDialog submission fence', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="edit" study={EDIT_STUDY} onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    const timeZone = screen.getByLabelText('Study time zone (IANA)');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    const timeZone = screen.getByLabelText('Study Time Zone (IANA)');
     fireEvent.change(timeZone, { target: { value: 'Invalid/Zone' } });
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(timeZone);
     expect(screen.getByText('Enter a valid IANA time zone, such as America/Santiago.')).toBeTruthy();
@@ -263,16 +278,16 @@ describe('StudyFormDialog submission fence', () => {
   // The server stores study limits as whole days; a fraction or zero typed into the number box is refused at the
   // field instead of being rounded or sent.
   test.each([
-    ['Study duration (days)', '1.5'],
-    ['Data retention (days)', '0'],
+    ['Study Duration (Days)', '1.5'],
+    ['Data Retention (Days)', '0'],
   ])('rejects %s of %s before saving and focuses it', async (label, value) => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="edit" study={EDIT_STUDY} onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
     const field = screen.getByLabelText(label);
     fireEvent.change(field, { target: { value } });
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(field);
     expect(screen.getByText('Enter a whole number of days, or leave it empty.')).toBeTruthy();
@@ -294,10 +309,10 @@ describe('StudyFormDialog submission fence', () => {
     };
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="edit" study={EDIT_STUDY} onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
     const rate = screen.getByLabelText(/sampling rate/i);
     fireEvent.change(rate, { target: { value: '' } });
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(rate);
     expect(screen.getByText(/sampling rate.*whole number/i)).toBeTruthy();
@@ -323,15 +338,15 @@ describe('StudyFormDialog submission fence', () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    const setting = screen.getByLabelText<HTMLSelectElement>('Participant withdrawal');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    const setting = screen.getByLabelText<HTMLSelectElement>('Participant Withdrawal');
     expect(setting.value).toBe(priorMode);
     fireEvent.change(setting, { target: { value: mode } });
     const restoreTimeZone = simulateUnsupportedTimeZone('America/Coyhaique');
     try {
-      fireEvent.change(screen.getByLabelText('Study time zone (IANA)'), { target: { value: timeZone } });
+      fireEvent.change(screen.getByLabelText('Study Time Zone (IANA)'), { target: { value: timeZone } });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
         await Promise.resolve();
       });
     } finally {
@@ -354,13 +369,14 @@ describe('StudyFormDialog submission fence', () => {
     );
 
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Single creation' } });
-    fireEvent.change(screen.getByLabelText(/^Contact email/), { target: { value: 'researcher@example.org' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Custom surveys' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Single creation' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'researcher@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Custom Surveys' }));
     fillParticipantPolicy();
 
-    const submit = screen.getByRole('button', { name: 'Create study' });
+    const submit = screen.getByRole('button', { name: 'Create Study' });
     act(() => {
       submit.click();
       submit.click();
@@ -368,7 +384,7 @@ describe('StudyFormDialog submission fence', () => {
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
     // Every control of the submitted snapshot is fenced, not only the first field.
-    const form = screen.getByLabelText(/^Study name/).closest('form');
+    const form = screen.getByLabelText(/^Study Name/).closest('form');
     if (!form) throw new Error('Study form was not rendered.');
     // A control is disabled by its own attribute or by a disabled fieldset outside that fieldset's legend
     // (the DOM test environment does not apply fieldset inheritance to :disabled).
@@ -400,27 +416,29 @@ describe('StudyFormDialog submission fence', () => {
 describe('StudyFormDialog unsaved changes', () => {
   test('Escape keeps a dirty draft open until the researcher confirms discard', () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    const title = screen.getByLabelText<HTMLInputElement>(/^Study name/);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    const title = screen.getByLabelText<HTMLInputElement>(/^Study Name/);
     fireEvent.change(title, { target: { value: 'Unsaved draft' } });
 
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
 
     expect(screen.getByRole('heading', { name: 'Discard unsaved study changes?' })).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Unsaved draft');
-    fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Unsaved draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Editing' }));
     expect(screen.queryByRole('heading', { name: 'Discard unsaved study changes?' })).toBeNull();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Unsaved draft');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Unsaved draft');
 
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
-    expect(screen.queryByLabelText(/^Study name/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
+    expect(screen.queryByLabelText(/^Study Name/)).toBeNull();
   });
 
   test('outside dismissal also asks before discarding a dirty draft', async () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Outside-click draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Outside-click draft' } });
 
     const overlay = Array.from(document.querySelectorAll('[data-state="open"]')).find((element) =>
       element.classList.contains('bg-overlay/55'),
@@ -437,16 +455,18 @@ describe('StudyFormDialog unsaved changes', () => {
     fireEvent.click(overlay, { button: 0 });
 
     expect(screen.getByRole('heading', { name: 'Discard unsaved study changes?' })).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Outside-click draft');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Outside-click draft');
   });
 
   test('a clean study form still closes on Escape', () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    expect(document.querySelector('[data-creation-wizard]')).not.toBeNull();
 
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
 
-    expect(screen.queryByLabelText(/^Study name/)).toBeNull();
+    expect(document.querySelector('[data-creation-wizard]')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -454,34 +474,36 @@ describe('StudyFormDialog participant policy', () => {
   test('announces a failed save once while retaining entered study details', async () => {
     const onSubmit = mock(() => Promise.reject(new Error('The study could not be saved.')));
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Retained draft' } });
-    fireEvent.change(screen.getByLabelText(/^Contact email/), { target: { value: 'researcher@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Retained draft' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'researcher@example.org' } });
     fillParticipantPolicy();
-    fireEvent.click(screen.getByRole('button', { name: 'Create study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Study' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('The study could not be saved.');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Retained draft');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Retained draft');
   });
 
   test('explains invalid email and missing policy fields, focuses the first error, then saves corrected values', async () => {
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Clear requirements' } });
-    fireEvent.change(screen.getByLabelText(/^Contact email/), { target: { value: 'not-an-email' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Clear requirements' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'not-an-email' } });
 
-    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Create study' });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Create Study' });
     expect(save.disabled).toBe(false);
     await act(() => fireEvent.click(save));
 
-    expect(document.activeElement).toBe(screen.getByLabelText(/^Contact email/));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Contact Email/));
     expect(
       screen.getByText('Enter a valid contact email address.', { selector: 'p#study-contact-error' }),
     ).toBeTruthy();
-    const institution = screen.getByLabelText(/^Responsible institution/);
+    const institution = screen.getByLabelText(/^Responsible Institution/);
     expect(document.getElementById(institution.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
       'Responsible institution is required.',
     );
@@ -489,52 +511,71 @@ describe('StudyFormDialog participant policy', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Responsible institution is required.' }));
     expect(document.activeElement).toBe(institution);
 
-    fireEvent.change(screen.getByLabelText(/^Contact email/), { target: { value: 'researcher@example.org' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'researcher@example.org' } });
     fillParticipantPolicy();
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Study' })));
     await act(async () => {
       await Promise.resolve();
     });
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  test('researcher chooses app usage survey frequency', () => {
+  // The App Usage Survey exists only for shared Android devices (the server asks it only when Android User
+  // Identification is on), so its Daily/Hourly choice sits in that source and shows only while the source is on.
+  test('researcher chooses app usage survey frequency once the survey is on', async () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    const frequency = screen.getByLabelText<HTMLSelectElement>('App usage survey frequency');
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    // The dialog renders in a portal, outside the render container.
+    const container = document.body;
+    // Both presets turn Shared Device Use on, so the survey choice shows at once.
+    const frequency = screen.getByLabelText<HTMLSelectElement>('App Usage Survey Frequency');
+    expect(frequency.closest('[data-collection-source]')?.getAttribute('data-collection-source')).toBe(
+      'android_user_identification',
+    );
     expect(frequency.value).toBe('DAILY');
+    expect([...frequency.options].map((option) => option.textContent)).toEqual(['Daily', 'Hourly']);
     fireEvent.change(frequency, { target: { value: 'HOURLY' } });
     expect(frequency.value).toBe('HOURLY');
+
+    setSharedDevices(container, 'disabled');
+    // Turning a Required type off asks first and says what is lost.
+    const confirmation = within(screen.getByRole('dialog', { name: 'Change Shared Device Use?' }));
+    await clickAndSettle(confirmation.getByRole('button', { name: 'Change' }));
+    expect(screen.queryByLabelText('App Usage Survey Frequency')).toBeNull();
+    setSharedDevices(container, 'required');
+    expect(screen.getByLabelText<HTMLSelectElement>('App Usage Survey Frequency').value).toBe('HOURLY');
   });
 
   test('exposes every policy field and identifies the study operator as responsible', () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     for (const label of [
-      'Responsible institution',
-      'Server operator',
-      'Research contact',
-      'Study purpose',
-      'Expected participation duration',
+      'Responsible Institution',
+      'Server Operator',
+      'Research Contact',
+      'Study Purpose',
+      'Expected Participation Duration',
       'Procedures',
-      'Foreseeable risks',
-      'Expected benefits',
-      'Data use and sharing',
-      'Retention and deletion',
-      'Study privacy policy URL',
+      'Foreseeable Risks',
+      'Expected Benefits',
+      'Data Use and Sharing',
+      'Retention and Deletion',
+      'Study Privacy Policy URL',
       'Withdrawal URL',
-      'Consent document URL (optional)',
-      'Policy version',
-      'Policy effective at',
+      'Consent Document URL (Optional)',
+      'Policy Version',
+      'Policy Effective At',
     ]) {
-      expect(screen.getByLabelText(label.includes('(optional)') ? label : new RegExp(`^${label}`))).toBeTruthy();
+      expect(screen.getByLabelText(label.includes('(Optional)') ? label : new RegExp(`^${label}`))).toBeTruthy();
     }
     expect(
       screen.getByText(/responsible institution and server operator—not the Chronicle app publisher/),
     ).toBeTruthy();
     expect(screen.getByText(/server locks this policy after the first enrollment or device activity/)).toBeTruthy();
-    const dataUseHint = screen.getByLabelText(/^Data use and sharing/).getAttribute('aria-describedby');
+    const dataUseHint = screen.getByLabelText(/^Data Use and Sharing/).getAttribute('aria-describedby');
     expect(document.getElementById(dataUseHint ?? '')?.textContent).toContain(
       'Also disclose what the platform retains',
     );
@@ -550,30 +591,30 @@ describe('StudyFormDialog participant policy', () => {
   test('loads every saved field without changing the policy effectiveAt offset', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     render(<StudyFormDialog mode="edit" onSubmit={mock(() => Promise.resolve())} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
 
-    expect(screen.getByLabelText<HTMLInputElement>(/^Responsible institution/).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>(/^Responsible Institution/).value).toBe(
       POLICY.responsibleInstitution,
     );
-    expect(screen.getByLabelText<HTMLInputElement>('Consent document URL (optional)').value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>('Consent Document URL (Optional)').value).toBe(
       POLICY.consentDocumentUrl,
     );
-    expect(screen.getByLabelText<HTMLInputElement>(/^Policy effective at/).value).toBe(POLICY.effectiveAt);
+    expect(screen.getByLabelText<HTMLInputElement>(/^Policy Effective At/).value).toBe(POLICY.effectiveAt);
   });
 
   test('does not overwrite a local edit when a settings query refreshes in the background', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
     const view = render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    fireEvent.change(screen.getByLabelText(/^Study purpose/), { target: { value: 'Unsaved local purpose' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    fireEvent.change(screen.getByLabelText(/^Study Purpose/), { target: { value: 'Unsaved local purpose' } });
 
     studySettingsQuery = {
       data: { ParticipantPolicy: { ...POLICY, purpose: 'Background refresh purpose' } },
     };
     view.rerender(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
 
-    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Study purpose/).value).toBe('Unsaved local purpose');
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Study Purpose/).value).toBe('Unsaved local purpose');
   });
 
   // Each change keeps every earlier edit, and Save submits all of them.
@@ -590,38 +631,39 @@ describe('StudyFormDialog participant policy', () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
     const edits: [RegExp | string, string][] = [
-      [/^Study name/, 'Edited title'],
+      [/^Study Name/, 'Edited title'],
       [/^Description/, 'Edited description'],
-      [/^Study group/, 'Edited group'],
+      [/^Study Group/, 'Edited group'],
       [/^Version/, '2'],
-      [/^Contact email/, 'edited@example.org'],
-      [/^Responsible institution/, 'Edited institution'],
-      [/^Server operator/, 'Edited operator'],
-      [/^Research contact/, 'edited-contact@example.org'],
-      [/^Study purpose/, 'Edited purpose'],
-      [/^Expected participation duration/, 'Edited duration'],
+      [/^Contact Email/, 'edited@example.org'],
+      [/^Responsible Institution/, 'Edited institution'],
+      [/^Server Operator/, 'Edited operator'],
+      [/^Research Contact/, 'edited-contact@example.org'],
+      [/^Study Purpose/, 'Edited purpose'],
+      [/^Expected Participation Duration/, 'Edited duration'],
       [/^Procedures/, 'Edited procedures'],
-      [/^Foreseeable risks/, 'Edited risks'],
-      [/^Expected benefits/, 'Edited benefits'],
-      [/^Data use and sharing/, 'Edited sharing'],
-      [/^Retention and deletion/, 'Edited retention'],
-      [/^Study privacy policy URL/, 'https://research.example.org/privacy/edited'],
+      [/^Foreseeable Risks/, 'Edited risks'],
+      [/^Expected Benefits/, 'Edited benefits'],
+      [/^Data Use and Sharing/, 'Edited sharing'],
+      [/^Retention and Deletion/, 'Edited retention'],
+      [/^Study Privacy Policy URL/, 'https://research.example.org/privacy/edited'],
       [/^Withdrawal URL/, 'https://research.example.org/withdraw/edited'],
-      ['Consent document URL (optional)', 'https://research.example.org/consent/edited.pdf'],
-      [/^Policy version/, 'consent-edited'],
-      [/^Policy effective at/, '2026-09-01T08:00:00-03:00'],
-      ['Study duration (days)', '45'],
-      ['Data retention (days)', '90'],
-      ['Study time zone (IANA)', 'America/Santiago'],
+      ['Consent Document URL (Optional)', 'https://research.example.org/consent/edited.pdf'],
+      [/^Policy Version/, 'consent-edited'],
+      [/^Policy Effective At/, '2026-09-01T08:00:00-03:00'],
+      ['Study Duration (Days)', '45'],
+      ['Data Retention (Days)', '90'],
+      ['Study Time Zone (IANA)', 'America/Santiago'],
     ];
     const field = (label: RegExp | string) => screen.getByLabelText<HTMLInputElement | HTMLTextAreaElement>(label);
     for (const [label, value] of edits) fireEvent.change(field(label), { target: { value } });
-    fireEvent.change(screen.getByLabelText('App usage survey frequency'), { target: { value: 'HOURLY' } });
+    setSharedDevices(document.body, 'optional');
+    fireEvent.change(screen.getByLabelText('App Usage Survey Frequency'), { target: { value: 'HOURLY' } });
     expect(edits.map(([label]) => field(label).value)).toEqual(edits.map(([, value]) => value));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -677,14 +719,14 @@ describe('StudyFormDialog Health Connect scope', () => {
       return Promise.resolve();
     });
     render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
 
     expect(screen.getByLabelText<HTMLInputElement>('Steps').checked).toBe(true);
-    expect(screen.getByLabelText<HTMLInputElement>('Sleep sessions and stages').checked).toBe(true);
-    expect(screen.getByLabelText<HTMLInputElement>('Heart rate').checked).toBe(false);
-    fireEvent.click(screen.getByLabelText('Heart rate'));
+    expect(screen.getByLabelText<HTMLInputElement>('Sleep Sessions and Stages').checked).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>('Heart Rate').checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Heart Rate'));
     // Optional, so no confirmation: a device on a build without Health Connect reports it unavailable.
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(screen.queryByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeNull();
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(submissions[0]?.sources.android.android_health_connect.healthConnectRecordTypes).toEqual([
@@ -706,8 +748,8 @@ describe('StudyFormDialog Health Connect scope', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
 
     expect(onSubmit).not.toHaveBeenCalled();
     const confirmation = within(screen.getByRole('dialog', { name: PUBLIC_BUILD_TITLE }));
@@ -720,7 +762,7 @@ describe('StudyFormDialog Health Connect scope', () => {
     expect(confirmation.getByText('Android research build only')).toBeTruthy();
     expect(confirmation.getByText('Pedometer (iOS)')).toBeTruthy();
     expect(confirmation.getByText('iPhone research build (TestFlight) only')).toBeTruthy();
-    expect(confirmation.queryByText(/App usage events/)).toBeNull();
+    expect(confirmation.queryByText(/App Usage/)).toBeNull();
     fireEvent.click(confirmation.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
@@ -739,9 +781,9 @@ describe('StudyFormDialog Health Connect scope', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Retained draft' } });
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Retained draft' } });
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
 
     const confirmation = screen.getByRole('dialog', { name: PUBLIC_BUILD_TITLE });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
@@ -750,9 +792,9 @@ describe('StudyFormDialog Health Connect scope', () => {
     });
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeNull();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Retained draft');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Retained draft');
     expect(screen.getByLabelText<HTMLInputElement>('Steps').checked).toBe(true);
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(screen.getByRole('dialog', { name: PUBLIC_BUILD_TITLE })).toBeTruthy();
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -768,10 +810,10 @@ describe('StudyFormDialog Health Connect scope', () => {
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     const onSubmit = mock(() => Promise.resolve());
     render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Data collection' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Custom surveys' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Data Collection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Custom Surveys' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -789,11 +831,11 @@ describe('StudyFormDialog Health Connect scope', () => {
     };
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     render(<StudyFormDialog mode="edit" onSubmit={mock(() => Promise.resolve())} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
 
     expect(screen.getByText(/Select at least one record type or disable Health Connect/)).toBeTruthy();
     expect(screen.getByText(/With no record types selected, the app requests no Health Connect data/)).toBeTruthy();
-    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save Changes' });
     expect(save.disabled).toBe(false);
     await act(() => fireEvent.click(save));
     expect(screen.getByText('Fix the highlighted fields before saving.')).toBeTruthy();
@@ -820,11 +862,11 @@ describe('StudyFormDialog Health Connect scope', () => {
       return Promise.resolve();
     });
     render(<StudyFormDialog mode="edit" onSubmit={onSubmit} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
 
     expect(screen.getByText(/future_metric/)).toBeTruthy();
     expect(screen.getByText(/preserved when you save/)).toBeTruthy();
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(submissions[0]?.sources.android.android_health_connect.healthConnectRecordTypes).toEqual([
       'steps',
       'future_metric',
@@ -873,19 +915,20 @@ describe('StudyFormDialog configuration export and import', () => {
       return Promise.resolve();
     });
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     await importFile(JSON.stringify(CONFIG));
 
     expect(screen.getByRole('status').textContent).toContain('config.json');
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Imported study');
-    expect(screen.getByLabelText<HTMLInputElement>(/^Contact email/).value).toBe('imported@example.org');
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study group/).value).toBe('imported-group');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Imported study');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Contact Email/).value).toBe('imported@example.org');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Group/).value).toBe('imported-group');
     expect(screen.getByLabelText<HTMLInputElement>(/^Version/).value).toBe('2.0');
-    expect(screen.getByLabelText<HTMLInputElement>('Study duration (days)').value).toBe('180');
-    expect(screen.getByLabelText<HTMLInputElement>('Data retention (days)').value).toBe('400');
-    expect(screen.getByRole('button', { name: 'Time use diary' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByLabelText<HTMLInputElement>(/^Responsible institution/).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>('Study Duration (Days)').value).toBe('180');
+    expect(screen.getByLabelText<HTMLInputElement>('Data Retention (Days)').value).toBe('400');
+    expect(screen.getByRole('button', { name: 'Time Use Diary' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Responsible Institution/).value).toBe(
       POLICY.responsibleInstitution,
     );
     expect(screen.getByLabelText<HTMLInputElement>('Steps').checked).toBe(true);
@@ -897,7 +940,7 @@ describe('StudyFormDialog configuration export and import', () => {
       '600',
     );
 
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Study' })));
     fireEvent.click(screen.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
@@ -917,17 +960,18 @@ describe('StudyFormDialog configuration export and import', () => {
       return Promise.resolve();
     });
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     // CONFIG names three sources; android_usage_events is not one of them, and its contract default
     // is enabled — the form must not claim it is off while the save path turns it on.
     await importFile(JSON.stringify(CONFIG));
 
-    const usageEvents = screen.getByRole('group', { name: 'App usage events (Android) collection mode' });
+    const usageEvents = screen.getByRole('group', { name: 'App Usage (Android) Collection Mode' });
     expect(usageEvents.querySelector<HTMLInputElement>('input[value="disabled"]')?.checked).toBe(false);
     expect(usageEvents.querySelector<HTMLInputElement>('input[value="optional"]')?.checked).toBe(true);
 
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Study' })));
     fireEvent.click(screen.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
@@ -942,7 +986,8 @@ describe('StudyFormDialog configuration export and import', () => {
       return Promise.resolve();
     });
     render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     await importFile(
       JSON.stringify({
@@ -954,7 +999,7 @@ describe('StudyFormDialog configuration export and import', () => {
       }),
     );
 
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Study' })));
     fireEvent.click(screen.getByRole('button', { name: PUBLIC_BUILD_CONFIRM }));
     await act(async () => {
       await Promise.resolve();
@@ -967,7 +1012,7 @@ describe('StudyFormDialog configuration export and import', () => {
     settingLocks = ['ParticipantPolicy'];
     studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
     render(<StudyFormDialog mode="edit" onSubmit={mock(() => Promise.resolve())} study={EDIT_STUDY} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
 
     await importFile(
       JSON.stringify({
@@ -976,13 +1021,14 @@ describe('StudyFormDialog configuration export and import', () => {
       }),
     );
 
-    expect(screen.getByLabelText<HTMLInputElement>(/^Policy version/).value).toBe(POLICY.version);
+    expect(screen.getByLabelText<HTMLInputElement>(/^Policy Version/).value).toBe(POLICY.version);
     expect(screen.getByRole('status').textContent).toContain('participant policy');
   });
 
   test('refuses an oversized file without reading it into memory', async () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     const file = new File(['{}'], 'huge.json', { type: 'application/json' });
     Object.defineProperty(file, 'size', { value: 2_000_000 });
@@ -1002,7 +1048,8 @@ describe('StudyFormDialog configuration export and import', () => {
 
   test('reports an unreadable file in the dashboard language, not in browser engine English', async () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     const file = new File(['{}'], 'gone.json', { type: 'application/json' });
     file.text = () => Promise.reject(new Error('The requested file could not be read, typically due to permissions.'));
@@ -1016,7 +1063,8 @@ describe('StudyFormDialog configuration export and import', () => {
 
   test('offers exactly one keyboard-reachable import control and announces into a live region', () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
 
     const input = screen.getByTestId<HTMLInputElement>('study-config-file');
     expect(input.hidden).toBe(true);
@@ -1026,13 +1074,14 @@ describe('StudyFormDialog configuration export and import', () => {
 
   test('rejects a file that is not a study configuration and leaves the form untouched', async () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Typed title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Typed title' } });
 
     await importFile(JSON.stringify({ hello: 'world' }), 'notes.json');
 
     expect(screen.getByRole('alert').textContent).toContain('not a Chronicle study configuration');
-    expect(screen.getByLabelText<HTMLInputElement>(/^Study name/).value).toBe('Typed title');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/).value).toBe('Typed title');
   });
 
   test('exports the current form state, unsaved edits included, as a study configuration file', async () => {
@@ -1053,10 +1102,10 @@ describe('StudyFormDialog configuration export and import', () => {
       studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
       limitsQuery = { data: { studyDuration: { days: 40, months: 0, years: 0 } } };
       render(<StudyFormDialog mode="edit" onSubmit={mock(() => Promise.resolve())} study={EDIT_STUDY} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
-      fireEvent.change(screen.getByLabelText(/^Study group/), { target: { value: 'unsaved-group' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
+      fireEvent.change(screen.getByLabelText(/^Study Group/), { target: { value: 'unsaved-group' } });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Export configuration' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Export Configuration' }));
 
       expect(blobs).toHaveLength(1);
       expect(names[0]).toMatch(/^existing-study-config-\d{4}-\d{2}-\d{2}\.json$/);
@@ -1083,28 +1132,33 @@ test('enrollment locks disable the generated policy controls', async () => {
   settingLocks = Object.keys(ENROLLMENT_LOCKED_SETTING_FIELDS);
   studySettingsQuery = { data: { ParticipantPolicy: POLICY } };
   render(<StudyFormDialog mode="edit" onSubmit={mock(() => Promise.resolve())} study={EDIT_STUDY} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit study' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Study' }));
   const controls = {
-    ParticipantPolicy: screen.getByLabelText(/^Policy version/),
-    Withdrawal: screen.getByRole('combobox', { name: 'Participant withdrawal' }),
+    ParticipantPolicy: screen.getByLabelText(/^Policy Version/),
+    Withdrawal: screen.getByRole('combobox', { name: 'Participant Withdrawal' }),
+    TimeUseDiary: screen.getByLabelText(/^Study Time Zone/),
+    CollectionMode: screen.getByRole('checkbox', { name: /^Original Chronicle/ }),
   };
+  setSharedDevices(document.body, 'optional');
+  Object.assign(controls, { AppUsageSurvey: screen.getByLabelText('App Usage Survey Frequency') });
   for (const setting of Object.keys(ENROLLMENT_LOCKED_SETTING_FIELDS)) {
     const control = controls[setting as keyof typeof controls] as HTMLInputElement;
     expect(control.disabled || control.closest('fieldset[disabled]') !== null).toBe(true);
   }
 });
 
-test.each(['Policy version', 'Policy effective at'])(
+test.each(['Policy Version', 'Policy Effective At'])(
   'validation focuses %s by its stable field name',
   async (label) => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-    fireEvent.change(screen.getByLabelText(/^Study name/), { target: { value: 'Pilot' } });
-    fireEvent.change(screen.getByLabelText(/^Contact email/), { target: { value: 'study@example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Pilot' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'study@example.org' } });
     fillParticipantPolicy();
     const field = screen.getByLabelText<HTMLInputElement>(new RegExp(`^${label}`));
     fireEvent.change(field, { target: { value: '' } });
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create study' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Study' })));
     expect(document.activeElement).toBe(field);
     // The validation summary link for this field also moves focus to it.
     field.blur();
@@ -1118,8 +1172,157 @@ test.each(['Policy version', 'Policy effective at'])(
 
 test('non-consent-gated sources advertise enablement without a participant decline promise', () => {
   render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Create new study' }));
-  const control = within(screen.getByRole('group', { name: 'Sensor availability (Android) collection mode' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+  passCreationWizard();
+  const control = within(screen.getByRole('group', { name: 'Questionnaire Reminders (Android) Collection Mode' }));
   expect(control.queryByRole('radio', { name: 'Optional' })).toBeNull();
   expect(control.getByRole('radio', { name: 'Enabled' })).toBeTruthy();
+});
+
+describe('StudyFormDialog creation wizard', () => {
+  const sourceMode = (id: string) =>
+    document.querySelector<HTMLInputElement>(`input[name="source-mode-${id}"]:checked`)?.value ?? null;
+
+  test('walks recommendations, questionnaires and setup, then opens the full form with the chosen preset', () => {
+    const onSubmit = mock<(data: StudyFormData) => Promise<void>>(() => Promise.resolve());
+    render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    expect(screen.getByRole('heading', { name: 'What Chronicle Recommends' })).toBeTruthy();
+    expect(screen.queryByLabelText(/^Study Name/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(screen.getByRole('heading', { name: 'Questionnaires' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Participants Need Your Instructions' })).toBeTruthy();
+    expect(screen.queryByText(/could phones be shared/i)).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Time Use Diary/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hourly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    expect(screen.getByRole('heading', { name: 'Choose a Starting Setup' })).toBeTruthy();
+    // Two starting setups only: no 7 preset and no Fully Custom.
+    expect(screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual([
+      'EIGHT_TYPES',
+      'ORIGINAL_CHRONICLE',
+    ]);
+    fireEvent.click(screen.getByRole('radio', { name: /^Original Chronicle/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use This Setup' }));
+
+    expect(screen.getByLabelText<HTMLInputElement>(/^Study Name/)).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^Original Chronicle/ }).checked).toBe(true);
+    expect(sourceMode('android_usage_events')).toBe('required');
+    expect(sourceMode('android_user_identification')).toBe('required');
+    expect(sourceMode('android_battery')).toBe('disabled');
+    // Off and locked while the switch is on.
+    expect(document.querySelector<HTMLFieldSetElement>('fieldset[data-source-mode="android_battery"]')?.disabled).toBe(
+      true,
+    );
+    // The diary chosen in the wizard turns on its reminders.
+    expect(sourceMode('android_questionnaire')).toBe('optional');
+    expect(screen.getByLabelText<HTMLSelectElement>('App Usage Survey Frequency').value).toBe('HOURLY');
+  });
+
+  test('each step opens at its top with its heading focused, and so does the full form', () => {
+    render(<StudyFormDialog mode="create" onSubmit={() => Promise.resolve()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    const dialog = screen.getByRole('dialog');
+    dialog.scrollTop = 240;
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(dialog.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Questionnaires' }));
+
+    dialog.scrollTop = 240;
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(dialog.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Choose a Starting Setup' }));
+
+    dialog.scrollTop = 240;
+    fireEvent.click(screen.getByRole('button', { name: 'Use This Setup' }));
+    expect(dialog.scrollTop).toBe(0);
+  });
+
+  test('Cancel on the first step closes without a study', () => {
+    const onSubmit = mock(() => Promise.resolve());
+    render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('turning Original Chronicle on afterwards names the types it turns off, and Cancel keeps them', async () => {
+    render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard('EIGHT_TYPES');
+    expect(sourceMode('android_battery')).toBe('required');
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Original Chronicle/ }));
+    const confirmation = within(screen.getByRole('dialog', { name: 'Turn On Original Chronicle?' }));
+    expect(confirmation.getByText(/Battery \(Android\)/)).toBeTruthy();
+    expect(confirmation.queryByText(/In-App Sections/)).toBeNull();
+    fireEvent.click(confirmation.getByRole('button', { name: 'Cancel' }));
+    expect(sourceMode('android_battery')).toBe('required');
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /^Original Chronicle/ }).checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Original Chronicle/ }));
+    await clickAndSettle(
+      within(screen.getByRole('dialog', { name: 'Turn On Original Chronicle?' })).getByRole('button', {
+        name: 'Turn On',
+      }),
+    );
+    expect(sourceMode('android_battery')).toBe('disabled');
+    expect(sourceMode('android_usage_events_activity_class')).toBe('required');
+  });
+
+  test('lowering a Required type asks first; Cancel keeps it Required, Change lowers it', async () => {
+    render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard('EIGHT_TYPES');
+    const optional = () =>
+      document.querySelector<HTMLInputElement>(
+        'input[name="source-mode-android_upload_diagnostics"][value="optional"]',
+      ) as HTMLInputElement;
+    fireEvent.click(optional());
+    const confirmation = within(screen.getByRole('dialog', { name: 'Change Chronicle Diagnostics?' }));
+    expect(confirmation.getByText(/Participants will be able to turn off Chronicle Diagnostics/)).toBeTruthy();
+    fireEvent.click(confirmation.getByRole('button', { name: 'Cancel' }));
+    expect(sourceMode('android_upload_diagnostics')).toBe('required');
+
+    fireEvent.click(optional());
+    await clickAndSettle(
+      within(screen.getByRole('dialog', { name: 'Change Chronicle Diagnostics?' })).getByRole('button', {
+        name: 'Change',
+      }),
+    );
+    expect(sourceMode('android_upload_diagnostics')).toBe('optional');
+    // Raising a type never asks.
+    fireEvent.click(
+      document.querySelector<HTMLInputElement>(
+        'input[name="source-mode-android_upload_diagnostics"][value="required"]',
+      ) as HTMLInputElement,
+    );
+    expect(screen.queryByRole('dialog', { name: 'Change Chronicle Diagnostics?' })).toBeNull();
+    expect(sourceMode('android_upload_diagnostics')).toBe('required');
+  });
+
+  test('the participant limit and the silence form are saved with the study', async () => {
+    const onSubmit = mock<(data: StudyFormData) => Promise<void>>(() => Promise.resolve());
+    render(<StudyFormDialog mode="create" onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
+    passCreationWizard();
+    fireEvent.change(screen.getByLabelText(/^Study Name/), { target: { value: 'Pilot' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'study@example.org' } });
+    fillParticipantPolicy();
+    fireEvent.change(screen.getByLabelText(/^Participant Limit/), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText(/^Silence Form After/), { target: { value: '48' } });
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Study' })));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      participantLimit: '25',
+      silentAfterHours: '48',
+      collectionPreset: 'EIGHT_TYPES',
+      originalChronicle: false,
+    });
+  });
 });

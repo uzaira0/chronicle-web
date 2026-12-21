@@ -24,7 +24,7 @@ describe('ModernApp public routes', () => {
 
     render(<ModernApp />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Review your study invitation' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Review Your Study Invitation' })).toBeTruthy();
     expect(screen.queryByText('Researcher sign in')).toBeNull();
   });
 
@@ -34,7 +34,7 @@ describe('ModernApp public routes', () => {
 
     render(<ModernApp />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Reviewer enrollment' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Reviewer Enrollment' })).toBeTruthy();
     expect(screen.queryByText('Researcher sign in')).toBeNull();
   });
 });

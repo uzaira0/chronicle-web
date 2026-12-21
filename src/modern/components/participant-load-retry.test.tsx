@@ -56,9 +56,9 @@ test.each(['questionnaire', 'daily', 'hourly'] as const)('retries a failed %s in
         )}
       </Provider>,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }));
     await waitFor(() => expect(requests).toBe(2));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull());
     if (questionnaire) expect(await screen.findByText('How are you?')).toBeTruthy();
   } finally {
     cleanup();

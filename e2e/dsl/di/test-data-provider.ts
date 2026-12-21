@@ -1,6 +1,6 @@
 import { buildStudyParticipantPolicy } from '../../../src/modern/lib/participant-policy';
 import { OFFERED_ANDROID_SOURCES, OFFERED_IOS_SOURCES, STUDY_SETTING_CLASSES } from '../../../src/modern/lib/study-constants';
-import { participantPolicyFixture } from '../../fixtures/study-form.js';
+import { participantPolicyFixture, REQUIRED_ANDROID_SOURCES } from '../../fixtures/study-form.js';
 import { e2eTitle } from '../util/scenario-ids.js';
 
 export interface StudySpec {
@@ -28,7 +28,6 @@ export interface UsageEventSpec {
   eventType: number;
   timestamp: string;
   timezone: string;
-  user: string;
   applicationLabel: string;
 }
 
@@ -51,7 +50,10 @@ export class DefaultTestDataProvider implements TestDataProvider {
           version: 3,
           android: {
             sources: Object.fromEntries(
-              OFFERED_ANDROID_SOURCES.map(({ value, defaultEnabled }) => [value, { enabled: defaultEnabled }]),
+              OFFERED_ANDROID_SOURCES.map(({ value, defaultEnabled }) => [
+                value,
+                { enabled: defaultEnabled, required: REQUIRED_ANDROID_SOURCES.has(value) },
+              ]),
             ),
           },
           ios: {
@@ -86,7 +88,6 @@ export class DefaultTestDataProvider implements TestDataProvider {
       eventType: 1,
       timestamp: new Date(Date.now() - i * 60_000).toISOString(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      user: 'e2e-test-user',
       applicationLabel: `TestApp${i % 5}`,
     }));
   }

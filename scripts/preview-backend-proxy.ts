@@ -12,12 +12,10 @@ export async function proxyToPreviewBackend(
 ): Promise<Response> {
   const internalWebRequest = isInternalWebApiPath(url.pathname);
   const target = `${backend.baseUrl}${backendTargetPath(url.pathname)}${url.search}`;
-  // Drop accept-encoding so the upstream returns plain text — Bun's fetch would
-  // transparently decode gzip but we'd then forward Content-Encoding: gzip to
-  // the browser, which would try to decode the already-decoded body and fail
-  // with ERR_CONTENT_DECODING_FAILED.
+  // Without an explicit preference Bun negotiates compression, then decodes the response.
+  // Request the original representation so the study ETag remains valid for the next If-Match.
   const upstreamHeaders = new Headers(request.headers);
-  upstreamHeaders.delete('accept-encoding');
+  upstreamHeaders.set('accept-encoding', 'identity');
   upstreamHeaders.delete(INTERNAL_WEB_HEADER);
   if (internalWebRequest && backend.internalWebSecret) {
     upstreamHeaders.set(INTERNAL_WEB_HEADER, backend.internalWebSecret);

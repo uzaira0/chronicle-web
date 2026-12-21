@@ -31,14 +31,14 @@ describe('collapsed desktop navigation', () => {
     const operations = within(nav).getByRole('link', { name: 'Operations' });
     expect(operations.getAttribute('aria-label')).toBe('Operations');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
     const expandedOperations = within(nav).getByRole('link', { name: 'Operations' });
     expect(expandedOperations.getAttribute('aria-label')).toBeNull();
   });
 
   test('remembers the collapsed sidebar across page loads', () => {
     renderShell();
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
     cleanup();
     renderShell();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
@@ -53,7 +53,7 @@ test('a browser that blocks storage opens with the sidebar expanded and still co
     renderShell();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(within(nav).getByRole('link', { name: 'Operations' }).getAttribute('aria-label')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
     expect(within(nav).getByRole('link', { name: 'Operations' }).getAttribute('aria-label')).toBe('Operations');
   });
 });

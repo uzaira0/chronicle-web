@@ -14,6 +14,24 @@ describe('Button', () => {
     expect(container.firstElementChild?.tagName).toBe('BUTTON');
   });
 
+  test('keeps its icon at full size beside a label that fills the button, for every variant and size', () => {
+    // A long label in a narrow grid column squeezed the diary tab's Summarized icon to nothing and Nighttime's smaller.
+    for (const variant of [
+      'default',
+      'destructive',
+      'ghost',
+      'ghost-muted',
+      'muted',
+      'outline',
+      'selected',
+      'outline-destructive',
+    ] as const) {
+      for (const size of ['default', 'icon', 'icon-xs', 'lg', 'sm'] as const) {
+        expect(buttonVariants({ size, variant }).split(' ')).toContain('[&_svg]:shrink-0');
+      }
+    }
+  });
+
   test('applies default variant and size classes', () => {
     const { container } = render(<Button>Default</Button>);
     const el = container.firstElementChild as HTMLElement;

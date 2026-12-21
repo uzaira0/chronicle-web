@@ -22,6 +22,8 @@ const studyOperationsApiModule = await import('@/state/study-operations-api');
 await mock.module('@/state/study-operations-api', () => ({
   ...studyOperationsApiModule,
   useGetParticipantAlertsQuery: () => ({ error: { status: 404 } }),
+  useGetComplianceCountsQuery: () => ({ currentData: undefined }),
+  useGetUploadRefusalsQuery: () => ({ data: undefined }),
   useGetComplianceViolationsQuery: () => ({
     currentData: complianceError ? undefined : complianceMap,
     error: complianceError,
@@ -84,19 +86,14 @@ describe('StudyCompliancePage compliance wire shape', () => {
     expect(screen.getByRole('link', { name: 'participant-7' }).getAttribute('href')).toBe(
       '/studies/study-1/participants?q=participant-7',
     );
-    expect(screen.getByText('This study uses dashboard alerts. Researcher SMS is off.')).toBeTruthy();
   });
 
-  test.each([
-    [' , ', 'Researcher SMS is on, but this study has no recipient phone numbers.'],
-    [
-      '+15555550100',
-      'Researcher SMS is configured for this study. Delivery requires a working SMS service on the server.',
-    ],
-  ])('reports the real SMS configuration prerequisite for %s', (recipients, text) => {
+  // The server never sends texts, calls or email: the page names no SMS and shows no phone number, whatever an old
+  // settings object still holds.
+  test.each([undefined, '+15555550100'])('shows no SMS line or phone number (recipients %s)', (recipients) => {
     smsRecipients = recipients;
     renderPage();
-    expect(screen.getByText(text)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/SMS|text message|\+1555/i);
   });
 
   test('accepts wire violations without participantId and renders the map key on the row', () => {
@@ -126,8 +123,8 @@ describe('StudyCompliancePage compliance wire shape', () => {
     renderPage();
     const reason = (participantId: string) =>
       screen.getByText(participantId).closest('tr')?.querySelectorAll('td')[1]?.firstElementChild as HTMLElement;
-    expect(reason('p-no-data').textContent).toBe('No data uploaded');
-    expect(reason('p-not-enrolled').textContent).toBe('Not enrolled');
+    expect(reason('p-no-data').textContent).toBe('No Data Uploaded');
+    expect(reason('p-not-enrolled').textContent).toBe('Not Enrolled');
     expect(reason('p-future').textContent).toBe('DEVICE REPLACED');
     expect(reason('p-no-data').className).toContain('text-destructive');
     expect(reason('p-not-enrolled').className).not.toContain('text-destructive');
@@ -138,7 +135,7 @@ describe('StudyCompliancePage compliance wire shape', () => {
   test('a failed compliance read shows the failure instead of a clean report, and Refresh retries', async () => {
     complianceError = { status: 503, data: { message: 'Compliance service unavailable' } };
     renderPage();
-    expect(screen.getByText('Failed to load compliance data')).toBeTruthy();
+    expect(screen.getByText('Failed to Load Compliance Data')).toBeTruthy();
     expect(screen.getByText('Compliance service unavailable')).toBeTruthy();
     expect(screen.queryByText('No compliance violations found for this study.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));

@@ -101,3 +101,29 @@ test.each(PILOT_SPANISH_NAMESPACES)('Spanish strings of %s keep the English plac
     spanishLeaves(englishTree, namespace).flatMap(([path, englishValue]) => spanishProblems(path, englishValue)),
   ).toEqual([]);
 });
+
+test('English data source names use title case', () => {
+  for (const label of Object.values(english.catalog.source)) {
+    for (const word of label.split(/[ -]/)) {
+      if (!['a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'with'].includes(word)) {
+        expect(word).toMatch(/^[A-Z]/);
+      }
+    }
+  }
+});
+
+test('Shared Device Use prompt instructions give only the two immediate answers in both languages', () => {
+  for (const { app_usage_survey, catalog, wizard } of [english, spanish]) {
+    const answers = app_usage_survey.user_options;
+    for (const description of [
+      catalog.source_records.android_user_identification,
+      catalog.source_records.ios_user_identification,
+      wizard.instructions_body,
+    ]) {
+      expect(description).toContain(answers.study_participant);
+      expect(description).toContain(answers.someone_else);
+      expect(description).not.toContain(answers.study_participant_with_someone_else);
+      expect(description).not.toContain(answers.dont_know);
+    }
+  }
+});

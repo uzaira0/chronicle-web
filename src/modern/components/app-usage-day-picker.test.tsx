@@ -36,7 +36,7 @@ describe('AppUsageDayPicker', () => {
   test('English keeps English day labels', () => {
     renderPicker('?lang=en');
     expect(screen.getByText('October 2026')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Oct 28, 2026: Not answered' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Oct 28, 2026: Not Answered' })).toBeDefined();
   });
 
   test('the survey date heading uses the same picked language', () => {
@@ -65,8 +65,8 @@ describe('AppUsageDayPicker', () => {
         />
       </LanguageProvider>,
     );
-    const previous = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Previous month' });
-    const next = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Next month' });
+    const previous = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Previous Month' });
+    const next = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Next Month' });
     const dayButtons = () =>
       screen.getAllByRole<HTMLButtonElement>('button').filter((b) => /^\d+$/.test(b.textContent ?? ''));
     const enabledDays = () =>
@@ -86,9 +86,9 @@ describe('AppUsageDayPicker', () => {
     expect(screen.getByText('December 2027')).toBeDefined();
     expect(dayButtons()[0]?.className).toContain('col-start-3');
     expect(previous().disabled).toBe(true);
-    expect(enabledDays()).toEqual(['Dec 30, 2027: Not answered']);
+    expect(enabledDays()).toEqual(['Dec 30, 2027: Not Answered']);
     fireEvent.click(screen.getByRole('button', { name: 'Dec 31, 2027' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Dec 30, 2027: Not answered' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dec 30, 2027: Not Answered' }));
     expect(opened).toEqual(['2027-12-30']);
 
     fireEvent.click(next());
@@ -97,6 +97,6 @@ describe('AppUsageDayPicker', () => {
     expect(dayButtons()).toHaveLength(29);
     expect(dayButtons()[0]?.className).toContain('col-start-2');
     expect(next().disabled).toBe(true);
-    expect(enabledDays()).toEqual(['Feb 29, 2028: New apps to answer']);
+    expect(enabledDays()).toEqual(['Feb 29, 2028: New Apps to Answer']);
   });
 });

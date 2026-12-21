@@ -83,7 +83,7 @@ function sourceProblems(
   values: NumberValues,
   t: Translator['t'],
 ) {
-  if (!source.alwaysOn && draft.mode === 'disabled') return [];
+  if (draft.mode === 'disabled') return [];
   const problems = (Object.entries(values) as [NumberField, string | undefined][]).flatMap(([field, value]) => {
     const rule: { min: number; max?: number; label: (typeof COLLECTION_NUMBER_BOUNDS)[NumberField]['label'] } =
       COLLECTION_NUMBER_BOUNDS[field];

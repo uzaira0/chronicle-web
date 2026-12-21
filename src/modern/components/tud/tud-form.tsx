@@ -30,6 +30,7 @@ import {
   timeToMinutes,
 } from './tud-flow';
 import { activityLabel, type OptionContext } from './tud-options';
+import { DiaryProgressBar, diaryProgress } from './tud-progress';
 import { buildLiveSubmission, livePrunedAnswers } from './tud-prune';
 import { buildPage, type FieldDef, type PageParams } from './tud-schema';
 import { localOffsetDateTime } from './tud-submit';
@@ -321,6 +322,13 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
             onEdit={setPage}
           />
         )}
+        <DiaryProgress
+          answers={answers}
+          kind={kind}
+          page={page}
+          is12h={is12h}
+          label={ctx.translator.t('tud_progress_label')}
+        />
         {kind !== 'intro' && kind !== 'summary' && (
           <div className="space-y-6">
             {view.fields.map((field) => {
@@ -366,6 +374,37 @@ export function TimeUseDiaryForm(props: TimeUseDiaryFormProps) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** Upstream's progress bar on activity pages: the day's start, the latest activity time entered, and the day's end. */
+function DiaryProgress({
+  answers,
+  kind,
+  page,
+  is12h,
+  label,
+}: {
+  answers: TudAnswers;
+  kind: string;
+  page: number;
+  is12h: boolean;
+  label: string;
+}) {
+  if (kind !== 'primary' && kind !== 'contextual') return null;
+  const span = answers[DAY_SPAN_PAGE] ?? {};
+  const own = answers[page] ?? {};
+  const current = own[FIELD.ACTIVITY_END_TIME] ?? own[FIELD.ACTIVITY_START_TIME];
+  const progress = diaryProgress(span[FIELD.DAY_START_TIME], span[FIELD.DAY_END_TIME], current);
+  if (progress === null) return null;
+  return (
+    <DiaryProgressBar
+      label={label}
+      progress={progress}
+      startLabel={formatTime(span[FIELD.DAY_START_TIME], is12h)}
+      currentLabel={formatTime(current, is12h)}
+      endLabel={formatTime(span[FIELD.DAY_END_TIME], is12h)}
+    />
   );
 }
 

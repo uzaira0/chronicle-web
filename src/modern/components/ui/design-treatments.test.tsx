@@ -46,7 +46,7 @@ test('house controls preserve treatments and animate only transform and opacity 
           <Button>Register</Button>
           <Button variant="destructive">Remove participants</Button>
         </div>
-        <Input aria-label="New participant ID" placeholder="CL-001…" />
+        <Input aria-label="New Participant ID" placeholder="CL-001…" />
         <Card>
           <CardHeader>
             <CardTitle>Collection activity</CardTitle>

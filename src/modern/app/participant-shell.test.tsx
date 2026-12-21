@@ -40,10 +40,10 @@ describe('ParticipantShell policy footer', () => {
 
     renderShell();
 
-    expect(screen.getByRole('link', { name: /Study privacy policy/ }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /Study Privacy Policy/ }).getAttribute('href')).toBe(
       'https://study.example.org/privacy',
     );
-    expect(screen.getByRole('link', { name: /Study withdrawal instructions/ }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /Study Withdrawal Information/ }).getAttribute('href')).toBe(
       'https://study.example.org/withdrawal',
     );
   });
@@ -57,8 +57,8 @@ describe('ParticipantShell policy footer', () => {
 
     renderShell();
 
-    expect(screen.queryByRole('link', { name: /Study privacy policy/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Study withdrawal instructions/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Study Privacy Policy/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Study Withdrawal Information/ })).toBeNull();
   });
 
   test('provides a level-one brand heading followed by the participant page heading', () => {
@@ -93,8 +93,8 @@ describe('ParticipantShell policy footer', () => {
       expect(screen.getByRole('link', { name: /Política de privacidad del estudio/ }).getAttribute('href')).toBe(
         'https://study.example.org/privacidad',
       );
-      expect(screen.queryByRole('link', { name: /Instrucciones para retirarse del estudio/ })).toBeNull();
-      expect(screen.queryByRole('link', { name: /Study privacy policy/ })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Información sobre el retiro del estudio/ })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Study Privacy Policy/ })).toBeNull();
     } finally {
       render(<LanguageProvider initialSearch="?lang=en">{null}</LanguageProvider>);
     }

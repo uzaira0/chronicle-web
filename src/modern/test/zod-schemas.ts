@@ -34,7 +34,6 @@ export const ParticipantSchema = z.object({
     id: z.string().uuid().optional(),
   }),
   participationStatus: ParticipationStatusSchema,
-  participantNotes: z.string().nullable().optional(),
   participantTags: z.array(z.string()).optional().default([]),
   withdrawnAt: z.string().datetime({ offset: true }).nullable().optional(),
 });

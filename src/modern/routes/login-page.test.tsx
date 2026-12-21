@@ -54,8 +54,8 @@ describe('LoginPage', () => {
     renderLogin();
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1, name: 'Sign in to the dashboard' })).toBeTruthy();
-    expect(screen.getByText('Sign in to the dashboard')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign In to the Dashboard' })).toBeTruthy();
+    expect(screen.getByText('Sign In to the Dashboard')).toBeTruthy();
     const field = screen.getByLabelText(/dashboard password/i);
     expect(field.getAttribute('type')).toBe('password');
     expect(field.getAttribute('autocomplete')).toBe('current-password');
@@ -74,7 +74,7 @@ describe('LoginPage', () => {
       await page.setContent(form.outerHTML);
       // The same accessible-name locator the deployed journey signs in with (selfhost-journey.spec.ts); a browser
       // exposes the password input as a textbox. Label-text matching (getByLabel) would also read the hidden mark.
-      const field = page.getByRole('textbox', { name: 'Dashboard password', exact: true });
+      const field = page.getByRole('textbox', { name: 'Dashboard Password', exact: true });
       expect(await field.count()).toBe(1);
       expect(await field.getAttribute('type')).toBe('password');
       await field.fill('dashboard-secret');

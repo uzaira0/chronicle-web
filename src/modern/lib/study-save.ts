@@ -3,7 +3,15 @@ import type translation from '@/i18n/en/translation.json';
 import { getBlockingParticipantIds, getErrorMessage } from '@/lib/errors';
 import { isSettingsConflict } from '@/state/settings-revision';
 
-const SETTING_TYPES = ['ParticipantPolicy', 'Withdrawal', 'TimeUseDiary', 'DataCollection', 'AppUsageSurvey'] as const;
+const SETTING_TYPES = [
+  'ParticipantPolicy',
+  'Withdrawal',
+  'TimeUseDiary',
+  'DataCollection',
+  'CollectionMode',
+  'AppUsageSurvey',
+  'SilenceForm',
+] as const;
 type SettingType = (typeof SETTING_TYPES)[number];
 
 /** The separately persisted parts of a study save, in the order the UI names them. */
@@ -13,11 +21,19 @@ export type StudySaveStep = (typeof STUDY_SAVE_STEPS)[number];
 
 type SettingBody = Record<string, unknown>;
 
-/** The settings PATCHes to send, in write order, skipping any the form does not produce. */
+/**
+ * The settings PATCHes to send, in write order, skipping any the form does not produce. CollectionMode follows
+ * DataCollection, so turning the Original Chronicle switch on finds the added types already off; a save that turns the
+ * switch off writes it first (`collectionModeFirst`), so the types it turns back on are allowed.
+ */
 export function settingWrites(
   settings: Partial<Record<SettingType, SettingBody | null | undefined>>,
+  { collectionModeFirst = false }: { collectionModeFirst?: boolean } = {},
 ): Array<{ setting: SettingBody; settingType: SettingType }> {
-  return SETTING_TYPES.flatMap((settingType) => {
+  const order: readonly SettingType[] = collectionModeFirst
+    ? ['CollectionMode', ...SETTING_TYPES.filter((type) => type !== 'CollectionMode')]
+    : SETTING_TYPES;
+  return order.flatMap((settingType) => {
     const setting = settings[settingType];
     return setting ? [{ setting, settingType }] : [];
   });
@@ -128,6 +144,8 @@ const SAVE_STEP_LABELS: Record<StudySaveStep, TranslationKey> = {
   TimeUseDiary: 'study_layout.save_step_time_use_diary',
   AppUsageSurvey: 'study_layout.save_step_app_usage_survey',
   DataCollection: 'study_layout.save_step_data_collection',
+  CollectionMode: 'study_layout.save_step_collection_mode',
+  SilenceForm: 'study_layout.save_step_silence_form',
   limits: 'study_layout.save_step_limits',
 };
 

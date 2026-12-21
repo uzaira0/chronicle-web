@@ -6,7 +6,7 @@ import { DIRECT_BACKEND_URL, HEADER_CSRF_TOKEN } from '../dsl/constants.js';
 import { currentCsrfToken } from '../dsl/di/api-client.js';
 import type { StudySpec, UsageEventSpec } from '../dsl/di/test-data-provider.js';
 import { expect, chronicleTest as test } from '../fixtures/chronicle-test.js';
-import { PILOT_ANDROID_SOURCES } from '../fixtures/study-form.js';
+import { PILOT_ANDROID_SOURCES, REQUIRED_ANDROID_SOURCES } from '../fixtures/study-form.js';
 
 type CsvRow = Record<string, string>;
 
@@ -49,7 +49,6 @@ function usageEvent(clientEventId: string, timestamp: string, timezone = 'Americ
     eventType: 1,
     timestamp,
     timezone,
-    user: 'e2e-test-user',
   };
 }
 
@@ -64,7 +63,10 @@ function pilotStudy(spec: StudySpec): StudySpec {
         version: 3,
         android: {
           sources: Object.fromEntries(
-            OFFERED_ANDROID_SOURCES.map(({ value }) => [value, { enabled: PILOT_ANDROID_SOURCES.has(value) }]),
+            OFFERED_ANDROID_SOURCES.map(({ value }) => [
+              value,
+              { enabled: PILOT_ANDROID_SOURCES.has(value), required: REQUIRED_ANDROID_SOURCES.has(value) },
+            ]),
           ),
         },
         ios: {
@@ -93,12 +95,12 @@ test.describe('Exports', () => {
           await study.asPersona('expert-researcher', async ({ page }) => {
             await page.goto(`/studies/${study.id}/participants`);
             const row = page.getByRole('row').filter({ hasText: participant.participantId });
-            await row.getByRole('button', { name: 'More actions', exact: true }).click();
-            await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
+            await row.getByRole('button', { name: 'More Actions', exact: true }).click();
+            await page.getByRole('menuitem', { name: 'Download Data', exact: true }).click();
             const dialog = page.getByRole('dialog');
-            await dialog.getByRole('button', { name: 'Android usage events', exact: true }).click();
-            await expect(dialog.getByLabel('Start date', { exact: true })).toHaveValue('');
-            await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('');
+            await dialog.getByRole('button', { name: 'App Usage', exact: true }).click();
+            await expect(dialog.getByLabel('Start Date', { exact: true })).toHaveValue('');
+            await expect(dialog.getByLabel('End Date', { exact: true })).toHaveValue('');
             const [, file] = await Promise.all([
               context
                 .waitForEvent(
@@ -157,21 +159,21 @@ test.describe('Exports', () => {
           await providers.flusherFor(study.client).flush();
           await study.asPersona('expert-researcher', async ({ page }) => {
             await page.goto(`/studies/${study.id}/participants`);
-            const box = (id: string) => page.getByRole('checkbox', { name: `Select participant ${id}`, exact: true });
+            const box = (id: string) => page.getByRole('checkbox', { name: `Select Participant ${id}`, exact: true });
             await expect(box(ids[24] ?? '')).toBeVisible();
-            await page.getByLabel('Select all participants shown').check();
+            await page.getByLabel('Select All Participants Shown').check();
             const dropped = [ids[3] ?? '', ids[17] ?? ''];
             for (const id of dropped) await box(id).uncheck();
-            const search = page.getByRole('searchbox', { name: 'Search participants' });
+            const search = page.getByRole('searchbox', { name: 'Search Participants' });
             await search.fill(`b${run}-1`);
             await expect(box(ids[5] ?? '')).toBeHidden();
-            await page.getByRole('button', { name: 'Collection activity' }).click();
+            await page.getByRole('button', { name: 'Collection Activity' }).click();
             await search.fill('');
             await expect(box(ids[5] ?? '')).toBeVisible();
 
             const selected = ids.filter((id) => !dropped.includes(id));
             await page.getByRole('button', { name: `Download Data (${selected.length})` }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'Android usage events', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'App Usage', exact: true }).click();
             const { form, rows } = await downloadFromDialog(page, context);
             expect(form.getAll('participantId').sort()).toEqual(selected);
             expect([...new Set(rows.map((row) => row.participant_id))].sort()).toEqual(selected);
@@ -248,19 +250,19 @@ test.describe('Exports', () => {
               await page.goto(`/studies/${study.id}/participants`);
               const download = async (type: string, start: string, end: string) => {
                 const row = page.getByRole('row').filter({ hasText: participant.participantId });
-                await row.getByRole('button', { name: 'More actions', exact: true }).click();
-                await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
+                await row.getByRole('button', { name: 'More Actions', exact: true }).click();
+                await page.getByRole('menuitem', { name: 'Download Data', exact: true }).click();
                 const dialog = page.getByRole('dialog');
                 await expect(dialog).toContainText('Dates are days in the study time zone, America/Santiago.');
-                await dialog.getByRole('button', { name: type, exact: true }).click();
-                await dialog.getByLabel('Start date', { exact: true }).fill(start);
-                await dialog.getByLabel('End date', { exact: true }).fill(end);
+                await dialog.locator('[data-export-platform="android"]').getByRole('button', { name: type, exact: true }).click();
+                await dialog.getByLabel('Start Date', { exact: true }).fill(start);
+                await dialog.getByLabel('End Date', { exact: true }).fill(end);
                 const result = await downloadFromDialog(page, context);
                 await expect(dialog).toBeHidden();
                 return { start: result.form.get('startDate'), end: result.form.get('endDate'), rows: result.rows };
               };
               const usage = async (start: string, end: string) => {
-                const result = await download('Android usage events', start, end);
+                const result = await download('App Usage', start, end);
                 return { ...result, rows: result.rows.map((row) => row.client_event_id).sort() };
               };
               const named = (...names: RowName[]) => names.map((name) => eventIds[name]).sort();
@@ -287,9 +289,9 @@ test.describe('Exports', () => {
               });
 
               const diagnostics = async (start: string, end: string) => {
-                const csv = await download('Upload diagnostics', start, end);
+                const csv = await download('Chronicle Diagnostics', start, end);
                 // The same bounds as JSON: the API serves both formats from one request.
-                const query = new URLSearchParams({ dataType: 'AndroidUploadDiagnostics', responseType: 'json' });
+                const query = new URLSearchParams({ dataType: 'AndroidChronicleDiagnostics', responseType: 'json' });
                 query.append('participantId', participant.participantId);
                 if (csv.start) query.set('startDate', csv.start);
                 if (csv.end) query.set('endDate', csv.end);
@@ -344,7 +346,7 @@ test.describe('Exports', () => {
           );
           await providers.flusherFor(study.client).flush();
 
-          const query = new URLSearchParams({ dataType: 'AndroidUsageEvents', participantId: participant.participantId });
+          const query = new URLSearchParams({ dataType: 'AndroidAppUsage', participantId: participant.participantId });
           const headers = {
             Cookie: (await context.cookies()).map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),
             [HEADER_CSRF_TOKEN]: await currentCsrfToken(context),
@@ -366,9 +368,9 @@ test.describe('Exports', () => {
           await study.asPersona('expert-researcher', async ({ page }) => {
             await page.goto(`/studies/${study.id}/participants`);
             const row = page.getByRole('row').filter({ hasText: participant.participantId });
-            await row.getByRole('button', { name: 'More actions', exact: true }).click();
-            await page.getByRole('menuitem', { name: 'Download data', exact: true }).click();
-            await page.getByRole('dialog').getByRole('button', { name: 'Android usage events', exact: true }).click();
+            await row.getByRole('button', { name: 'More Actions', exact: true }).click();
+            await page.getByRole('menuitem', { name: 'Download Data', exact: true }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'App Usage', exact: true }).click();
             const { rows, bytes } = await downloadFromDialog(page, context);
             expect(new Set(rows.map((row) => row.client_event_id)).size).toBe(total);
             expect(rows).toHaveLength(total);

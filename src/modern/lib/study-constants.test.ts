@@ -117,11 +117,24 @@ describe('offered collection sources, per platform', () => {
 
   it('maps sources to the downloads of their tables and keeps platform downloads separate', () => {
     const exportTypes = new Set(ALL_OFFERED.flatMap((source) => (source.exportType ? [source.exportType] : [])));
-    expect([...exportTypes, 'AppUsageSurvey'].sort()).toEqual([...PARTICIPANT_DATA_TYPES].sort());
+    // Besides the per-type downloads: the survey, the files the server puts together and the server's own records.
+    const serverMade = [
+      'AppUsageSurvey',
+      'AndroidCombinedUsage',
+      'AndroidOriginalChronicleUsage',
+      'AndroidSensorAvailability',
+      'StudyDates',
+      'EnrolledDevices',
+      'DeviceSharing',
+      'ParticipantHistory',
+      'StudyTeamNotes',
+      'ServerAvailability',
+    ];
+    expect([...exportTypes, ...serverMade].sort()).toEqual([...PARTICIPANT_DATA_TYPES].sort());
     const androidTypes = new Set(OFFERED_ANDROID_SOURCES.map((source) => source.exportType));
     expect(OFFERED_IOS_SOURCES.some((source) => androidTypes.has(source.exportType))).toBe(false);
     for (const [table, type, count] of [
-      ['chronicle_usage_events', 'AndroidUsageEvents', 4],
+      ['chronicle_usage_events', 'AndroidAppUsage', 1],
       ['android_sensor_data', 'AndroidSensor', 12],
     ] as const) {
       const sources = OFFERED_ANDROID_SOURCES.filter((source) => CONTRACTS.get(source.value)?.table === table);
@@ -134,18 +147,48 @@ describe('offered collection sources, per platform', () => {
     ]);
   });
 
-  it('only the upload diagnostics are always on', () => {
-    expect(ALL_OFFERED.filter((source) => source.alwaysOn).map((source) => source.value)).toEqual([
-      ANDROID_COLLECTION_SOURCE.UPLOAD_DIAGNOSTICS,
-    ]);
+  it('takes every name and description from the generated contract, in English and Spanish', () => {
+    for (const source of ALL_OFFERED) {
+      const contract = CONTRACTS.get(source.value) as
+        | { label: string; labelEs: string; description: string; descriptionEs: string }
+        | undefined;
+      expect(contract).toBeTruthy();
+      expect([source.value, String(source.label), String(source.labelEs)]).toEqual([
+        source.value,
+        String(contract?.label),
+        String(contract?.labelEs),
+      ]);
+      expect(String(source.records)).toBe(String(contract?.description));
+      expect(String(source.recordsEs)).toBe(String(contract?.descriptionEs));
+    }
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.USAGE_EVENTS)?.label).toBe('App Usage');
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.USAGE_EVENTS)?.labelEs).toBe('Uso de aplicaciones');
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.DEVICE_SETTINGS)?.label).toBe('Settings History');
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.DEVICE_SETTINGS)?.labelEs).toBe('Historial de configuración');
+    expect(collectionSource('ios_chronicle_diagnostics')?.label).toBe('Chronicle Diagnostics');
   });
 
-  it('describes device lifecycle as the power, battery, memory and network events the app records', () => {
+  it('keeps memory, charging, connectivity and Battery Saver in their own types', () => {
     const lifecycle = collectionSource(ANDROID_COLLECTION_SOURCE.DEVICE_LIFECYCLE);
-    expect(lifecycle?.records).not.toMatch(/boot|shut ?down/i);
-    for (const word of ['Charger', 'battery low', 'low memory', 'battery saver', 'network']) {
-      expect(lifecycle?.records).toContain(word);
-    }
+    expect(lifecycle?.label).toBe('System Events');
+    expect(lifecycle?.records).toContain('low on memory');
+    expect(lifecycle?.records).not.toMatch(/battery|charg|network/i);
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.BATTERY)?.records).toContain('battery low');
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.CONNECTIVITY)?.records).toContain('disconnecting');
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.DEVICE_SETTINGS)?.records).toContain('Battery Saver');
+    // Settings History only records; Chronicle never changes a setting.
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.DEVICE_SETTINGS)?.records).toContain('never changes them');
+  });
+
+  it('gives notification views and interruptions their own type, and In-App Sections only section names', () => {
+    const notifications = collectionSource(ANDROID_COLLECTION_SOURCE.NOTIFICATIONS);
+    expect(notifications?.label).toBe('Notifications');
+    expect(notifications?.records).toContain('sees an app');
+    expect(notifications?.records).toContain('Never the title or text');
+    const sections = collectionSource(ANDROID_COLLECTION_SOURCE.USAGE_EVENTS_ACTIVITY_CLASS);
+    expect(sections?.label).toBe('In-App Sections');
+    expect(sections?.records).toContain("Only the section's name");
+    expect(collectionSource(ANDROID_COLLECTION_SOURCE.USAGE_EVENTS)?.records).not.toMatch(/notification views/i);
   });
 
   it('renders the per-sensor sources in the generated displayOrder', () => {
@@ -172,8 +215,8 @@ describe('offered collection sources, per platform', () => {
     expect(collectionSourceEnabled(screenTime, { enabled: false })).toBe(false);
     expect(collectionSourceRequired(screenTime, { enabled: true, required: true })).toBe(true);
     expect(collectionSourceRequired(screenTime, { enabled: false, required: true })).toBe(false);
-    expect(diagnostics.requiredAllowed).toBe(false);
-    expect(collectionSourceRequired(diagnostics, { enabled: true, required: true })).toBe(false);
+    expect(diagnostics.requiredAllowed).toBe(true);
+    expect(collectionSourceRequired(diagnostics, { enabled: true, required: true })).toBe(true);
   });
 });
 
@@ -214,9 +257,9 @@ describe('STUDY_FEATURES', () => {
   });
 
   const expectedFeatures: { label: string; value: StudyModule }[] = [
-    { label: 'Data collection', value: 'CHRONICLE_DATA_COLLECTION' },
-    { label: 'Custom surveys', value: 'CHRONICLE_SURVEYS' },
-    { label: 'Time use diary', value: 'TIME_USE_DIARY' },
+    { label: 'Data Collection', value: 'CHRONICLE_DATA_COLLECTION' },
+    { label: 'Custom Surveys', value: 'CHRONICLE_SURVEYS' },
+    { label: 'Time Use Diary', value: 'TIME_USE_DIARY' },
   ];
 
   describe('each entry has non-empty label and value', () => {

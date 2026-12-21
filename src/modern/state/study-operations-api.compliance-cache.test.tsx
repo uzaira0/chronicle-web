@@ -24,6 +24,8 @@ it.each(['empty', 'populated'] as const)(
     const savedFetch = globalThis.fetch;
     globalThis.fetch = routeFetch({
       'GET /chronicle/api/web/compliance/study/s1/alerts': () => Response.json({}, { status: 404 }),
+      'GET /chronicle/api/web/compliance/study/s1/upload-refusals': () =>
+        Response.json({ serverUpdateDevices: 0, refusedDevices: 0, refusedUploads: '0', entries: [] }),
       'GET /chronicle/api/web/compliance/study/s1': () => Response.json(body),
       'GET /chronicle/api/web/study/s1': () => Response.json({ id: 's1', title: 'Study One' }),
     });

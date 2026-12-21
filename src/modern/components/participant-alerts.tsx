@@ -25,6 +25,8 @@ const ALERT_KINDS = new Map([
   ['USAGE_HISTORY_EXPIRED', 'compliance.alert_expired'],
   ['NON_FINITE_VALUES', 'compliance.alert_non_finite'],
   ['CONSTANT_VALUES', 'compliance.alert_constant'],
+  ['SERVER_UPDATE_REQUIRED', 'compliance.alert_server_update'],
+  ['UPLOAD_REQUEST_REFUSED', 'compliance.alert_upload_refused'],
 ]);
 
 type AlertItem = ParticipantAlertPage['participants'][number]['alerts'][number];
@@ -52,9 +54,51 @@ function decimal(value: string) {
   return value.includes('.') ? value.replace(/0+$/, '').replace(/[.]$/, '') : value;
 }
 
+type AlertDetail = NonNullable<AlertItem['details']>[number];
+
+/** One device's refused uploads: which phone and app build, what the server answered, and how to find it in the log. */
+function RefusalDetail({ detail }: { detail: AlertDetail }) {
+  const { t } = useTranslator();
+  const unknown = t('compliance.refusal_unknown');
+  return (
+    <div className="wrap-anywhere text-xs">
+      <div>
+        {t('compliance.refusal_device', { device: detail.device ?? unknown, build: detail.appBuild ?? unknown })}
+      </div>
+      {detail.minServerRelease && (
+        <div>
+          {t('compliance.refusal_needs_release', {
+            required: detail.minServerRelease,
+            current: detail.serverRelease ?? unknown,
+          })}
+        </div>
+      )}
+      {detail.route && (
+        <div>
+          {t('compliance.refusal_route', {
+            route: detail.route,
+            code: detail.code ?? unknown,
+            errorId: detail.errorId ?? unknown,
+          })}
+        </div>
+      )}
+      {detail.first && detail.last && (
+        <div>
+          {t('compliance.refusal_times', {
+            first: formatDisplayDateTime(detail.first),
+            last: formatDisplayDateTime(detail.last),
+            count: detail.occurrenceCount ?? '1',
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AlertDetails({ alert }: { alert: AlertItem }) {
   const { t } = useTranslator();
   return alert.details?.map((detail) => {
+    if (detail.device) return <RefusalDetail detail={detail} key={JSON.stringify(detail)} />;
     const reason = detail.reason && COUNT_REASONS.get(detail.reason);
     return (
       <div key={JSON.stringify(detail)} className="text-xs tabular-nums">

@@ -43,7 +43,7 @@ test('audit details have a named native button with expanded state', () => {
       </Routes>
     </MemoryRouter>,
   );
-  const toggle = screen.getByRole('button', { name: 'Toggle details for Data collection' });
+  const toggle = screen.getByRole('button', { name: 'Toggle details for Data Collection' });
   expect(toggle.tagName).toBe('BUTTON');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(screen.queryByText('Before')).toBeNull();
@@ -108,7 +108,7 @@ test('a Spanish dashboard shows each setting change in Spanish, not the stored E
   expect(rows).toEqual([
     [
       'Recopilación de datos',
-      'Fuentes de datos deshabilitadas: Android: Sueño · Fuentes de datos habilitadas: Android: Eventos de uso de aplicaciones; iOS: Podómetro',
+      'Fuentes de datos deshabilitadas: Android: Sueño · Fuentes de datos habilitadas: Android: Uso de aplicaciones; iOS: Podómetro',
     ],
     ['Notificaciones', 'Configurada por primera vez'],
     ['Política de retiro', 'Actualizada'],

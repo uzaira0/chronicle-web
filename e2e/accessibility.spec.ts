@@ -83,10 +83,10 @@ test.describe('accessibility — participant instruments', () => {
   const date = '2026-10-03';
   const surveyControls: Record<AppUsageFrequency, (page: Page) => Promise<void>> = {
     DAILY: async (page) => {
-      await expect(page.getByRole('checkbox', { name: 'Parent alone', exact: true })).toBeVisible();
+      await expect(page.getByRole('checkbox', { name: 'Someone Else', exact: true })).toBeVisible();
     },
     HOURLY: async (page) => {
-      await page.getByRole('button', { name: 'Begin survey', exact: true }).click();
+      await page.getByRole('button', { name: 'Begin Survey', exact: true }).click();
       await expect(page.getByRole('checkbox', { name: /Fixture app/i })).toBeVisible();
     },
   };
@@ -308,7 +308,7 @@ test.describe('accessibility — participant instruments', () => {
         await expect(page.locator('input, [role="radio"], [role="combobox"]').first()).toBeVisible();
       } else {
         await expect(page.getByRole('link', { name: /Submit.*diary/i })).toBeVisible();
-        await expect(page.getByText('submission id: fixture-submission', { exact: true })).toBeVisible();
+        await expect(page.getByText('Submission ID: fixture-submission', { exact: true })).toBeVisible();
       }
       const results = await scanPage(page);
       expect(results.violations, formatViolations(results.violations)).toEqual([]);
@@ -331,7 +331,7 @@ test.describe('accessibility — dark mode', () => {
     await expectAppRendered(page);
 
     // The theme menu belongs to the authenticated shell.
-    const themeToggle = page.getByLabel('Toggle theme').filter({ visible: true }).first();
+    const themeToggle = page.getByLabel('Toggle Theme').filter({ visible: true }).first();
     await expect(themeToggle).toBeVisible({ timeout: 5_000 });
     await themeToggle.click();
     await page.getByRole('menuitem', { name: 'Dark' }).click();
@@ -368,7 +368,7 @@ test.describe('accessibility — mobile viewport', () => {
     await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
     await expectAppRendered(page);
 
-    const menuButton = page.getByLabel('Open navigation');
+    const menuButton = page.getByLabel('Open Navigation');
     await expect(menuButton).toBeVisible({ timeout: 5_000 });
     await menuButton.click();
     // Give the overlay animation time to settle
@@ -404,7 +404,7 @@ async function seedAuthenticatedTableRoutes(page: import('@playwright/test').Pag
     [`/survey/${studyId}/questionnaire`]: [
       { id: 'fixture-questionnaire', title: 'Fixture questionnaire', active: true, questions: [{ title: 'How?' }] },
     ],
-    [`/study/${studyId}/export/availability`]: { dataTypes: ['AndroidUsageEvents'], timeUseDiary: true },
+    [`/study/${studyId}/export/availability`]: { dataTypes: ['AndroidAppUsage'], timeUseDiary: true },
     [`/study/${studyId}/settings/audit`]: [
       {
         id: 'fixture-audit',
@@ -453,7 +453,7 @@ test.describe('accessibility — authenticated tables', () => {
 
   test('settings-audit table has no WCAG 2.2 violations', async ({ page }) => {
     await page.goto('/studies/a11y-study/settings-audit');
-    const table = page.getByRole('region', { name: 'Settings audit', exact: true });
+    const table = page.getByRole('region', { name: 'Settings Audit', exact: true });
     await expect(table).toBeVisible();
     await expect(table.getByRole('cell').first()).toBeVisible();
     // The wrapper is reachable without a mouse and exposes its purpose.
@@ -466,8 +466,8 @@ test.describe('accessibility — authenticated tables', () => {
   // Downloads stream directly; the page holds the Time Use Diary range form and the questionnaire list.
   test('downloads page has no WCAG 2.2 violations', async ({ page }) => {
     await page.goto('/studies/a11y-study/downloads');
-    await expect(page.getByRole('heading', { name: 'Time use diary', exact: true })).toBeVisible();
-    await expect(page.getByLabel('Start date')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Time Use Diary', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Start Date')).toBeVisible();
     await expect(page.getByText('Fixture questionnaire', { exact: true })).toBeVisible();
     const results = await scanPage(page);
     expect(results.violations, formatViolations(results.violations)).toEqual([]);

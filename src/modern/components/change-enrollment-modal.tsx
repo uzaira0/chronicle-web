@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import { statusLabel, useTranslator } from '@/i18n';
-import { getErrorMessage, isParticipantWithdrawn } from '@/lib/errors';
+import { getErrorMessage, isParticipantLimitReached, isParticipantWithdrawn } from '@/lib/errors';
 import { enrollmentTransitions, getStatusVariant } from '@/lib/participant-status';
 import { useEditorDismissal } from '@/lib/use-confirm-leave';
 import { statusIfMatch } from '@/state/settings-revision';
@@ -56,7 +56,9 @@ function useEnrollmentChange({ onClose, participant, studyId }: ChangeEnrollment
       const withdrawn = isParticipantWithdrawn(err);
       const message = withdrawn
         ? t('change_enrollment.unavailable')
-        : getErrorMessage(err, t('change_enrollment.update_failed'));
+        : isParticipantLimitReached(err)
+          ? t('participants.limit_reached')
+          : getErrorMessage(err, t('change_enrollment.update_failed'));
       setFailure({ message, withdrawn });
     }
   };

@@ -125,3 +125,45 @@ test('keyboard focused study fields clear the sticky save footer', async () => {
     await browser.close();
   }
 }, 20_000);
+
+test('an open dialog covers the sticky app header at phone width and shows its title on top', async () => {
+  render(
+    <StudyFormDialogFrame canEdit={false} mode="create" open onOpenChange={() => {}} confirmations={null}>
+      <form>
+        {Array.from({ length: 30 }, (_, index) => `Paragraph ${index}`).map((text) => (
+          <p className="py-4" key={text}>
+            {text}
+          </p>
+        ))}
+      </form>
+    </StudyFormDialogFrame>,
+  );
+  // The overlay and the dialog, as Radix portals them into the body.
+  const portal = Array.from(document.body.children, (child) => child.outerHTML).join('');
+  // The app shell's header (app-shell.tsx): sticky at the top above the page (z-20).
+  const header = '<header class="sticky top-0 z-20 h-16 bg-card"><button id="menu">Menu</button></header>';
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.setContent(`<style>${css}</style>${header}<main style="height: 3000px"></main>${portal}`);
+    const result = await page.evaluate(() => {
+      const menu = document.getElementById('menu') as HTMLElement;
+      const box = menu.getBoundingClientRect();
+      const overMenu = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const title = document.querySelector<HTMLElement>('[role="dialog"] h2') as HTMLElement;
+      const titleBox = title.getBoundingClientRect();
+      const overTitle = document.elementFromPoint(titleBox.left + 2, titleBox.top + 2);
+      return {
+        menuCovered: overMenu !== menu && !menu.contains(overMenu),
+        titleTop: titleBox.top,
+        titleOnTop: overTitle !== null && (title.contains(overTitle) || overTitle.contains(title)),
+      };
+    });
+    await page.screenshot({ path: `${screenshots}/study-form-over-header-phone.png` });
+    expect(result.menuCovered).toBe(true);
+    expect(result.titleTop).toBeGreaterThanOrEqual(0);
+    expect(result.titleOnTop).toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 20_000);

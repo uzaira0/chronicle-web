@@ -569,19 +569,9 @@ describe('normalizeParticipantList — edge cases', () => {
     expect(() => normalizeParticipantList([{ participantId: 123 }])).toThrow(/participantId/);
   });
 
-  it('participantNotes is preserved as-is', () => {
+  it('a participantNotes field from an older server is not kept', () => {
     const result = normalizeParticipantList([{ participantId: 'p-1', participantNotes: 'some notes' }]);
-    expect(result[0]?.participantNotes).toBe('some notes');
-  });
-
-  it('null participantNotes is preserved', () => {
-    const result = normalizeParticipantList([{ participantId: 'p-1', participantNotes: null }]);
-    expect(result[0]?.participantNotes).toBeNull();
-  });
-
-  it('undefined participantNotes is preserved', () => {
-    const result = normalizeParticipantList([{ participantId: 'p-1' }]);
-    expect(result[0]?.participantNotes).toBeUndefined();
+    expect(result[0]).not.toHaveProperty('participantNotes');
   });
 
   it('candidate with extra fields is passed through', () => {

@@ -28,12 +28,12 @@ export function EnrollmentDetails({
         [contactLabel, contactValue],
       ].map(([label, value]) => (
         <div key={label}>
-          <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</dt>
+          <dt className="text-xs font-semibold tracking-wide text-muted-foreground">{label}</dt>
           <dd className="mt-1">{value}</dd>
         </div>
       ))}
       <div>
-        <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{expiryLabel}</dt>
+        <dt className="text-xs font-semibold tracking-wide text-muted-foreground">{expiryLabel}</dt>
         <dd className="mt-1">
           <time dateTime={preview.expiresAt}>{formatEnrollmentExpiry(preview.expiresAt)}</time>
         </dd>

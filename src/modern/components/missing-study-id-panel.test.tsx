@@ -4,9 +4,9 @@ import { render, screen } from '@testing-library/react';
 import { MissingStudyIdPanel } from './missing-study-id-panel';
 
 describe('MissingStudyIdPanel', () => {
-  test('renders title "Missing study ID"', () => {
+  test('renders title "Missing Study ID"', () => {
     render(<MissingStudyIdPanel section="Dashboard" />);
-    expect(screen.getByText('Missing study ID')).toBeTruthy();
+    expect(screen.getByText('Missing Study ID')).toBeTruthy();
   });
 
   test('renders description with section name', () => {
@@ -14,9 +14,9 @@ describe('MissingStudyIdPanel', () => {
     expect(screen.getByText('Dashboard requires a study identifier.')).toBeTruthy();
   });
 
-  test('renders eyebrow "Missing parameter"', () => {
+  test('renders eyebrow "Missing Parameter"', () => {
     render(<MissingStudyIdPanel section="Sensors" />);
-    expect(screen.getByText('Missing parameter')).toBeTruthy();
+    expect(screen.getByText('Missing Parameter')).toBeTruthy();
   });
 
   test('uses section prop in description text', () => {

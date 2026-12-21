@@ -1,9 +1,16 @@
-import { type ReactNode, useId } from 'react';
+import { createContext, type ReactNode, useContext, useId, useMemo, useState } from 'react';
+import { AsyncConfirmDialog } from '@/components/async-confirm-dialog';
 import { SourceSamplingSummary } from '@/components/source-sampling-summary';
 import { FieldHint } from '@/components/ui/field-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { platformName, sourceBuilds, sourceDisplayName, translateCatalog, useTranslator } from '@/i18n';
+import {
+  ANDROID_COLLECTION_SOURCE,
+  APP_USAGE_FREQUENCIES,
+  type AppUsageFrequency,
+  type CollectionPreset,
+} from '@/generated/chronicle-contracts';
+import { joinList, platformName, sourceBuilds, sourceDisplayName, translateCatalog, useTranslator } from '@/i18n';
 import { COLLECTION_NUMBER_BOUNDS } from '@/lib/collection-numbers';
 import {
   type AndroidSourceDescriptor,
@@ -20,7 +27,13 @@ import {
   type OfferedIosOption,
   privacyClassLabel,
 } from '@/lib/study-constants';
-import { healthConnectScopeMissing, toggleHealthConnectRecordType } from '@/lib/study-form-helpers';
+import {
+  availableUnderOriginalChronicle,
+  healthConnectScopeMissing,
+  lowersSourceMode,
+  sourceEnabledInForm,
+  toggleHealthConnectRecordType,
+} from '@/lib/study-form-helpers';
 import type {
   AndroidSourceDraft,
   InteractionConfig,
@@ -59,10 +72,13 @@ function SourceModeControl({
   source,
   mode,
   onChange,
+  locked = false,
 }: {
   source: CollectionSourceDescriptor;
   mode: SourceMode;
   onChange: (mode: SourceMode) => void;
+  /** Held off by the Original Chronicle switch. */
+  locked?: boolean;
 }) {
   // Real radio inputs (visually hidden, styled labels) rather than buttons: the group gets
   // native arrow-key navigation and screen-reader semantics.
@@ -70,8 +86,9 @@ function SourceModeControl({
   const { t } = useTranslator();
   return (
     <fieldset
-      className="flex w-full min-w-0 shrink-0 flex-wrap overflow-hidden rounded-md border border-border sm:w-auto"
+      className="flex w-full min-w-0 shrink-0 flex-wrap overflow-hidden rounded-md border border-border disabled:opacity-60 sm:w-auto"
       data-source-mode={source.value}
+      disabled={locked}
     >
       <legend className="sr-only">{t('study_form.mode_legend', { label: sourceDisplayName(t, source.value) })}</legend>
       {SOURCE_MODES.filter(({ value }) => value !== 'required' || source.requiredAllowed).map(
@@ -108,10 +125,12 @@ function SourceHeader({
   source,
   mode,
   onChange,
+  locked,
 }: {
   source: CollectionSourceDescriptor;
   mode: SourceMode;
   onChange: (mode: SourceMode) => void;
+  locked: boolean;
 }) {
   const { t } = useTranslator();
   const label = translateCatalog(t, 'source', source.value, source.label);
@@ -131,17 +150,13 @@ function SourceHeader({
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
           {translateCatalog(t, 'source_records', source.value, source.records)}
         </p>
+        {locked && (
+          <p className="mt-1 text-xs font-medium text-muted-foreground" data-original-chronicle-off>
+            {t('study_form.off_under_original')}
+          </p>
+        )}
       </div>
-      {source.alwaysOn ? (
-        <span
-          className="shrink-0 rounded-md border border-border px-3.5 py-2 text-sm font-medium text-muted-foreground"
-          title={t('study_form.always_on_hint')}
-        >
-          {t('study_form.always_on')}
-        </span>
-      ) : (
-        <SourceModeControl source={source} mode={mode} onChange={onChange} />
-      )}
+      <SourceModeControl source={source} mode={mode} onChange={onChange} locked={locked} />
     </div>
   );
 }
@@ -531,15 +546,177 @@ function SourceRow({
   onChange: (draft: SourceDraft) => void;
   children: ReactNode;
 }) {
+  const modes = useModeChanges();
+  const locked = modes.originalChronicle && !availableUnderOriginalChronicle(source);
   return (
     <div
       className="space-y-3 rounded-md border border-border/60 bg-card px-3 py-3 sm:px-4"
       data-collection-source={source.value}
       data-platform={source.platform}
     >
-      <SourceHeader source={source} mode={draft.mode} onChange={(mode) => onChange({ ...draft, mode })} />
+      <SourceHeader
+        source={source}
+        mode={draft.mode}
+        locked={locked}
+        onChange={(mode) => modes.request(source, draft.mode, mode, () => onChange({ ...draft, mode }))}
+      />
       <SourceFacts source={source} />
-      {(source.alwaysOn || draft.mode !== 'disabled') && children}
+      {sourceEnabledInForm(draft) && children}
+    </div>
+  );
+}
+
+type ModeChanges = {
+  originalChronicle: boolean;
+  /** Applies a mode change; one that lowers the source asks first, naming what is lost. */
+  request: (source: CollectionSourceDescriptor, from: SourceMode, to: SourceMode, apply: () => void) => void;
+};
+const ModeChangeContext = createContext<ModeChanges>({
+  originalChronicle: false,
+  request: (_source, _from, _to, apply) => apply(),
+});
+const useModeChanges = () => useContext(ModeChangeContext);
+
+type PendingLowering = { source: CollectionSourceDescriptor; to: SourceMode; apply: () => void };
+
+/** The confirmation before a source is lowered: what Optional lets participants turn off, or what Off loses. */
+function LowerSourceConfirmation({ pending, onClose }: { pending: PendingLowering | null; onClose: () => void }) {
+  const { t } = useTranslator();
+  if (!pending) return null;
+  const { source, to } = pending;
+  const name = translateCatalog(t, 'source', source.value, source.label);
+  const records = translateCatalog(t, 'source_records', source.value, source.records);
+  return (
+    <AsyncConfirmDialog
+      allowed
+      open
+      onClose={onClose}
+      onConfirm={() => {
+        pending.apply();
+        return Promise.resolve();
+      }}
+      title={t('study_form.lower_title', { source: name })}
+      description={
+        to === 'optional'
+          ? t('study_form.lower_optional_body', { source: name, records })
+          : t('study_form.lower_off_body', { source: name, records, platform: platformName(t, source.platform) })
+      }
+      confirmLabel={t('study_form.lower_confirm')}
+      pendingLabel={t('common.loading')}
+      failureMessage={t('common.operation_failed')}
+      destructive={to === 'disabled'}
+    />
+  );
+}
+
+/** The Original Chronicle switch, the preset the study started from, and the lock after the first enrollment. */
+function CollectionModeField({
+  mode,
+}: {
+  mode: Pick<
+    StudyCollectionFieldsProps,
+    'originalChronicle' | 'collectionPreset' | 'modeLocked' | 'onOriginalChronicleChange' | 'lostToOriginalChronicle'
+  >;
+}) {
+  const { t } = useTranslator();
+  const id = useId();
+  const [confirming, setConfirming] = useState(false);
+  const lost = mode.lostToOriginalChronicle;
+  const change = (on: boolean) => {
+    if (on && lost.length > 0) setConfirming(true);
+    else mode.onOriginalChronicleChange(on);
+  };
+  return (
+    <div className="space-y-2 rounded-md border border-border/60 bg-card px-3 py-3 sm:px-4" data-collection-mode>
+      <p className="text-sm font-semibold">{t('study_form.collection_mode_legend')}</p>
+      <label className="flex items-center gap-2 text-sm" htmlFor={id}>
+        <input
+          checked={mode.originalChronicle}
+          className="h-4 w-4"
+          disabled={mode.modeLocked}
+          id={id}
+          name="original-chronicle"
+          onChange={(event) => change(event.target.checked)}
+          type="checkbox"
+        />
+        {t('study_form.original_chronicle')}
+      </label>
+      <p className="text-xs leading-5 text-muted-foreground">{t('study_form.original_chronicle_hint')}</p>
+      <p className="text-xs text-muted-foreground">
+        {t('study_form.preset_started', {
+          preset: t(mode.collectionPreset === 'ORIGINAL_CHRONICLE' ? 'wizard.preset_original' : 'wizard.preset_eight'),
+        })}
+      </p>
+      {mode.modeLocked && (
+        <p className="text-xs font-medium text-muted-foreground">{t('study_form.locked_at_enrollment')}</p>
+      )}
+      <AsyncConfirmDialog
+        allowed
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          mode.onOriginalChronicleChange(true);
+          return Promise.resolve();
+        }}
+        title={t('study_form.original_confirm_title')}
+        description={t('study_form.original_confirm_body', {
+          types: joinList(lost.map((source) => sourceDisplayName(t, source.value))),
+        })}
+        confirmLabel={t('study_form.original_confirm')}
+        pendingLabel={t('common.loading')}
+        failureMessage={t('common.operation_failed')}
+        destructive
+      />
+    </div>
+  );
+}
+
+/** The study's App Usage Survey version: Daily (who used each app) or Hourly (step by step, by hour). */
+type AppUsageSurveyChoice = {
+  appUsageFrequency: AppUsageFrequency;
+  onAppUsageFrequencyChange: (frequency: AppUsageFrequency) => void;
+  /** Survey frequency is fixed at the first enrollment. */
+  appUsageFrequencyLocked?: boolean;
+};
+
+/**
+ * The server asks the App Usage Survey only for shared devices, i.e. while Android User Identification is on
+ * (ParticipantCollectionGate.surveyEnrollment), so its Daily/Hourly choice lives in that source and shows only while
+ * the source is on. Upstream chose the version in the study settings (AppUsageFreqTypes, DAILY by default).
+ */
+function AppUsageFrequencyField({
+  appUsageFrequency,
+  onAppUsageFrequencyChange,
+  appUsageFrequencyLocked = false,
+}: AppUsageSurveyChoice) {
+  const { t } = useTranslator();
+  const id = useId();
+  return (
+    <div className="space-y-1.5 border-t border-border/40 pt-3">
+      <Label variant="muted" htmlFor={id}>
+        {t('study_form.app_usage_frequency')}
+      </Label>
+      <select
+        aria-describedby={`${id}-hint`}
+        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        disabled={appUsageFrequencyLocked}
+        id={id}
+        name="app-usage-frequency"
+        onChange={(event) => onAppUsageFrequencyChange(event.target.value as AppUsageFrequency)}
+        value={appUsageFrequency}
+      >
+        {APP_USAGE_FREQUENCIES.map((frequency) => (
+          <option key={frequency} value={frequency}>
+            {t(`study_form.app_usage_frequency_${frequency}`)}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs leading-5 text-muted-foreground" id={`${id}-hint`}>
+        {t('study_form.app_usage_frequency_hint')}
+      </p>
+      {appUsageFrequencyLocked && (
+        <p className="text-xs font-medium text-muted-foreground">{t('study_form.locked_at_enrollment')}</p>
+      )}
     </div>
   );
 }
@@ -548,10 +725,12 @@ function AndroidSourceRow({
   source,
   draft,
   onChange,
+  survey,
 }: {
   source: AndroidSourceDescriptor;
   draft: AndroidSourceDraft;
   onChange: (draft: AndroidSourceDraft) => void;
+  survey: AppUsageSurveyChoice;
 }) {
   return (
     <SourceRow source={source} draft={draft} onChange={(next) => onChange(next)}>
@@ -559,6 +738,7 @@ function AndroidSourceRow({
         const Control = ANDROID_OPTION_CONTROLS[option];
         return <Control key={option} source={source} draft={draft} onChange={onChange} />;
       })}
+      {source.value === ANDROID_COLLECTION_SOURCE.USER_IDENTIFICATION && <AppUsageFrequencyField {...survey} />}
     </SourceRow>
   );
 }
@@ -647,14 +827,43 @@ function PlatformSection<D extends CollectionSourceDescriptor>({
   );
 }
 
-type StudyCollectionFieldsProps = {
+type StudyCollectionFieldsProps = AppUsageSurveyChoice & {
   sources: SourceDrafts;
   onChange: SourceDraftChange;
+  originalChronicle: boolean;
+  collectionPreset: CollectionPreset;
+  /** The Collection Mode is fixed at the first enrollment. */
+  modeLocked: boolean;
+  onOriginalChronicleChange: (on: boolean) => void;
+  /** The sources turning the switch on would turn off now (named in its confirmation). */
+  lostToOriginalChronicle: readonly CollectionSourceDescriptor[];
 };
 
-export function StudyCollectionFields({ sources, onChange }: StudyCollectionFieldsProps) {
+export function StudyCollectionFields({
+  sources,
+  onChange,
+  appUsageFrequency,
+  onAppUsageFrequencyChange,
+  appUsageFrequencyLocked,
+  ...mode
+}: StudyCollectionFieldsProps) {
+  const survey = {
+    appUsageFrequency,
+    onAppUsageFrequencyChange,
+    appUsageFrequencyLocked: appUsageFrequencyLocked === true,
+  };
   const { t } = useTranslator();
-  const on = (source: CollectionSourceDescriptor, draft: SourceDraft) => source.alwaysOn || draft.mode !== 'disabled';
+  const [pending, setPending] = useState<PendingLowering | null>(null);
+  const modeChanges = useMemo<ModeChanges>(
+    () => ({
+      originalChronicle: mode.originalChronicle,
+      request: (source, from, to, apply) => {
+        if (lowersSourceMode(from, to)) setPending({ source, to, apply });
+        else apply();
+      },
+    }),
+    [mode.originalChronicle],
+  );
   return (
     <fieldset className="min-w-0 space-y-4 rounded-lg sm:border sm:border-border sm:p-5">
       <legend className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
@@ -662,32 +871,37 @@ export function StudyCollectionFields({ sources, onChange }: StudyCollectionFiel
       </legend>
       {/* The per-mode meanings are on each control's own tooltip. */}
       <FieldHint>{t('study_form.sources_hint')}</FieldHint>
-      <PlatformSection
-        platform="android"
-        sources={OFFERED_ANDROID_SOURCES}
-        enabled={(source) => on(source, sources.android[source.value])}
-        renderRow={(source) => (
-          <AndroidSourceRow
-            key={source.value}
-            source={source}
-            draft={sources.android[source.value]}
-            onChange={(draft) => onChange({ platform: 'android', source: source.value, draft })}
-          />
-        )}
-      />
-      <PlatformSection
-        platform="ios"
-        sources={OFFERED_IOS_SOURCES}
-        enabled={(source) => on(source, sources.ios[source.value])}
-        renderRow={(source) => (
-          <IosSourceRow
-            key={source.value}
-            source={source}
-            draft={sources.ios[source.value]}
-            onChange={(draft) => onChange({ platform: 'ios', source: source.value, draft })}
-          />
-        )}
-      />
+      <CollectionModeField mode={mode} />
+      <LowerSourceConfirmation pending={pending} onClose={() => setPending(null)} />
+      <ModeChangeContext.Provider value={modeChanges}>
+        <PlatformSection
+          platform="android"
+          sources={OFFERED_ANDROID_SOURCES}
+          enabled={(source) => sourceEnabledInForm(sources.android[source.value])}
+          renderRow={(source) => (
+            <AndroidSourceRow
+              key={source.value}
+              source={source}
+              draft={sources.android[source.value]}
+              onChange={(draft) => onChange({ platform: 'android', source: source.value, draft })}
+              survey={survey}
+            />
+          )}
+        />
+        <PlatformSection
+          platform="ios"
+          sources={OFFERED_IOS_SOURCES}
+          enabled={(source) => sourceEnabledInForm(sources.ios[source.value])}
+          renderRow={(source) => (
+            <IosSourceRow
+              key={source.value}
+              source={source}
+              draft={sources.ios[source.value]}
+              onChange={(draft) => onChange({ platform: 'ios', source: source.value, draft })}
+            />
+          )}
+        />
+      </ModeChangeContext.Provider>
     </fieldset>
   );
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
+import type { AppUsageFrequency } from '@/generated/chronicle-contracts';
 import {
   type CollectionPlatform,
   type CollectionSourceDescriptor,
@@ -9,8 +10,8 @@ import {
 } from '@/lib/study-constants';
 import { buildDataCollectionSetting, sourceDraftsFromSetting } from '@/lib/study-form-helpers';
 import type { SourceDrafts, StudyFormData } from '@/lib/study-form-model';
+import { clickAndSettle } from '@/test/creation-wizard';
 import { sourceDraftsWith } from '@/test/source-drafts';
-
 import { StudyCollectionFields } from './collection-fields';
 
 afterEach(cleanup);
@@ -20,8 +21,16 @@ const SECTIONS = { android: OFFERED_ANDROID_SOURCES, ios: OFFERED_IOS_SOURCES } 
 /** The form as the dialog holds it: the change callback writes the draft into its own platform section. */
 function Harness({ initial, onState }: { initial: SourceDrafts; onState?: (sources: SourceDrafts) => void }) {
   const [sources, setSources] = useState(initial);
+  const [appUsageFrequency, setAppUsageFrequency] = useState<AppUsageFrequency>('DAILY');
   return (
     <StudyCollectionFields
+      appUsageFrequency={appUsageFrequency}
+      onAppUsageFrequencyChange={setAppUsageFrequency}
+      originalChronicle={false}
+      collectionPreset="EIGHT_TYPES"
+      modeLocked={false}
+      onOriginalChronicleChange={() => undefined}
+      lostToOriginalChronicle={[]}
       sources={sources}
       onChange={(change) =>
         setSources((current) => {
@@ -57,9 +66,9 @@ describe('StudyCollectionFields', () => {
     const sections = [...container.querySelectorAll('section[data-collection-platform]')];
     expect(sections.map((element) => element.getAttribute('data-collection-platform'))).toEqual(['android', 'ios']);
     expect(within(section(container, 'android')).getByRole('heading', { level: 3 }).textContent).toBe(
-      'Android sources',
+      'Android Sources',
     );
-    expect(within(section(container, 'ios')).getByRole('heading', { level: 3 }).textContent).toBe('iOS sources');
+    expect(within(section(container, 'ios')).getByRole('heading', { level: 3 }).textContent).toBe('iOS Sources');
   });
 
   test('offers each source only in the section of its own platform', () => {
@@ -73,17 +82,13 @@ describe('StudyCollectionFields', () => {
     }
   });
 
-  test('offers Required only where the source can be required, and no switch for the always-on source', () => {
+  test('offers Required only where the source can be required', () => {
     const { container } = render(<Harness initial={sourceDraftsFromSetting()} />);
     for (const source of [...OFFERED_ANDROID_SOURCES, ...OFFERED_IOS_SOURCES]) {
       const radios = [...row(container, source).querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
         (radio) => radio.value,
       );
-      if (source.alwaysOn) expect(radios).toEqual([]);
-      else
-        expect(radios).toEqual(
-          source.requiredAllowed ? ['required', 'optional', 'disabled'] : ['optional', 'disabled'],
-        );
+      expect(radios).toEqual(source.requiredAllowed ? ['required', 'optional', 'disabled'] : ['optional', 'disabled']);
     }
   });
 
@@ -146,7 +151,7 @@ describe('StudyCollectionFields', () => {
       container,
       OFFERED_IOS_SOURCES.find((source) => source.value === 'ios_screen_state') as CollectionSourceDescriptor,
     );
-    const keepRunning = within(screenState).getByRole('checkbox', { name: 'Keep running with location' });
+    const keepRunning = within(screenState).getByRole('checkbox', { name: 'Keep Running with Location' });
     expect((keepRunning as HTMLInputElement).checked).toBe(true);
     expect(screenState.textContent).toContain('none is stored or uploaded');
     // An option never appears on a source of the other platform.
@@ -154,7 +159,7 @@ describe('StudyCollectionFields', () => {
     expect(section(container, 'android').querySelector('input[name$="-binSeconds"]')).toBeNull();
   });
 
-  test('a choice in either section round-trips through the write path into that section only', () => {
+  test('a choice in either section round-trips through the write path into that section only', async () => {
     let latest: SourceDrafts = sourceDraftsFromSetting();
     const { container } = render(<Harness initial={latest} onState={(sources) => (latest = sources)} />);
     const choose = (id: string, mode: string) => {
@@ -166,6 +171,12 @@ describe('StudyCollectionFields', () => {
     choose('ios_screen_time', 'required');
     choose('ios_sound_classification', 'optional');
     choose('android_battery', 'disabled');
+    // Turning a type off asks first.
+    expect(latest.android.android_battery.mode).toBe('optional');
+    await clickAndSettle(
+      within(screen.getByRole('dialog', { name: 'Change Battery?' })).getByRole('button', { name: 'Change' }),
+    );
+    expect(latest.android.android_battery.mode).toBe('disabled');
     expect(latest.android.android_usage_events.mode).toBe('required');
     expect(latest.ios.ios_screen_time.mode).toBe('required');
     expect(latest.ios.ios_sound_classification.mode).toBe('optional');

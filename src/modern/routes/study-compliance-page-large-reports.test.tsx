@@ -19,6 +19,8 @@ const realStudyOperationsApi = await import('@/state/study-operations-api');
 await mock.module('@/state/study-operations-api', () => ({
   ...realStudyOperationsApi,
   useGetParticipantAlertsQuery: () => ({ error: { status: 404 } }),
+  useGetComplianceCountsQuery: () => ({ currentData: undefined }),
+  useGetUploadRefusalsQuery: () => ({ data: undefined }),
   useGetComplianceViolationsQuery: () => ({
     currentData: complianceMap,
     error: undefined,

@@ -21,7 +21,9 @@ import {
   COLLECTION_DEFAULT_SENSOR_DUTY_PERIOD_SECONDS,
   COLLECTION_DEFAULT_SENSOR_RATE_HZ,
   type CollectionPlatform,
+  type CollectionPreset,
   type CollectionPrivacyClass,
+  type CollectionSourceContract,
   HEALTH_CONNECT_RECORD_TYPES as HEALTH_CONNECT_RECORD_TYPE_IDS,
   type HealthConnectRecordType,
   INTERVAL_GATED_ANDROID_COLLECTION_SOURCES,
@@ -49,12 +51,12 @@ const OFFERED_STUDY_FEATURES = [
 export type StudyModule = (typeof OFFERED_STUDY_FEATURES)[number];
 
 // Web-owned labels for the offered study features (exhaustive by construction).
-// "Data collection", not "Android data collection": the DataCollection setting has an
+// "Data Collection", not "Android Data Collection": the DataCollection setting has an
 // android section and an ios section.
 const STUDY_FEATURE_LABELS: Record<StudyModule, string> = {
-  CHRONICLE_DATA_COLLECTION: 'Data collection',
-  CHRONICLE_SURVEYS: 'Custom surveys',
-  TIME_USE_DIARY: 'Time use diary',
+  CHRONICLE_DATA_COLLECTION: 'Data Collection',
+  CHRONICLE_SURVEYS: 'Custom Surveys',
+  TIME_USE_DIARY: 'Time Use Diary',
 };
 
 export const STUDY_FEATURES: ReadonlyArray<{ label: string; value: StudyModule }> = OFFERED_STUDY_FEATURES.map(
@@ -66,18 +68,18 @@ export const STUDY_FEATURES: ReadonlyArray<{ label: string; value: StudyModule }
 const HEALTH_CONNECT_RECORD_TYPE_LABELS: Record<HealthConnectRecordType, string> = {
   steps: 'Steps',
   distance: 'Distance',
-  heart_rate: 'Heart rate',
-  total_calories_burned: 'Total calories burned',
-  active_calories_burned: 'Active calories burned',
-  floors_climbed: 'Floors climbed',
-  resting_heart_rate: 'Resting heart rate',
-  oxygen_saturation: 'Oxygen saturation',
-  respiratory_rate: 'Respiratory rate',
-  sleep: 'Sleep sessions and stages',
-  exercise: 'Exercise sessions',
-  heart_rate_variability: 'Heart-rate variability',
-  body_temperature: 'Body temperature',
-  skin_temperature: 'Skin temperature',
+  heart_rate: 'Heart Rate',
+  total_calories_burned: 'Total Calories Burned',
+  active_calories_burned: 'Active Calories Burned',
+  floors_climbed: 'Floors Climbed',
+  resting_heart_rate: 'Resting Heart Rate',
+  oxygen_saturation: 'Oxygen Saturation',
+  respiratory_rate: 'Respiratory Rate',
+  sleep: 'Sleep Sessions and Stages',
+  exercise: 'Exercise Sessions',
+  heart_rate_variability: 'Heart-Rate Variability',
+  body_temperature: 'Body Temperature',
+  skin_temperature: 'Skin Temperature',
 };
 
 export type { HealthConnectRecordType };
@@ -127,7 +129,7 @@ export const PUBLIC_BUILDS = { android: 'open', ios: 'app_store' } as const sati
 export const COLLECTION_SOURCE_GROUP_ORDER = [
   'Usage & Behavior',
   'Audio',
-  'Device State',
+  'System & Device',
   'Health',
   'Diagnostics & Capability',
   'Hardware Sensors',
@@ -136,354 +138,258 @@ export type CollectionSourceGroup = (typeof COLLECTION_SOURCE_GROUP_ORDER)[numbe
 
 type SourcePresentation = {
   readonly value: CollectionSourceId;
-  /** The source's name. */
-  readonly label: string;
-  /** What one row records, in plain words. */
-  readonly records: string;
   /** The platform feature it reads, in plain words (the exact API is the contract's `api`). */
   readonly feature: string;
   /** What the participant grants, in plain words; null when the contract's permission is None. */
   readonly permission: string | null;
   readonly group: CollectionSourceGroup;
-  /**
-   * An operational source the study cannot switch off: the Google Play and Amazon apps refuse to enroll a study
-   * that does not disclose it, and the server rejects the write too. Rendered as "Always on" in the form.
-   */
-  readonly alwaysOn?: true;
 };
 
-const USAGE_ACCESS = 'Usage access, turned on in Android settings';
+const USAGE_ACCESS = 'Usage Access, turned on in Android settings';
 const NOTIFICATION_ACCESS = 'Notification access for Chronicle, turned on in Android settings';
 const ANDROID_USAGE_HISTORY = 'Android app usage history';
 const ANDROID_HARDWARE_SENSOR = 'Android hardware sensor';
 const PHYSICAL_ACTIVITY = 'Physical activity';
 const MOTION_AND_FITNESS = 'Motion & Fitness';
 
-// Web-owned presentation for each active source of each platform: name, what one row records, the platform
-// feature in plain words, the permission in plain words and the form group. Canonical facts (platform, API,
-// builds, options, defaults, privacy class, export type) are joined in from the generated contract below and
-// never hand-written here. Order does not matter: sources render in the generated contract order.
+// Web-owned presentation for each active source of each platform: the platform feature in plain words, the
+// permission in plain words and the form group. The name and what one row records (English and Spanish) are the
+// generated contract's `label`, `description`, `labelEs` and `descriptionEs`, joined in below with the other
+// canonical facts (platform, API, builds, options, defaults, privacy class, export type); none is hand-written here.
+// Order does not matter: sources render in the generated contract order.
 const COLLECTION_SOURCE_PRESENTATION = [
   {
     value: ANDROID_COLLECTION_SOURCE.USAGE_EVENTS,
-    label: 'App usage events',
-    records:
-      'Each app moving to or from the foreground, and each screen on, screen off, lock and unlock, with its time.',
     feature: ANDROID_USAGE_HISTORY,
     permission: USAGE_ACCESS,
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.USAGE_EVENTS_ACTIVITY_CLASS,
-    label: 'In-app screen names',
-    records: 'The name of the screen open inside the app, added to each app usage event. Never the text on the screen.',
+    feature: ANDROID_USAGE_HISTORY,
+    permission: USAGE_ACCESS,
+    group: 'Usage & Behavior',
+  },
+  {
+    value: ANDROID_COLLECTION_SOURCE.NOTIFICATIONS,
     feature: ANDROID_USAGE_HISTORY,
     permission: USAGE_ACCESS,
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.DEVICE_LIFECYCLE,
-    label: 'Device lifecycle',
-    records:
-      'Charger connected or disconnected, battery low or okay, low memory, battery saver on or off, and network connected or disconnected, plus a snapshot of these at startup, app open and each sync.',
-    feature: 'Android system events for power, battery, memory and network',
-    permission: null,
-    group: 'Device State',
+    feature: 'Android usage history, system broadcasts and memory status',
+    permission: USAGE_ACCESS,
+    group: 'System & Device',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.USER_IDENTIFICATION,
-    label: 'User identification',
-    records:
-      'Who is using the phone, answered by the participant on a prompt after each unlock. The answer labels the app usage that follows.',
     feature: 'A Chronicle notification after each unlock',
     permission: 'Notifications',
     group: 'Diagnostics & Capability',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.UPLOAD_DIAGNOSTICS,
-    label: 'Upload diagnostics',
-    records: 'Daily counts of upload, queue and capture problems, and why the app last stopped. No participant data.',
-    feature: 'Android app exit history and Chronicle’s own upload counts',
-    permission: null,
-    group: 'Diagnostics & Capability',
-    alwaysOn: true,
-  },
-  {
-    value: ANDROID_COLLECTION_SOURCE.SENSOR_AVAILABILITY,
-    label: 'Sensor availability',
-    records: 'Which sensors the phone has, plus its screen size, pixel density and rotation.',
-    feature: 'Android sensor and display information',
+    feature: 'Android app exit history, usage-history reads and Chronicle’s own upload counts',
     permission: null,
     group: 'Diagnostics & Capability',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.QUESTIONNAIRE,
-    label: 'Questionnaire reminders',
-    records:
-      'No data rows. Reminders that open the study’s questionnaire; the answers are saved by the questionnaire form.',
     feature: 'Android alarms and notifications',
     permission: 'Notifications',
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.BATTERY,
-    label: 'Battery',
-    records:
-      'Battery level, charging status, charger type, health, temperature and voltage, once per collection interval.',
     feature: 'Android battery status',
     permission: null,
-    group: 'Device State',
+    group: 'System & Device',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_ACCELEROMETER,
-    label: 'Accelerometer',
-    records: 'Device motion and acceleration along 3 axes.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_GYROSCOPE,
-    label: 'Gyroscope',
-    records: 'Rotation and angular velocity.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_MAGNETOMETER,
-    label: 'Magnetometer',
-    records: 'Magnetic field and compass heading.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_GRAVITY,
-    label: 'Gravity sensor',
-    records: 'The direction and magnitude of gravity.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_LINEAR_ACCELERATION,
-    label: 'Linear acceleration',
-    records: 'Acceleration with gravity removed.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_ROTATION_VECTOR,
-    label: 'Rotation vector',
-    records: 'The device’s orientation in space.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_STEP_COUNTER,
-    label: 'Step counter',
-    records: 'The number of steps taken.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: PHYSICAL_ACTIVITY,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_LIGHT,
-    label: 'Light sensor',
-    records: 'The ambient light level around the device.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_PROXIMITY,
-    label: 'Proximity sensor',
-    records: 'Whether something is near the screen.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_SIGNIFICANT_MOTION,
-    label: 'Significant motion',
-    records: 'When the device undergoes significant motion.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_TILT_DETECTOR,
-    label: 'Tilt detector',
-    records: 'When the device is tilted.',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SENSOR_SCREEN_ORIENTATION,
-    label: 'Screen orientation',
-    records: 'The screen orientation (portrait or landscape).',
     feature: ANDROID_HARDWARE_SENSOR,
     permission: null,
     group: 'Hardware Sensors',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.ACCESSIBILITY_INTERACTION,
-    label: 'Interaction events',
-    records:
-      'Taps, long presses, scrolls, focus and selection: the element’s role, its position on the screen and the app. Never any text.',
     feature: 'Chronicle’s accessibility service',
     permission: 'Accessibility access for Chronicle, turned on in Android settings',
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.AUDIO_ACTIVITY,
-    label: 'Audio status',
-    records:
-      'Which app plays audio, the playback state, the output (such as headphones), the volume and calls. Never the microphone.',
     feature: 'Android audio and media session status',
     permission: NOTIFICATION_ACCESS,
     group: 'Audio',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.AUDIO_CONTENT,
-    label: 'Audio metadata',
-    records: 'Title, artist, album and length of the media the participant plays. Never the audio itself.',
     feature: 'Android active media sessions',
     permission: NOTIFICATION_ACCESS,
     group: 'Audio',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.NOTIFICATION_ACTIVITY,
-    label: 'Notification activity',
-    records:
-      'Each notification posted or removed: the app, its category, its importance and whether it is ongoing. Never its text or title.',
     feature: 'Chronicle’s notification listener',
     permission: NOTIFICATION_ACCESS,
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.SLEEP_SEGMENTS,
-    label: 'Sleep',
-    records: 'Sleep periods, and how confident the phone is about each sleep reading.',
     feature: 'Google Play services sleep detection',
     permission: PHYSICAL_ACTIVITY,
     group: 'Health',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.ACTIVITY_RECOGNITION,
-    label: 'Activity recognition',
-    records: 'The start and end of being still, walking, running, on foot, cycling or in a vehicle.',
     feature: 'Google Play services activity detection',
     permission: PHYSICAL_ACTIVITY,
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.HEALTH_CONNECT,
-    label: 'Health Connect',
-    records:
-      'Health Connect records of the types selected below, written there by the participant’s own apps and devices. Nothing is written back.',
     feature: 'Android Health Connect',
     permission: 'Health Connect read access for each selected record type, and reading in the background',
     group: 'Health',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.CONNECTIVITY,
-    label: 'Connectivity',
-    records:
-      'The network type (Wi-Fi or mobile) and whether it is metered and working, once per collection interval. No network names or addresses.',
     feature: 'Android network status',
     permission: null,
-    group: 'Device State',
+    group: 'System & Device',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.APP_NETWORK_USAGE,
-    label: 'App network usage',
-    records:
-      'Bytes each app sent and received over Wi-Fi and mobile data, per collection interval. Never contents or destinations.',
     feature: 'Android network usage statistics',
     permission: USAGE_ACCESS,
     group: 'Usage & Behavior',
   },
   {
     value: ANDROID_COLLECTION_SOURCE.DEVICE_SETTINGS,
-    label: 'Device settings',
-    records:
-      'Display, sound, Do Not Disturb, power, temperature, accessibility, location switch and storage settings, once per collection interval.',
-    feature: 'Android system settings',
+    feature: 'Android system settings, read only',
     permission: null,
-    group: 'Device State',
+    group: 'System & Device',
   },
   {
     value: IOS_COLLECTION_SOURCE.SCREEN_TIME,
-    label: 'Screen Time',
-    records: 'Hourly Screen Time for each app, website, category and the whole phone.',
     feature: 'Apple Screen Time',
     permission: 'Screen Time access',
     group: 'Usage & Behavior',
   },
   {
     value: IOS_COLLECTION_SOURCE.SCREEN_STATE,
-    label: 'Screen and lock state',
-    records:
-      'Each time the display turns on or off and the phone locks or unlocks, plus rows marking when monitoring started and stopped.',
     feature: 'iOS lock and display notifications',
     permission: 'Location: Always, asked only while “Keep running with location” is on',
-    group: 'Device State',
+    group: 'System & Device',
   },
   {
     value: IOS_COLLECTION_SOURCE.MOTION_ACTIVITY,
-    label: 'Motion activity',
-    records:
-      'Periods of being stationary, walking, running, in a vehicle or cycling, with confidence, from the phone’s last 7 days.',
     feature: 'Apple Core Motion activity history',
     permission: MOTION_AND_FITNESS,
     group: 'Usage & Behavior',
   },
   {
     value: IOS_COLLECTION_SOURCE.PEDOMETER,
-    label: 'Pedometer',
-    records: 'Steps, distance, floors climbed and pace for each time bin.',
     feature: 'Apple Core Motion pedometer',
     permission: MOTION_AND_FITNESS,
     group: 'Hardware Sensors',
   },
   {
     value: IOS_COLLECTION_SOURCE.BATTERY,
-    label: 'Battery',
-    records: 'Battery level, charging state and Low Power Mode, each time one of them changes.',
     feature: 'iOS battery status',
     permission: null,
-    group: 'Device State',
+    group: 'System & Device',
   },
   {
     value: IOS_COLLECTION_SOURCE.NETWORK_PATH,
-    label: 'Network path',
-    records:
-      'Whether the phone is online, which connections it uses (Wi-Fi, cellular, wired) and whether the connection is expensive or constrained, each time this changes.',
     feature: 'Apple network path monitor',
     permission: null,
-    group: 'Device State',
+    group: 'System & Device',
   },
   {
     value: IOS_COLLECTION_SOURCE.SOUND_CLASSIFICATION,
-    label: 'Sound classification',
-    records:
-      'Labels for the kinds of sound heard (such as speech, music or traffic), with confidence, for short microphone windows. No audio is kept.',
     feature: 'Apple Sound Analysis, on the phone',
     permission: 'Microphone; the sound is classified on the phone and never kept',
     group: 'Audio',
   },
   {
     value: IOS_COLLECTION_SOURCE.USER_IDENTIFICATION,
-    label: 'User identification',
-    records:
-      'Who is using the phone, answered by the participant on an in-app prompt after a set amount of use, from a Shortcuts action, or when they choose.',
     feature: 'A Chronicle prompt',
     permission: 'Notifications, and Screen Time access for the usage trigger',
+    group: 'Diagnostics & Capability',
+  },
+  {
+    value: IOS_COLLECTION_SOURCE.CHRONICLE_DIAGNOSTICS,
+    feature: 'MetricKit app exits, Screen Time reads and Chronicle’s own upload counts',
+    permission: null,
     group: 'Diagnostics & Capability',
   },
 ] as const satisfies ReadonlyArray<SourcePresentation>;
@@ -497,19 +403,19 @@ export type _EveryActiveSourceHasPresentation = AssertNever<Exclude<CollectionSo
 
 // Web-owned labels for every generated privacy class (exhaustive over the contract's union).
 const PRIVACY_CLASS_LABELS: Record<CollectionPrivacyClass, string> = {
-  BEHAVIORAL_METADATA: 'Behavioral metadata',
-  DEVICE_STATE_METADATA: 'Device-state metadata',
-  PHYSICAL_TELEMETRY: 'Physical telemetry',
-  LOCAL_PARTICIPANT_LABEL: 'Local participant label',
-  OPERATIONAL_DIAGNOSTICS: 'Operational diagnostics',
-  DEVICE_CAPABILITY: 'Device capability',
-  MEDIA_CONTENT: 'Media content',
-  INTERACTION_METADATA: 'Interaction metadata',
-  GAZE_TELEMETRY: 'Gaze telemetry',
-  SCREEN_CONTENT: 'Screen content',
-  PRECISE_LOCATION: 'Precise location',
-  HEALTH_METRICS: 'Health metrics',
-  COMMUNICATION_METADATA: 'Communication metadata',
+  BEHAVIORAL_METADATA: 'Behavioral Metadata',
+  DEVICE_STATE_METADATA: 'Device-State Metadata',
+  PHYSICAL_TELEMETRY: 'Physical Telemetry',
+  LOCAL_PARTICIPANT_LABEL: 'Local Participant Label',
+  OPERATIONAL_DIAGNOSTICS: 'Operational Diagnostics',
+  DEVICE_CAPABILITY: 'Device Capability',
+  MEDIA_CONTENT: 'Media Content',
+  INTERACTION_METADATA: 'Interaction Metadata',
+  GAZE_TELEMETRY: 'Gaze Telemetry',
+  SCREEN_CONTENT: 'Screen Content',
+  PRECISE_LOCATION: 'Precise Location',
+  HEALTH_METRICS: 'Health Metrics',
+  COMMUNICATION_METADATA: 'Communication Metadata',
 };
 
 /** A privacy class's English label: the catalog source a language table overrides. */
@@ -517,8 +423,14 @@ export function privacyClassLabel(privacyClass: CollectionPrivacyClass): string 
   return PRIVACY_CLASS_LABELS[privacyClass];
 }
 
-type SourceDescriptorBase = Omit<SourcePresentation, 'value' | 'alwaysOn'> & {
-  readonly alwaysOn: boolean;
+type SourceDescriptorBase = Omit<SourcePresentation, 'value'> & {
+  /** The source's name (generated contract `label`). */
+  readonly label: string;
+  /** What one row records, in plain words (generated contract `description`). */
+  readonly records: string;
+  /** The Spanish name and description (generated contract `labelEs`, `descriptionEs`), mirrored with English. */
+  readonly labelEs: string;
+  readonly recordsEs: string;
   /** The exact platform API, from the ontology. */
   readonly api: string;
   readonly consentGated: boolean;
@@ -535,6 +447,8 @@ type SourceDescriptorBase = Omit<SourcePresentation, 'value' | 'alwaysOn'> & {
   readonly requiredAllowed: boolean;
   /** Whether the platform's public build (PUBLIC_BUILDS) collects it. */
   readonly publicBuild: boolean;
+  /** The collection presets that turn the source on (generated contract `presets`). */
+  readonly presets: readonly CollectionPreset[];
 };
 
 export type AndroidSourceDescriptor = SourceDescriptorBase & {
@@ -565,13 +479,22 @@ const PRESENTATION_BY_SOURCE = new Map<string, SourcePresentation>(
 function presentationOf(id: CollectionSourceId) {
   const presentation = PRESENTATION_BY_SOURCE.get(id);
   if (!presentation) throw new Error(`[study-constants] no presentation for collection source '${id}'`);
-  const { alwaysOn, value: _value, ...rest } = presentation;
-  return { ...rest, alwaysOn: alwaysOn ?? false };
+  const { value: _value, ...rest } = presentation;
+  return rest;
+}
+
+function contractText(contract: ActiveAndroidContract | ActiveIosContract) {
+  const id: string = contract.id;
+  const { label, labelEs, description, descriptionEs } = contract as CollectionSourceContract<string>;
+  if (!label || !labelEs || !description || !descriptionEs)
+    throw new Error(`[study-constants] the generated contract gives no label or description for '${id}'`);
+  return { label, labelEs, records: description, recordsEs: descriptionEs };
 }
 
 function descriptorBase(contract: ActiveAndroidContract | ActiveIosContract, publicBuild: boolean) {
   return {
     ...presentationOf(contract.id),
+    ...contractText(contract),
     api: contract.api,
     consentGated: contract.consentGated,
     defaultEnabled: contract.defaultEnabled,
@@ -580,6 +503,7 @@ function descriptorBase(contract: ActiveAndroidContract | ActiveIosContract, pub
     privacyClass: contract.privacyClass,
     requiredAllowed: contract.consentGated,
     publicBuild,
+    presets: contract.presets,
   };
 }
 
@@ -724,62 +648,71 @@ export const STUDY_SETTING_CLASSES = {
   TimeUseDiary: 'com.openlattice.chronicle.timeusediary.TimeUseDiarySettings',
   DataCollection: 'com.openlattice.chronicle.collection.CollectionSettings',
   ParticipantPolicy: 'com.openlattice.chronicle.study.StudyParticipantPolicy',
+  CollectionMode: 'com.openlattice.chronicle.study.CollectionModeSetting',
+  SilenceForm: 'com.openlattice.chronicle.study.SilenceFormSetting',
 } as const;
 
 // Android diagnostics module families, in the phone's Uploads-screen wording
 // (uploads_issue_family_*), for the participants page filter.
 export const ANDROID_DIAGNOSTIC_FAMILIES: ReadonlyArray<{ label: string; value: string }> = [
-  { value: 'USAGE_LIFECYCLE', label: 'Usage/lifecycle' },
+  { value: 'USAGE_LIFECYCLE', label: 'App and Device Usage' },
   { value: 'BATTERY', label: 'Battery' },
-  { value: 'DEVICE_TELEMETRY', label: 'Device telemetry' },
+  { value: 'DEVICE_TELEMETRY', label: 'Device Telemetry' },
   { value: 'SENSOR', label: 'Sensors' },
-  { value: 'APP_RUNTIME', label: 'App runtime' },
+  { value: 'APP_RUNTIME', label: 'App Runtime' },
   { value: 'INTERACTION', label: 'Interaction' },
-  { value: 'AUDIO_ACTIVITY', label: 'Audio activity' },
-  { value: 'AUDIO_CONTENT', label: 'Audio content' },
+  { value: 'AUDIO_ACTIVITY', label: 'Audio Activity' },
+  { value: 'AUDIO_CONTENT', label: 'Audio Content' },
   { value: 'NOTIFICATION', label: 'Notifications' },
   { value: 'SLEEP', label: 'Sleep' },
-  { value: 'ACTIVITY_RECOGNITION', label: 'Activity recognition' },
+  { value: 'ACTIVITY_RECOGNITION', label: 'Activity Recognition' },
   { value: 'HEALTH', label: 'Health' },
-  { value: 'CONNECTIVITY', label: 'Connectivity' },
-  { value: 'APP_NETWORK', label: 'App network usage' },
-  { value: 'DEVICE_SETTINGS', label: 'Device settings' },
-  { value: 'LOCAL_STORE', label: 'Local storage' },
+  { value: 'CONNECTIVITY', label: 'Connection Status' },
+  { value: 'APP_NETWORK', label: 'App Network Usage' },
+  { value: 'DEVICE_SETTINGS', label: 'Settings History' },
+  { value: 'LOCAL_STORE', label: 'Local Storage' },
+  { value: 'SHARED_DEVICE_USE', label: 'Shared Device Use' },
 ];
 
 // Android diagnostics issue codes in the phone's Uploads-screen wording (uploads_issue_*),
 // exhaustive over the generated code list.
 const ANDROID_UPLOAD_ISSUE_LABELS: Record<keyof typeof ANDROID_UPLOAD_ISSUE_CATEGORIES, string> = {
-  DESTINATION_MISSING: 'Destination missing',
-  DESTINATION_IDENTITY_MISMATCH: 'Destination identity mismatch',
-  DESTINATION_SOURCE_DEVICE_MISSING: 'Source device missing',
-  DESTINATION_SETUP_INCOMPLETE: 'Enrollment setup incomplete',
-  DESTINATION_DISABLED: 'Destination disabled',
-  DESTINATION_NONCANONICAL: 'Destination address rejected',
-  DESTINATION_CREDENTIAL_INCOMPLETE: 'Destination credential incomplete',
-  HTTP_SERVER_ERROR: 'Server error',
-  HTTP_CLIENT_ERROR: 'Request rejected',
-  TIMEOUT: 'Connection timed out',
-  DNS_FAILURE: 'Server address unavailable',
-  TLS_FAILURE: 'Secure connection failed',
-  CONNECTION_FAILURE: 'Connection failed',
-  UPLOAD_FAILURE: 'Upload failed',
-  APP_CRASH: 'App crash',
-  APP_CRASH_NATIVE: 'Native app crash',
-  APP_ANR: 'App not responding',
-  SAMPLE_QUARANTINED: 'Sample quarantined',
-  USAGE_HISTORY_EXPIRED: 'Usage coverage unknown',
-  LOCAL_BUFFER_OVERFLOW: 'Local buffer full',
-  LOCAL_REQUEUE_OVERFLOW: 'Local retry buffer full',
-  LOCAL_WRITE_FAILED: 'Local write failed',
-  LOCAL_SHUTDOWN_DROPPED: 'Sample dropped during shutdown',
-  COLLECTION_GATE_DROPPED: 'Collection unavailable',
-  MODULE_POLICY_ERASED: 'Data removed by module policy',
-  DIRECT_BOOT_CAPACITY_DROPPED: 'Before-unlock buffer full',
-  DIRECT_BOOT_CORRUPT_RECORD: 'Before-unlock record unreadable',
-  COLLECTION_PAUSED_STORAGE: 'Collection paused for storage',
-  COLLECTION_ACCESS_MISSING: 'Collection access missing',
-  UNRECOGNIZED_ISSUE: 'Unrecognized issue',
+  DESTINATION_MISSING: 'Destination Missing',
+  DESTINATION_IDENTITY_MISMATCH: 'Destination Identity Mismatch',
+  DESTINATION_SOURCE_DEVICE_MISSING: 'Source Device Missing',
+  DESTINATION_SETUP_INCOMPLETE: 'Enrollment Setup Incomplete',
+  DESTINATION_DISABLED: 'Destination Disabled',
+  DESTINATION_NONCANONICAL: 'Destination Address Rejected',
+  DESTINATION_CREDENTIAL_INCOMPLETE: 'Destination Credential Incomplete',
+  HTTP_SERVER_ERROR: 'Server Error',
+  HTTP_CLIENT_ERROR: 'Request Rejected',
+  TIMEOUT: 'Connection Timed Out',
+  DNS_FAILURE: 'Server Address Unavailable',
+  TLS_FAILURE: 'Secure Connection Failed',
+  CONNECTION_FAILURE: 'Connection Failed',
+  UPLOAD_FAILURE: 'Upload Failed',
+  APP_CRASH: 'App Crash',
+  APP_CRASH_NATIVE: 'Native App Crash',
+  APP_ANR: 'App Not Responding',
+  SAMPLE_QUARANTINED: 'Sample Quarantined',
+  USAGE_HISTORY_EXPIRED: 'Usage Coverage Unknown',
+  LOCAL_BUFFER_OVERFLOW: 'Local Buffer Full',
+  LOCAL_REQUEUE_OVERFLOW: 'Local Retry Buffer Full',
+  LOCAL_WRITE_FAILED: 'Local Write Failed',
+  LOCAL_SHUTDOWN_DROPPED: 'Sample Dropped During Shutdown',
+  COLLECTION_GATE_DROPPED: 'Collection Unavailable',
+  MODULE_POLICY_ERASED: 'Data Removed by Module Policy',
+  DIRECT_BOOT_CAPACITY_DROPPED: 'Before-Unlock Buffer Full',
+  DIRECT_BOOT_CORRUPT_RECORD: 'Before-Unlock Record Unreadable',
+  COLLECTION_PAUSED_STORAGE: 'Collection Paused for Storage',
+  COLLECTION_ACCESS_MISSING: 'Collection Access Missing',
+  PROCESS_EXIT: 'Chronicle Stopped',
+  CHRONICLE_UPDATED: 'Chronicle Updated',
+  USAGE_LOG_READ: 'Usage History Read',
+  CHRONICLE_STANDBY_BUCKET: 'Chronicle Standby Bucket',
+  CHRONICLE_BACKGROUND_RESTRICTION: 'Chronicle Background Restriction',
+  SHARED_DEVICE_PROMPT: 'Shared Device Use Prompt',
+  UNRECOGNIZED_ISSUE: 'Unrecognized Issue',
 };
 
 export const ANDROID_UPLOAD_ISSUES: ReadonlyArray<{ label: string; value: string }> = Object.entries(

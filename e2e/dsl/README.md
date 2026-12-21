@@ -26,7 +26,7 @@ test('my flow', async ({ scenario, providers }) => {
             });
           });
         });
-        const bytes = await study.exportCsv('AndroidUsageEvents', [/* participant ids */]);
+        const bytes = await study.exportCsv('AndroidAppUsage', [/* participant ids */]);
         expect(bytes.length).toBeGreaterThan(0);
       });
     });

@@ -1,17 +1,24 @@
 import { studyFormatter } from '@/lib/format';
 import type { AppUsageAnswer, AppUsageDayApp } from '@/state/study-operations-api';
+import { APP_USAGE_ANSWER } from './app-usage-answers';
 
 /**
- * Pure core for the HOURLY app-usage survey (parity with upstream methodic-labs
- * `HourlyAppUsageSurvey`). The participant marks, per app, the study-zone hours their child used it;
- * every asked hour is answered: `users: ['Target Child']` when marked, else no one (`[]`).
+ * Pure core for the HOURLY app-usage survey (parity with upstream methodic-labs `HourlyAppUsageSurvey`, commit
+ * 92c6b338). The answerer marks the apps only the Study Participant used, the apps they shared, and for each shared
+ * app the study-zone hours the Study Participant used it. Every asked hour is answered: Study Participant when marked,
+ * else Someone Else.
  *
  * All wizard correctness (bucketing, step transitions, submission shape) lives here so it can be
  * unit-tested without rendering — mirroring the TUD feature's pure-core discipline.
  */
 
-/** Upstream stamps every hourly-survey record's `users` with this single literal. */
-export const HOURLY_SURVEY_USER = 'Target Child';
+/** Upstream stamped each of the target's hours with one literal ('Target Child'); the generic answer replaces it. */
+export const HOURLY_SURVEY_USER = APP_USAGE_ANSWER.STUDY_PARTICIPANT;
+/**
+ * The hours the steps show were not the Study Participant's. Upstream left them unsent, so a reopened day asked them
+ * again; the server here counts a day answered only when every hour has an answer, so they are stored as this.
+ */
+export const HOURLY_OTHER_USER = APP_USAGE_ANSWER.SOMEONE_ELSE;
 
 export type HourlyApp = {
   appLabel: string;
@@ -92,6 +99,23 @@ function rangeStartHour(range: string): number {
   return match?.[2] === 'pm' ? base + 12 : base;
 }
 
+/**
+ * The text shown for an hour bucket. English shows the bucket key itself (upstream's "9am - 10am"); another language
+ * shows the hour in its own clock format, e.g. Spanish "10:00 - 11:00", keeping the key's repeated-hour suffix.
+ */
+export function hourRangeLabel(range: string, blockStart: string, timeZone: string, language: string): string {
+  const start = Date.parse(blockStart);
+  if (language.startsWith('en') || Number.isNaN(start)) return range;
+  const options: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', timeZone: timeZone || 'UTC' };
+  try {
+    const format = (at: number) => studyFormatter(language, options, at).format(at);
+    const suffix = range.match(/ \(.+\)$/)?.[0] ?? '';
+    return `${format(start)} - ${format(start + 3_600_000)}${suffix}`;
+  } catch {
+    return range;
+  }
+}
+
 /** Bucket labels for an app, sorted chronologically (upstream sorted lexically — "10am" < "9am" — a bug). */
 export function sortedBucketRanges(app: HourlyApp): string[] {
   return Object.keys(app.buckets).sort((a, b) => rangeStartHour(a) - rangeStartHour(b));
@@ -112,17 +136,31 @@ const HOURLY_STEP_ORDER: readonly HourlyStep[] = [
   'resolveOtherApps',
 ];
 
-/** Next step, or `null` when the current step is terminal (submit). Skips the resolve steps when no app is shared. */
-export function hourlyNextStep(step: HourlyStep, hasSharedApps: boolean): HourlyStep | null {
+/** What the answers so far decide about the next step (upstream's `isFinalStep` inputs). */
+export type HourlyProgress = {
+  /** Every listed app is marked as the Study Participant's alone. */
+  allChildOnly: boolean;
+  /** At least one app is marked as shared. */
+  hasSharedApps: boolean;
+  /** Every hour of every shared app was chosen in the first hours pass. */
+  allSharedHoursChosen: boolean;
+};
+
+/**
+ * Next step, or `null` when the current step is terminal (submit), as upstream `getNextStep`: marking every app as the
+ * Study Participant's ends the survey on its first step, no shared app ends it after the second, and choosing every
+ * shared hour in the first pass leaves no remaining hours to ask.
+ */
+export function hourlyNextStep(step: HourlyStep, progress: HourlyProgress): HourlyStep | null {
   switch (step) {
     case 'intro':
       return 'selectChildApps';
     case 'selectChildApps':
-      return 'selectSharedApps';
+      return progress.allChildOnly ? null : 'selectSharedApps';
     case 'selectSharedApps':
-      return hasSharedApps ? 'resolveSharedApps' : null;
+      return progress.hasSharedApps ? 'resolveSharedApps' : null;
     case 'resolveSharedApps':
-      return 'resolveOtherApps';
+      return progress.allSharedHoursChosen ? null : 'resolveOtherApps';
     case 'resolveOtherApps':
       return null;
   }
@@ -134,8 +172,21 @@ export function hourlyPrevStep(step: HourlyStep): HourlyStep | null {
 }
 
 /** True when "Next" should submit (terminal step, excluding the intro). */
-export function isHourlyFinalStep(step: HourlyStep, hasSharedApps: boolean): boolean {
-  return step !== 'intro' && hourlyNextStep(step, hasSharedApps) === null;
+export function isHourlyFinalStep(step: HourlyStep, progress: HourlyProgress): boolean {
+  return step !== 'intro' && hourlyNextStep(step, progress) === null;
+}
+
+/** Whether `selections` holds every hour of every app in `sharedApps` (false when no app is shared). */
+export function allRangesChosen(
+  grouped: HourlyGrouped,
+  sharedApps: ReadonlySet<string>,
+  selections: Readonly<Record<string, ReadonlySet<string>>>,
+): boolean {
+  const shared = [...sharedApps].filter((pkg) => grouped[pkg]);
+  return (
+    shared.length > 0 &&
+    shared.every((pkg) => Object.keys(grouped[pkg]?.buckets ?? {}).every((range) => selections[pkg]?.has(range)))
+  );
 }
 
 /** Per-app union of two selection maps (used to merge the primary + remaining resolve passes). */
@@ -161,10 +212,10 @@ export function mergeSelections(
 }
 
 /**
- * Build the HOURLY submission: an answer for every asked block, `users: ['Target Child']` for a child-only app and
- * for each selected hour of a shared app, else `[]`. `sharedSelections` is the merged primary+remaining selection.
- * Upstream `createHourlySurveySubmissionData` sent only the child's hours; here every hour is answered, so the day
- * is complete.
+ * Build the HOURLY submission: an answer for every asked block, Study Participant for a participant-only app and for
+ * each selected hour of a shared app, else Someone Else. `sharedSelections` is the merged primary+remaining selection.
+ * Upstream `createHourlySurveySubmissionData` sent only the target's hours; here every hour is answered, so the day
+ * is complete and its reminders stop.
  */
 export function buildHourlySubmission(
   grouped: HourlyGrouped,
@@ -175,7 +226,7 @@ export function buildHourlySubmission(
     Object.entries(app.buckets).map(([range, blockStart]) => ({
       appPackageName: pkg,
       blockStart,
-      users: childOnlyApps.has(pkg) || sharedSelections[pkg]?.has(range) ? [HOURLY_SURVEY_USER] : [],
+      users: [childOnlyApps.has(pkg) || sharedSelections[pkg]?.has(range) ? HOURLY_SURVEY_USER : HOURLY_OTHER_USER],
     })),
   );
 }

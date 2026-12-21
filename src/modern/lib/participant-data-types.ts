@@ -7,12 +7,28 @@ import {
   OFFERED_IOS_SOURCES,
 } from '@/lib/study-constants';
 
-// Shared tables and the survey use download labels. A single-source download uses the source label.
+// Files the server puts together, shared tables and the survey use download labels. A single-source download uses the
+// source label.
 const DOWNLOAD_LABELS: Partial<Record<ParticipantDataType, string>> = {
-  AndroidUsageEvents: 'Android usage events',
-  AndroidSensor: 'Android sensors',
-  AppUsageSurvey: 'App usage survey',
+  AndroidCombinedUsage: 'Combined Usage File',
+  AndroidOriginalChronicleUsage: 'Original Chronicle File',
+  AndroidSensorAvailability: 'Hardware Sensor List',
+  AndroidSensor: 'Hardware Sensors',
+  AppUsageSurvey: 'App Usage Survey',
+  StudyDates: 'Study Dates',
+  EnrolledDevices: 'Enrolled Phones',
+  DeviceSharing: 'Device Sharing Status',
+  ParticipantHistory: 'Participant History',
+  StudyTeamNotes: 'Study Team Notes',
+  ServerAvailability: 'Server Availability',
 };
+
+/** The platform of a download no single source owns, from its name: Android and Ios files belong to that platform. */
+function platformOfName(value: ParticipantDataType): CollectionPlatform | null {
+  if (value.startsWith('Android')) return 'android';
+  if (value.startsWith('Ios')) return 'ios';
+  return null;
+}
 
 export type ParticipantDataTypeOption = {
   label: string;
@@ -37,7 +53,7 @@ function dataTypeOption(value: ParticipantDataType): ParticipantDataTypeOption {
   return {
     label: source?.label ?? DOWNLOAD_LABELS[value] ?? value,
     value,
-    platform: group?.[0]?.platform ?? null,
+    platform: group?.[0]?.platform ?? platformOfName(value),
     source: source?.value ?? null,
   };
 }

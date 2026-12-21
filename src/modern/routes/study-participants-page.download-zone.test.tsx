@@ -110,11 +110,11 @@ test('a download started before the study summary loads uses the study zone, not
     </Provider>,
   );
   try {
-    fireEvent.click(await screen.findByRole('checkbox', { name: `Select participant ${participantId}` }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download data (1)' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: `Select Participant ${participantId}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Data (1)' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Android usage events' }));
-    fireEvent.change(within(dialog).getByLabelText(/^Start date/), { target: { value: '2026-09-07' } });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'App Usage' }));
+    fireEvent.change(within(dialog).getByLabelText(/^Start Date/), { target: { value: '2026-09-07' } });
     const download = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Download' });
 
     expect(download.disabled).toBe(true);
@@ -176,11 +176,11 @@ test('a failed summary refetch blocks cached study exports until retry succeeds'
     </Provider>,
   );
   try {
-    fireEvent.click(await screen.findByRole('checkbox', { name: `Select participant ${participant.participantId}` }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download data (1)' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: `Select Participant ${participant.participantId}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download Data (1)' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Android usage events' }));
-    fireEvent.change(within(dialog).getByLabelText(/^Start date/), { target: { value: '2026-09-07' } });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'App Usage' }));
+    fireEvent.change(within(dialog).getByLabelText(/^Start Date/), { target: { value: '2026-09-07' } });
     const download = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Download' });
     await waitFor(() => expect(download.disabled).toBe(false));
     failStudy = true;
@@ -192,7 +192,7 @@ test('a failed summary refetch blocks cached study exports until retry succeeds'
     fireEvent.click(download);
     expect(downloads).toHaveLength(0);
     failStudy = false;
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try Again' }));
     await waitFor(() => expect(download.disabled).toBe(false));
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Download' }));

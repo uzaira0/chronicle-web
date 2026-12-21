@@ -33,7 +33,7 @@ it.each(['access-code', 'compliance', 'limits'])(
           : store.dispatch(studyOperationsApi.endpoints.getStudyLimits.initiate('study-1'));
     const result = await operation;
     expect(result.error).toMatchObject({ status: 'PARSING_ERROR' });
-    expect(getErrorMessage(result.error, 'Request failed')).toBe(
+    expect(getErrorMessage(result.error, 'Request Failed')).toBe(
       'The server returned an unreadable response. Contact the study team or server operator.',
     );
     store.dispatch(studyOperationsApi.util.resetApiState());
@@ -76,7 +76,7 @@ it.each([
   const store = createApiStore();
   const result = await start(store);
   expect(result.error).toMatchObject({ status: 'FETCH_ERROR' });
-  expect(getErrorMessage(result.error, 'Request failed')).toContain('could not reach the server');
+  expect(getErrorMessage(result.error, 'Request Failed')).toContain('could not reach the server');
   store.dispatch(studyOperationsApi.util.resetApiState());
 });
 
@@ -153,7 +153,7 @@ it.each([
       await store
         .dispatch(
           studyOperationsApi.endpoints.downloadParticipantData.initiate({
-            dataType: 'AndroidUploadDiagnostics',
+            dataType: 'AndroidChronicleDiagnostics',
             participantIds: selection(['p1', 'p2']),
             studyId: 's1',
             startDate,
@@ -165,7 +165,11 @@ it.each([
       expect(fetched).not.toHaveBeenCalled();
       expect(forms).toHaveLength(1);
       expect(forms[0]?.action).toBe('/chronicle/api/web/study/s1/participants/data');
-      expect(forms[0]?.fields).toMatchObject({ dataType: 'AndroidUploadDiagnostics', startDate: start, endDate: end });
+      expect(forms[0]?.fields).toMatchObject({
+        dataType: 'AndroidChronicleDiagnostics',
+        startDate: start,
+        endDate: end,
+      });
     } finally {
       fetched.mockRestore();
       submit.mockRestore();
@@ -182,7 +186,7 @@ it('reports browser download refusal in the mutation', async () => {
   try {
     const result = await store.dispatch(
       studyOperationsApi.endpoints.downloadParticipantData.initiate({
-        dataType: 'AndroidUsageEvents',
+        dataType: 'AndroidAppUsage',
         participantIds: selection(['p1']),
         studyId: 's1',
         timeZone: 'UTC',

@@ -17,7 +17,13 @@ import { ParticipantScope } from './dsl/scopes/participant-scope';
 import type { PersonaScope } from './dsl/scopes/persona-scope';
 
 import { expect, chronicleTest as test } from './fixtures/chronicle-test';
-import { PILOT_ANDROID_SOURCES, fillRequiredParticipantPolicy, headerCreateStudyButton, setStudyFeature } from './fixtures/study-form';
+import {
+  PILOT_ANDROID_SOURCES,
+  REQUIRED_ANDROID_SOURCES,
+  fillRequiredParticipantPolicy,
+  openStudyForm,
+  setStudyFeature,
+} from './fixtures/study-form';
 
 type ExportedConfig = {
   format: string;
@@ -34,7 +40,7 @@ type ExportedConfig = {
 
 async function exportFromEditDialog(page: Page, dialog: Locator): Promise<{ config: ExportedConfig; path: string }> {
   const download = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Export configuration' }).click();
+  await dialog.getByRole('button', { name: 'Export Configuration' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/-config-\d{4}-\d{2}-\d{2}\.json$/);
   const path = await file.path();
@@ -45,11 +51,11 @@ async function exportFromEditDialog(page: Page, dialog: Locator): Promise<{ conf
 }
 
 async function openEditDialog(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Edit study' }).click();
+  await page.getByRole('button', { name: 'Edit Study' }).click();
   const dialog = page.getByRole('dialog');
   // The edit form only renders once limits, collection settings and policy are loaded.
-  await expect(dialog.getByRole('button', { name: 'Export configuration' })).toBeVisible({ timeout: 30_000 });
-  await expect(dialog.getByLabel('Study name')).not.toHaveValue('', { timeout: 30_000 });
+  await expect(dialog.getByRole('button', { name: 'Export Configuration' })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByLabel('Study Name')).not.toHaveValue('', { timeout: 30_000 });
   return dialog;
 }
 
@@ -97,7 +103,7 @@ async function expectInvitationPreview(
     await page.goto(link);
     const { manifest } = (await (await response).json()) as PreviewManifest;
     expect(manifest.collectionSettings.platform).toBe('android');
-    await expect(page.getByText('Verified response from the study server')).toBeVisible();
+    await expect(page.getByText('Verified Response from the Study Server')).toBeVisible();
     await expect(page.getByRole('heading', { name: expected.title })).toBeVisible();
     expect({ participantId: manifest.participantId, studyId: manifest.studyId, title: manifest.studyTitle }).toEqual({
       participantId: expected.participantId,
@@ -135,7 +141,7 @@ async function expectInvitationRefused(browser: Browser, link: string): Promise<
 
 /** The link the Copy button puts on the clipboard, checked against the one the dialog shows. */
 async function copyInvitationLink(page: Page, qr: Locator): Promise<string> {
-  await qr.getByRole('button', { name: 'Copy enrollment link' }).click();
+  await qr.getByRole('button', { name: 'Copy Enrollment Link' }).click();
   await expect(qr.getByRole('button', { name: 'Copied' })).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   await expect(qr.locator('code', { hasText: '/chronicle/enroll?' })).toHaveText(copied);
@@ -158,17 +164,17 @@ async function verifyInvitationLink(
   await qr.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(qr).toBeHidden();
 
-  await page.getByRole('button', { name: 'QR enrollment', exact: true }).click();
+  await page.getByRole('button', { name: 'QR Enrollment', exact: true }).click();
   const reopened = page.getByRole('dialog');
   await reopened.getByLabel('Participant ID').fill(expected.participantId);
-  await reopened.getByRole('button', { name: 'Issue one-time enrollment link' }).click();
-  await expect(reopened.getByRole('button', { name: 'Replace the sent link' })).toBeVisible();
+  await reopened.getByRole('button', { name: 'Issue One-Time Enrollment Link' }).click();
+  await expect(reopened.getByRole('button', { name: 'Replace the Sent Link' })).toBeVisible();
   expect(await copyInvitationLink(page, reopened)).toBe(link);
   await expectInvitationPreview(browser, link, expected);
 
-  await reopened.getByRole('button', { name: 'Replace the sent link' }).click();
+  await reopened.getByRole('button', { name: 'Replace the Sent Link' }).click();
   await expect(reopened.locator('code', { hasText: '/chronicle/enroll?' })).not.toHaveText(link);
-  await expect(reopened.getByRole('button', { name: 'Copy enrollment link' })).toBeVisible();
+  await expect(reopened.getByRole('button', { name: 'Copy Enrollment Link' })).toBeVisible();
   const replacement = await copyInvitationLink(page, reopened);
   expect(replacement).not.toBe(link);
   await expectInvitationPreview(browser, replacement, expected);
@@ -188,11 +194,11 @@ async function verifyPilotParticipantControls(
     Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', config);
   }, PUBLIC_SERVER);
   const participant = 'pilot';
-  await page.getByRole('textbox', { name: 'New participant ID' }).fill(participant);
+  await page.getByRole('textbox', { name: 'New Participant ID' }).fill(participant);
   await page.getByRole('button', { name: 'Register', exact: true }).click();
   const qr = page.getByRole('dialog');
-  await expect(qr.getByRole('img', { name: `Enrollment QR code for participant ${participant}` })).toBeVisible();
-  await expect(qr.getByRole('button', { name: 'Copy enrollment link' })).toBeEnabled();
+  await expect(qr.getByRole('img', { name: `Enrollment QR Code for Participant ${participant}` })).toBeVisible();
+  await expect(qr.getByRole('button', { name: 'Copy Enrollment Link' })).toBeEnabled();
   const studyId = new URL(page.url()).pathname.split('/')[2];
   if (!studyId) throw new Error('Expected a saved study');
   await verifyInvitationLink(persona, browser, qr, { sources: pilot, participantId: participant, studyId, title });
@@ -207,20 +213,20 @@ async function verifyPilotParticipantControls(
   await expect(row).toContainText('Android');
   // The activity cell counts the device's reported local days.
   await expect(row).toContainText('1 reported local day');
-  await row.getByRole('button', { name: `Expand row for ${participant}` }).click();
-  const consent = page.getByRole('table', { name: 'Participant consent decisions' });
+  await row.getByRole('button', { name: `Expand Row for ${participant}` }).click();
+  const consent = page.getByRole('table', { name: 'Participant Consent Decisions' });
   // The table names each source as the dashboard catalog does (the id when the catalog has no name).
   const sources: Record<string, string> = english.catalog.source;
   for (const id of pilot) await expect(consent).toContainText(sources[id] ?? id);
-  await row.getByRole('button', { name: `Collapse row for ${participant}` }).click();
+  await row.getByRole('button', { name: `Collapse Row for ${participant}` }).click();
   for (const [action, status] of [
-    ['Pause enrollment', 'Paused'],
-    ['Resume enrollment', 'Enrolled'],
-    ['Mark not enrolled', 'Not enrolled'],
-    ['Enroll participant', 'Enrolled'],
+    ['Pause Enrollment', 'Paused'],
+    ['Resume Enrollment', 'Enrolled'],
+    ['Mark Not Enrolled', 'Not Enrolled'],
+    ['Enroll Participant', 'Enrolled'],
   ] as const) {
-    await row.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('menuitem', { name: 'Change enrollment' }).click();
+    await row.getByRole('button', { name: 'More Actions' }).click();
+    await page.getByRole('menuitem', { name: 'Change Enrollment' }).click();
     const change = page.getByRole('dialog');
     await change.getByRole('button', { name: action, exact: true }).click();
     await expect(change).toBeHidden();
@@ -229,14 +235,14 @@ async function verifyPilotParticipantControls(
 }
 
 // Each source row's Required/Optional/Disabled control is a fieldset whose legend is
-// "<source label> (<platform>) collection mode", so it is addressable as a named group.
+// "<source label> (<platform>) Collection Mode", so it is addressable as a named group.
 function sourceMode(dialog: Locator, sourceLabel: string, mode: 'Required' | 'Optional' | 'Disabled'): Locator {
-  return dialog.getByRole('group', { name: `${sourceLabel} collection mode` }).getByRole('radio', { name: mode });
+  return dialog.getByRole('group', { name: `${sourceLabel} Collection Mode` }).getByRole('radio', { name: mode });
 }
 
 // Source rows live in native <details> groups that open only when a source in them is already
 // enabled, so a default-off source's controls are hidden until the group is expanded. Both platform
-// sections have groups of the same name ("Device State"), so the group is found inside its platform's section.
+// sections have groups of the same name ("System & Device"), so the group is found inside its platform's section.
 async function expandSourceGroup(dialog: Locator, groupLabel: string, platform: 'android' | 'ios' = 'android'): Promise<void> {
   // The summary reads "<group> · <n> on"; anchor on the separator so "Health" cannot match a
   // source row's text.
@@ -258,43 +264,44 @@ async function setSourceMode(
   await expandSourceGroup(dialog, groupLabel);
   // The radio itself is visually hidden; its label is the click target.
   await dialog
-    .getByRole('group', { name: `${sourceLabel} collection mode` })
+    .getByRole('group', { name: `${sourceLabel} Collection Mode` })
     .locator('label', { hasText: mode })
     .click();
+  if (mode === 'Optional') await dialog.page().getByRole('button', { name: 'Change', exact: true }).click();
   await expect(sourceMode(dialog, sourceLabel, mode)).toBeChecked();
 }
 
 // Health Connect is Required and only the Android research build collects it, so the save asks first.
 async function createWithResearchOnlyRequired(page: Page, dialog: Locator): Promise<void> {
-  await dialog.getByRole('button', { name: 'Create study', exact: true }).click();
-  await page.getByRole('button', { name: 'Keep required and save', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Create Study', exact: true }).click();
+  await page.getByRole('button', { name: 'Keep Required and Save', exact: true }).click();
   await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
 }
 
 async function configureSourceStudy(page: Page, sourceTitle: string, runId: string): Promise<void> {
-  await headerCreateStudyButton(page).click();
+  await openStudyForm(page);
   const create = page.getByRole('dialog');
-  await create.getByLabel('Study name').fill(sourceTitle);
+  await create.getByLabel('Study Name').fill(sourceTitle);
   await create.getByLabel('Description').fill('Exported from the source study');
-  await create.getByLabel('Study group').fill(`group-${runId}`);
+  await create.getByLabel('Study Group').fill(`group-${runId}`);
   await create.getByLabel('Version', { exact: true }).fill('7.1');
-  await create.getByLabel('Contact email').fill('source@chronicle.test');
+  await create.getByLabel('Contact Email').fill('source@chronicle.test');
   await fillRequiredParticipantPolicy(create, runId);
-  await setStudyFeature(create, 'Data collection', true);
-  await setStudyFeature(create, 'Time use diary', true);
+  await setStudyFeature(create, 'Data Collection', true);
+  await setStudyFeature(create, 'Time Use Diary', true);
   await setSourceMode(create, 'Health', 'Health Connect (Android)', 'Required');
   await create.getByLabel('Steps', { exact: true }).check();
-  await create.getByLabel('Heart rate', { exact: true }).check();
-  await setSourceMode(create, 'Device State', 'Device settings (Android)', 'Optional');
+  await create.getByLabel('Heart Rate', { exact: true }).check();
+  await setSourceMode(create, 'System & Device', 'Settings History (Android)', 'Optional');
   await create.locator('input[name="collection-android_device_settings-intervalSeconds"]').fill('1800');
-  await create.getByLabel('Study duration (days)', { exact: true }).fill('120');
-  await create.getByLabel('Data retention (days)', { exact: true }).fill('365');
+  await create.getByLabel('Study Duration (Days)', { exact: true }).fill('120');
+  await create.getByLabel('Data Retention (Days)', { exact: true }).fill('365');
   await createWithResearchOnlyRequired(page, create);
 }
 
 test.describe('study configuration transfer', () => {
   for (const allRequired of [false, true]) {
-    test(`Pilot configuration survives editing and file transfer (${allRequired ? 'all required' : 'one required'})`, async ({
+    test(`Pilot configuration survives editing and file transfer (${allRequired ? 'all required' : 'baseline required'})`, async ({
       browser,
       scenario,
     }) => {
@@ -304,7 +311,7 @@ test.describe('study configuration transfer', () => {
           await auth.asPersona('expert-researcher', async (persona) => {
             const page = persona.page;
             await persona.openStudiesList();
-            await headerCreateStudyButton(page).click();
+            await openStudyForm(page);
             const create = page.getByRole('dialog');
             const { config } = await exportFromEditDialog(page, create);
             const pilot = PILOT_ANDROID_SOURCES;
@@ -314,7 +321,7 @@ test.describe('study configuration transfer', () => {
               const draft = config.study.sources?.android[source.value];
               if (draft)
                 draft.mode = pilot.has(source.value)
-                  ? source.requiredAllowed && (allRequired || source.value === 'android_usage_events')
+                  ? source.requiredAllowed && (allRequired || REQUIRED_ANDROID_SOURCES.has(source.value))
                     ? 'required'
                     : 'optional'
                   : 'disabled';
@@ -325,14 +332,14 @@ test.describe('study configuration transfer', () => {
               mimeType: 'application/json',
               buffer: Buffer.from(JSON.stringify(config)),
             });
-            await create.getByLabel('Contact email').fill('pilot@chronicle.test');
+            await create.getByLabel('Contact Email').fill('pilot@chronicle.test');
             await fillRequiredParticipantPolicy(create, `pilot-${allRequired}`);
-            await create.getByRole('button', { name: 'Create study', exact: true }).click();
-            await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/);
+            await create.getByRole('button', { name: 'Create Study', exact: true }).click();
+            await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
             const edit = await openEditDialog(page);
             await edit.getByLabel('Description').fill('Pilot edited settings');
             await edit.locator('input[name="collection-android_battery-intervalSeconds"]').fill('1800');
-            await edit.getByRole('button', { name: 'Save changes', exact: true }).click();
+            await edit.getByRole('button', { name: 'Save Changes', exact: true }).click();
             await expect(edit).toBeHidden();
             const source = await openEditDialog(page);
             const { config: saved, path } = await exportFromEditDialog(page, source);
@@ -347,12 +354,12 @@ test.describe('study configuration transfer', () => {
             expect(saved.study.sources?.android.android_battery?.intervalSeconds).toBe('1800');
             await source.getByRole('button', { name: 'Cancel' }).click();
             await persona.openStudiesList();
-            await headerCreateStudyButton(page).click();
+            await openStudyForm(page);
             const copy = page.getByRole('dialog');
             await copy.getByTestId('study-config-file').setInputFiles(path);
-            await copy.getByLabel('Study name').fill(`${saved.study.title} copy`);
-            await copy.getByRole('button', { name: 'Create study', exact: true }).click();
-            await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/);
+            await copy.getByLabel('Study Name').fill(`${saved.study.title} copy`);
+            await copy.getByRole('button', { name: 'Create Study', exact: true }).click();
+            await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
             const copied = await openEditDialog(page);
             const { config: restored } = await exportFromEditDialog(page, copied);
             expect({ ...restored.study, title: saved.study.title }).toEqual(saved.study);
@@ -401,19 +408,19 @@ test.describe('study configuration transfer', () => {
           await sourceDialog.getByRole('button', { name: 'Cancel' }).click();
           await expect(sourceDialog).toBeHidden();
           await persona.openStudiesList();
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const importDialog = page.getByRole('dialog');
           await importDialog.getByTestId('study-config-file').setInputFiles(exportedPath);
           await expect(importDialog.getByRole('status')).toContainText('Loaded configuration from');
-          await expect(importDialog.getByLabel('Study name')).toHaveValue(sourceTitle);
-          await expect(importDialog.getByLabel('Contact email')).toHaveValue('source@chronicle.test');
-          await expect(importDialog.getByLabel('Study duration (days)', { exact: true })).toHaveValue('120');
+          await expect(importDialog.getByLabel('Study Name')).toHaveValue(sourceTitle);
+          await expect(importDialog.getByLabel('Contact Email')).toHaveValue('source@chronicle.test');
+          await expect(importDialog.getByLabel('Study Duration (Days)', { exact: true })).toHaveValue('120');
           await expandSourceGroup(importDialog, 'Health');
           await expect(sourceMode(importDialog, 'Health Connect (Android)', 'Required')).toBeChecked();
-          await expect(importDialog.getByLabel('Heart rate', { exact: true })).toBeChecked();
+          await expect(importDialog.getByLabel('Heart Rate', { exact: true })).toBeChecked();
           await expect(importDialog.locator('input[name="collection-android_device_settings-intervalSeconds"]')).toHaveValue('1800');
-          await expect(importDialog.getByLabel('Policy version')).toHaveValue(`e2e-${runId}`);
-          await importDialog.getByLabel('Study name').fill(copyTitle);
+          await expect(importDialog.getByLabel('Policy Version')).toHaveValue(`e2e-${runId}`);
+          await importDialog.getByLabel('Study Name').fill(copyTitle);
           await createWithResearchOnlyRequired(page, importDialog);
           expect(page.url()).not.toBe(sourceUrl);
           const copyDialog = await openEditDialog(page);
@@ -440,7 +447,7 @@ test.describe('study configuration transfer', () => {
         await auth.asPersona('expert-researcher', async (persona) => {
           const page = persona.page;
           await persona.openStudiesList();
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const create = page.getByRole('dialog');
           const { config: defaults } = await exportFromEditDialog(page, create);
           const chosen = {
@@ -459,7 +466,7 @@ test.describe('study configuration transfer', () => {
             if (draft)
               draft.mode = !pilot.has(source.value)
                 ? 'disabled'
-                : source.requiredAllowed && source.value === 'android_usage_events'
+                : source.requiredAllowed && REQUIRED_ANDROID_SOURCES.has(source.value)
                   ? 'required'
                   : 'optional';
           }
@@ -471,10 +478,10 @@ test.describe('study configuration transfer', () => {
             mimeType: 'application/json',
             name: 'pilot.json',
           });
-          await create.getByLabel('Contact email').fill('pilot@chronicle.test');
+          await create.getByLabel('Contact Email').fill('pilot@chronicle.test');
           await fillRequiredParticipantPolicy(create, `round-${runId}`);
-          await create.getByRole('button', { name: 'Create study', exact: true }).click();
-          await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/);
+          await create.getByRole('button', { name: 'Create Study', exact: true }).click();
+          await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
           await page.reload();
 
           const { config: saved, path } = await exportFromEditDialog(page, await openEditDialog(page));
@@ -489,12 +496,12 @@ test.describe('study configuration transfer', () => {
           await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 
           await persona.openStudiesList();
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const copy = page.getByRole('dialog');
           await copy.getByTestId('study-config-file').setInputFiles(path);
-          await copy.getByLabel('Study name').fill(`${chosen.title} copy`);
-          await copy.getByRole('button', { name: 'Create study', exact: true }).click();
-          await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/);
+          await copy.getByLabel('Study Name').fill(`${chosen.title} copy`);
+          await copy.getByRole('button', { name: 'Create Study', exact: true }).click();
+          await page.waitForURL(/\/studies\/[0-9a-f-]{36}$/, { timeout: 60_000 });
           const studyId = new URL(page.url()).pathname.split('/')[2] ?? '';
           await page.reload();
           const { config: restored } = await exportFromEditDialog(page, await openEditDialog(page));
@@ -552,10 +559,10 @@ test.describe('study configuration transfer', () => {
             if (collectionWrites === 1) return route.fulfill({ json: { message: 'unavailable' }, status: 503 });
             return route.fallback();
           });
-          await edit.getByRole('button', { name: 'Save changes', exact: true }).click();
+          await edit.getByRole('button', { name: 'Save Changes', exact: true }).click();
           await expect(edit.getByRole('alert')).toBeVisible();
           await expect(edit).toBeVisible();
-          await edit.getByRole('button', { name: 'Save changes', exact: true }).click();
+          await edit.getByRole('button', { name: 'Save Changes', exact: true }).click();
           await expect(edit).toBeHidden();
           expect(collectionWrites).toBeGreaterThanOrEqual(2);
           await page.unroute('**/settings/type/DataCollection');
@@ -578,16 +585,16 @@ test.describe('study configuration transfer', () => {
         await auth.asPersona('expert-researcher', async (persona) => {
           const page = persona.page;
           await persona.openStudiesList();
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const dialog = page.getByRole('dialog');
-          await dialog.getByLabel('Study name').fill('Keep me');
+          await dialog.getByLabel('Study Name').fill('Keep me');
           await dialog.getByTestId('study-config-file').setInputFiles({
             name: 'random.json',
             mimeType: 'application/json',
             buffer: Buffer.from(JSON.stringify({ format: 'not-chronicle' })),
           });
           await expect(dialog.getByRole('alert')).toContainText('not a Chronicle study configuration');
-          await expect(dialog.getByLabel('Study name')).toHaveValue('Keep me');
+          await expect(dialog.getByLabel('Study Name')).toHaveValue('Keep me');
         });
       });
     });

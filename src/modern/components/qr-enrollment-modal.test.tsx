@@ -86,9 +86,9 @@ describe('QrEnrollmentModal keeps the link already sent', () => {
     expect(await screen.findByText('This participant ID already has an enrolled device.')).toBeTruthy();
     expect(screen.getByText(deviceId)).toBeTruthy();
     await waitFor(() => expect(shownCode()).toBe(LIVE_CODE));
-    fireEvent.click(await screen.findByRole('button', { name: 'End device enrollment' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'End Device Enrollment' }));
     expect(ended).toBe(false);
-    fireEvent.click(await screen.findByRole('button', { name: 'End enrollment' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'End Enrollment' }));
     await waitFor(() => expect(screen.queryByText(deviceId)).toBeNull());
     expect(ended).toBe(true);
     expect(shownCode()).toBe(LIVE_CODE);
@@ -103,7 +103,7 @@ describe('QrEnrollmentModal keeps the link already sent', () => {
     expect(requests).toEqual(['GET /participant/participant-7/enrollment-code']);
     expect(screen.getByText('Replacing it issues a new link and stops the one already sent.')).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Replace the sent link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Replace the Sent Link' }));
     await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
     expect(requests).toEqual([
       'GET /participant/participant-7/enrollment-code',
@@ -127,7 +127,7 @@ describe('QrEnrollmentModal keeps the link already sent', () => {
     Reflect.set(window, '__CHRONICLE_RUNTIME_CONFIG__', { serverUrl: 'https://public-study.example.org' });
     renderModal({ onClose: () => undefined, participantId: '   ', studyId: STUDY });
     await screen.findByText(english.qr_modal.enter_pid);
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' }).disabled).toBe(
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue One-Time Enrollment Link' }).disabled).toBe(
       true,
     );
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -192,7 +192,7 @@ describe('QrEnrollmentModal with a typed participant id', () => {
       'GET /participant/new-9/enrollment-code',
       'POST /participant/new-9/form-access-codes',
     ]);
-    expect(screen.getByRole('button', { name: 'Replace the sent link' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Replace the Sent Link' })).toBeDefined();
   });
 
   // Two dashboards register the same new id; the slower one's registration still succeeds on the server's first
@@ -223,7 +223,7 @@ describe('QrEnrollmentModal with a typed participant id', () => {
     renderModal({ onClose: () => undefined, registeredParticipantIds: new Set(['participant-7']), studyId: STUDY });
     typeId('participant-7');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Issue one-time enrollment link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue One-Time Enrollment Link' }));
     await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
     expect(requests).toEqual([
       'GET /participant/participant-7/enrollment-code',
@@ -237,7 +237,7 @@ describe('QrEnrollmentModal with a typed participant id', () => {
     typeId('new 9');
 
     expect(screen.getByText(english.participants.new_id_invalid)).toBeDefined();
-    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Issue One-Time Enrollment Link' });
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(requests).toEqual([]);
@@ -249,7 +249,7 @@ describe('QrEnrollmentModal with a typed participant id', () => {
     typeId('new 9');
 
     expect(screen.getByRole('alert').textContent).toContain(english.participants.new_id_invalid);
-    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Issue One-Time Enrollment Link' });
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(requests).toEqual([]);
@@ -264,7 +264,7 @@ describe('QrEnrollmentModal with a typed participant id', () => {
       await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
     }
     typeId('new-9');
-    fireEvent.click(screen.getByRole('button', { name: 'Issue one-time enrollment link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue One-Time Enrollment Link' }));
     await waitFor(() => expect(shownCode()).toBe(ACCESS_CODE));
     expect(requests).toEqual([
       'POST /participant',
@@ -292,7 +292,7 @@ describe('QrEnrollmentModal with a typed participant id', () => {
 
     typeId('new-10');
     typeId('new-9');
-    expect(screen.getByRole('button', { name: 'Issue one-time enrollment link' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Issue One-Time Enrollment Link' })).toBeDefined();
     expect(screen.queryAllByRole('button', { name: english.qr_modal.register_and_issue }).length).toBe(0);
   });
 
@@ -361,7 +361,7 @@ describe('QrEnrollmentModal public enrollment link', () => {
     document.execCommand = () => false;
     try {
       renderModal({ onClose: () => undefined, participantId: 'participant-7', studyId: STUDY });
-      fireEvent.click(await screen.findByRole('button', { name: 'Copy enrollment link' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy Enrollment Link' }));
       expect((await screen.findByRole('alert')).textContent).toBe(english.common.copy_failed);
       expect(shownCode()).toBe(ACCESS_CODE);
       const shown = screen.getByText((text) => text.startsWith('https://public-study.example.org/chronicle/enroll'));
@@ -414,11 +414,11 @@ describe('QrEnrollmentModal public enrollment link', () => {
 
     fireEvent.change(input, { target: { value: 'participant-a' } });
     await waitFor(() =>
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' }).disabled).toBe(
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue One-Time Enrollment Link' }).disabled).toBe(
         false,
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Issue one-time enrollment link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue One-Time Enrollment Link' }));
     expect(input.disabled).toBe(true);
     fireEvent.change(input, { target: { value: 'participant-b' } });
     respond(new Response(JSON.stringify({ accessCode: ACCESS_CODE }), { status: 200 }));
@@ -455,7 +455,7 @@ describe('QrEnrollmentModal public enrollment link', () => {
     ).toBeDefined();
     expect(screen.getByRole('alert').textContent).toContain('Unable to load the enrollment link already sent.');
     expect(screen.queryByText('W20_QR_NETWORK_SENTINEL')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Issue one-time enrollment link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue One-Time Enrollment Link' }));
     expect(
       await screen.findByText((text) => text.startsWith('https://public-study.example.org/chronicle/enroll')),
     ).toBeDefined();
@@ -469,7 +469,7 @@ describe('QrEnrollmentModal failures an operator or researcher can hit', () => {
     const onClose = mock(() => undefined);
     renderModal({ onClose, participantId: 'participant-7', studyId: STUDY });
     expect(await screen.findByText(english.participant_access.missing_server)).toBeDefined();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' }).disabled).toBe(
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue One-Time Enrollment Link' }).disabled).toBe(
       true,
     );
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -559,7 +559,7 @@ describe('QrEnrollmentModal in the local HTTPS trial', () => {
       'certificate authority, which invitation links must carry',
     );
     expect(shownLink()).toBeNull();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue one-time enrollment link' }).disabled).toBe(
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Issue One-Time Enrollment Link' }).disabled).toBe(
       true,
     );
     expect(screen.getByRole('alert').textContent).toContain('certificate authority');

@@ -73,7 +73,7 @@ test.each(['choices', 'questions'])(
     expect(rows().map((row) => row.querySelector('input')?.value)).toEqual(reordered);
     if (kind === 'choices') expect(changed).toHaveBeenLastCalledWith(reordered);
     else {
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
       expect(changed).toHaveBeenCalledWith({
         title: 'Survey',
         description: '',

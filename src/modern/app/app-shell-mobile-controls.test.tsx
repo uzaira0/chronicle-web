@@ -29,10 +29,10 @@ describe('mobile shell controls', () => {
 
     const header = screen.getByRole('banner');
     expect(within(header).queryByRole('combobox', { name: 'Language' }) !== null).toBe(false);
-    expect(within(header).getByRole('button', { name: 'Sign out' })).toBeTruthy();
-    await waitFor(() => expect(within(header).getByRole('button', { name: 'Toggle theme' })).toBeTruthy());
+    expect(within(header).getByRole('button', { name: 'Sign Out' })).toBeTruthy();
+    await waitFor(() => expect(within(header).getByRole('button', { name: 'Toggle Theme' })).toBeTruthy());
 
-    fireEvent.click(within(header).getByRole('button', { name: 'Open navigation' }));
+    fireEvent.click(within(header).getByRole('button', { name: 'Open Navigation' }));
     const dialog = await screen.findByRole('dialog', { name: 'Navigation' });
     expect(within(dialog).getByRole('combobox', { name: 'Language' })).toBeTruthy();
     expect(within(dialog).getByRole('link', { name: 'Operations' })).toBeTruthy();
@@ -75,7 +75,7 @@ describe('header sign out', () => {
           </MemoryRouter>
         </Provider>,
       );
-      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Sign out' }));
+      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Sign Out' }));
       await waitFor(() => expect(store.getState().session.status).toBe(sessionStatus));
       expect(logouts).toEqual(['POST']);
       expect(store.getState().session.errorMessage).toBe(errorMessage);

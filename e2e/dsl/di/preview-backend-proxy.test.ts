@@ -3,6 +3,16 @@ import { proxyToPreviewBackend } from '../../../scripts/preview-backend-proxy';
 import { DIRECT_BACKEND_URL, PROXY_BASE_URL_DEFAULT } from '../constants';
 
 describe('proxyToPreviewBackend', () => {
+  test('requests an uncompressed study snapshot and preserves its revision for the next save', async () => {
+    const url = new URL('/chronicle/api/web/study/example', PROXY_BASE_URL_DEFAULT);
+    const request = new Request(url, { headers: { 'Accept-Encoding': 'gzip, br' } });
+    const response = await proxyToPreviewBackend(request, url, { baseUrl: DIRECT_BACKEND_URL }, (_target, init) => {
+      const identity = new Headers(init?.headers).get('Accept-Encoding') === 'identity';
+      return Promise.resolve(Response.json({}, { headers: { ETag: identity ? '"0"' : '"0--gzip"' } }));
+    });
+    expect(response.headers.get('ETag')).toBe('"0"');
+  });
+
   test('authenticates internal requests with the configured secret and drops forged public markers', async () => {
     const secret = 'synthetic-preview-proxy-credential';
     for (const prefix of ['/chronicle/api/web', '/chronicle/v3']) {

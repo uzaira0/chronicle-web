@@ -39,6 +39,8 @@ async function renderDashboard(summary: unknown) {
     [`GET ${STUDY_PATH}/participants`]: () => json([]),
     [`GET ${STUDY_PATH}/settings/type/DataCollection`]: () => json({ modules: {} }),
     [`GET /chronicle/api/web/limits/study/${STUDY_ID}`]: () => json({ studyDuration: null, studyEnds: null }),
+    [`GET /chronicle/api/web/compliance/study/${STUDY_ID}/upload-refusals`]: () =>
+      json({ serverUpdateDevices: 0, refusedDevices: 0, refusedUploads: '0', entries: [] }),
     [`GET ${STUDY_PATH}/participants/android/diagnostics/quarantined`]: () => {
       answered();
       return json(summary);
@@ -64,7 +66,7 @@ afterEach(() => {
 
 test('a study whose devices set no rows aside shows no alert', async () => {
   await renderDashboard({ entries: [], deviceCount: 0 });
-  await screen.findByText('Total participants');
+  await screen.findByText('Total Participants');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -85,12 +87,12 @@ test('each device that set rows aside is listed with its count, reason and lates
   const alert = await screen.findByRole('alert', { name: '2 devices set rows aside instead of uploading them' });
   const entries = within(alert).getAllByRole('listitem');
   expect(entries.map((item) => item.textContent)).toEqual([
-    `Sample quarantined · 12 rows` +
+    `Sample Quarantined · 12 rows` +
       `Participant participant-flat · device ${FLAT_PHONE} · latest ${formatDisplayDateTime('2026-12-02T15:04:00Z')}`,
-    `Capture time uncertain · 1 row` +
+    `Capture Time Uncertain · 1 row` +
       `Participant participant-held · device ${HELD_PHONE} · latest ${formatDisplayDateTime('2026-11-30T08:15:00Z')}`,
   ]);
-  expect(within(alert).getByRole('link', { name: 'Open participants' }).getAttribute('href')).toBe(
+  expect(within(alert).getByRole('link', { name: 'Open Participants' }).getAttribute('href')).toBe(
     `/studies/${STUDY_ID}/participants`,
   );
   expect(alert.textContent).not.toContain('More devices or reasons');

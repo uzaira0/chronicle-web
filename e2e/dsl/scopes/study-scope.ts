@@ -1,3 +1,4 @@
+import type { ParticipantDataType } from '../../../src/modern/generated/chronicle-contracts';
 import type { BrowserContext } from '@playwright/test';
 import type {
   ApiClient,
@@ -61,7 +62,7 @@ export class StudyScope {
   }
 
   /** The synchronous CSV export the dashboard downloads, for the given participants. */
-  async exportCsv(dataType: string, participantIds: string[]): Promise<Buffer> {
+  async exportCsv(dataType: ParticipantDataType, participantIds: string[]): Promise<Buffer> {
     const query = new URLSearchParams({ dataType });
     for (const id of participantIds) query.append('participantId', id);
     return apiGetBytes(this.client, `/chronicle/v3/study/${this.id}/participants/data?${query.toString()}`);

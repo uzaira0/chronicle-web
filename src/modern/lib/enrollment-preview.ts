@@ -1,4 +1,10 @@
-import { type CollectionPlatform, WITHDRAWAL_MODE, type WithdrawalMode } from '@/generated/chronicle-contracts';
+import {
+  ANDROID_COLLECTION_SOURCE,
+  type CollectionPlatform,
+  IOS_COLLECTION_SOURCE,
+  WITHDRAWAL_MODE,
+  type WithdrawalMode,
+} from '@/generated/chronicle-contracts';
 import { createTranslator, getCurrentLanguage } from '@/i18n';
 import { isRetryableHttpStatus } from '@/lib/errors';
 import {
@@ -45,6 +51,8 @@ export type EnrollmentPreview = {
   serverOrigin: string;
   studyDescription: string;
   studyTitle: string;
+  /** The study collects Shared Device Use on this platform, so the app asks whether anyone else uses the phone. */
+  sharedDeviceUse: boolean;
 };
 
 // Error messages are produced outside React; the page renders them in the active language
@@ -194,6 +202,18 @@ function validateManifestTimes(manifest: Record<string, unknown>): string {
   return expiresAt;
 }
 
+const SHARED_DEVICE_USE_SOURCE = {
+  android: ANDROID_COLLECTION_SOURCE.USER_IDENTIFICATION,
+  ios: IOS_COLLECTION_SOURCE.USER_IDENTIFICATION,
+} as const satisfies Record<CollectionPlatform, string>;
+
+/** Whether the signed collection settings turn Shared Device Use on (read after validateCollectionSettings). */
+function collectsSharedDeviceUse(manifest: Record<string, unknown>, platform: CollectionPlatform): boolean {
+  const settings = manifest.collectionSettings as { sources: Record<string, unknown> };
+  const source = settings.sources[SHARED_DEVICE_USE_SOURCE[platform]];
+  return isRecord(source) && source.enabled === true;
+}
+
 function validateCollectionSettings(manifest: Record<string, unknown>, platform: CollectionPlatform): void {
   const settings = manifest.collectionSettings;
   if (
@@ -280,6 +300,7 @@ export function validateEnrollmentPreview(
     studyDescription:
       optionalText(manifest, 'studyDescription') || enrollmentTranslator().t('enrollment.no_short_description'),
     studyTitle: requiredString(manifest, 'studyTitle'),
+    sharedDeviceUse: collectsSharedDeviceUse(manifest, platform),
   };
 }
 

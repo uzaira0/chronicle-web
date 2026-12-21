@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SYNC_EXPORT_MAX_FILENAME_CHARS } from '@/generated/chronicle-contracts';
+import { type ParticipantDataType, SYNC_EXPORT_MAX_FILENAME_CHARS } from '@/generated/chronicle-contracts';
 import { platformName, type Translator, translateCatalog, useTranslator } from '@/i18n';
 import { getErrorMessage } from '@/lib/errors';
 import { isReversedDateRange } from '@/lib/format';
@@ -35,6 +35,19 @@ export const TUD_SUB_TYPE_LABELS = {
 const TUD_SUB_TYPES = TIME_USE_DIARY_DATA_TYPES.map((value) => ({ value, labelKey: TUD_SUB_TYPE_LABELS[value] }));
 
 type DownloadOption = Pick<ParticipantDataTypeOption, 'label' | 'platform' | 'source'> & { value: string };
+
+/** What a download holds, for the files whose name alone does not say: the split usage files and the study records. */
+export const DOWNLOAD_CONTENTS = {
+  AndroidAppUsage: 'download_modal.contents.AndroidAppUsage',
+  AndroidCombinedUsage: 'download_modal.contents.AndroidCombinedUsage',
+  AndroidOriginalChronicleUsage: 'download_modal.contents.AndroidOriginalChronicleUsage',
+  StudyDates: 'download_modal.contents.StudyDates',
+  EnrolledDevices: 'download_modal.contents.EnrolledDevices',
+  DeviceSharing: 'download_modal.contents.DeviceSharing',
+  ParticipantHistory: 'download_modal.contents.ParticipantHistory',
+  StudyTeamNotes: 'download_modal.contents.StudyTeamNotes',
+  ServerAvailability: 'download_modal.contents.ServerAvailability',
+} as const satisfies Partial<Record<ParticipantDataType, string>>;
 
 type DownloadDraft = {
   selectedType: string;
@@ -170,8 +183,10 @@ function DownloadTypeFields({ form }: { form: DownloadForm }) {
           </div>
         ))}
         {form.options.length === 0 && <p className="text-sm text-muted-foreground">{t('download_modal.no_types')}</p>}
-        {form.draft.selectedType === 'AndroidUsageEvents' && (
-          <p className="text-sm text-muted-foreground">{t('download_modal.android_usage_contents')}</p>
+        {Object.hasOwn(DOWNLOAD_CONTENTS, form.draft.selectedType) && (
+          <p className="text-sm text-muted-foreground" data-download-contents={form.draft.selectedType}>
+            {t(DOWNLOAD_CONTENTS[form.draft.selectedType as keyof typeof DOWNLOAD_CONTENTS])}
+          </p>
         )}
       </div>
       {form.draft.selectedType === TUD_TYPE.value && (

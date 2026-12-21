@@ -24,6 +24,8 @@ import {
 
 const SETTING_LABELS = {
   AppUsageSurvey: 'settings_audit.setting_app_usage_survey',
+  CollectionMode: 'settings_audit.setting_collection_mode',
+  SilenceForm: 'settings_audit.setting_silence_form',
   DataCollection: 'settings_audit.setting_data_collection',
   Notifications: 'settings_audit.setting_notifications',
   ParticipantPolicy: 'settings_audit.setting_participant_policy',

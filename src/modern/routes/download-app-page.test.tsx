@@ -8,6 +8,7 @@ const apk = '/download-app/chronicle.apk';
 const headers = {
   'Content-Length': '19100000',
   'Content-Type': 'application/vnd.android.package-archive',
+  'X-Chronicle-Android-Build': '104',
   'X-Chronicle-SHA256': 'a'.repeat(64),
   'X-Chronicle-Version': '2026.12.12-internal.open.1',
 };
@@ -35,9 +36,26 @@ test('public Android download uses only a fixed same-origin path and the public 
     }),
   );
   expect(screen.getByText('a'.repeat(64))).toBeDefined();
+  expect(screen.getByText('Build Number: 104')).toBeDefined();
   expect(screen.getByText('https://public.example.org/download-app')).toBeDefined();
   expect(document.body.innerHTML).not.toContain('accessCode');
 });
+
+test.each([undefined, 'abc', '0'])(
+  'a server that reports no usable build number still offers the file and shows no build line',
+  async (build) => {
+    window.location.href = 'https://public.example.org/download-app';
+    const { 'X-Chronicle-Android-Build': _omitted, ...withoutBuild } = headers;
+    const reported = build === undefined ? withoutBuild : { ...withoutBuild, 'X-Chronicle-Android-Build': build };
+    globalThis.fetch = mock(() =>
+      Promise.resolve(new Response(null, { headers: reported })),
+    ) as unknown as typeof fetch;
+    render(<ModernApp />);
+    await screen.findByRole('link', { name: 'Download APK' });
+    expect(screen.getByText('a'.repeat(64))).toBeDefined();
+    expect(screen.queryByText(/Build Number/)).toBeNull();
+  },
+);
 
 test.each([
   new Response(null, { status: 404 }),
@@ -49,7 +67,7 @@ test.each([
   render(<ModernApp />);
   await screen.findByText(/Direct download is unavailable.*Contact your study team/);
   expect(screen.queryByRole('link', { name: 'Download APK' })).toBeNull();
-  expect(screen.getByRole('link', { name: 'Google Play (enrolled testers only)' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Google Play (Enrolled Testers Only)' }).getAttribute('href')).toBe(
     'https://play.google.com/store/apps/details?id=com.bcm.chronicle',
   );
 });

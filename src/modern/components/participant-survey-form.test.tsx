@@ -16,7 +16,7 @@ import { studyOperationsApi } from '@/state/study-operations-api';
 import { installRelativeRequest, routeFetch } from '@/test/http-fixtures';
 import { createApiStore } from '@/test/study-operations-store';
 import { AppUsageStatusCard } from './app-usage-survey';
-import { HOURLY_SURVEY_USER } from './hourly-survey-core';
+import { HOURLY_OTHER_USER, HOURLY_SURVEY_USER } from './hourly-survey-core';
 import { ParticipantHourlySurveyForm } from './participant-hourly-survey-form';
 import {
   APP_USAGE_NONE_OPTION,
@@ -34,7 +34,17 @@ const youtube: AppUsageDayApp = {
   blocks: [dayBlock],
 };
 const chrome: AppUsageDayApp = { appLabel: 'Chrome', appPackageName: 'com.android.chrome', blocks: [dayBlock] };
-const answeredYoutube: AppUsageDayApp = { ...youtube, blocks: [{ ...dayBlock, users: ['Parent alone'] }] };
+const tiktokDay: AppUsageDayApp = {
+  appLabel: 'TikTok',
+  appPackageName: 'com.zhiliaoapp.musically',
+  blocks: [dayBlock],
+};
+const mapsDay: AppUsageDayApp = {
+  appLabel: 'Maps',
+  appPackageName: 'com.google.android.apps.maps',
+  blocks: [dayBlock],
+};
+const answeredYoutube: AppUsageDayApp = { ...youtube, blocks: [{ ...dayBlock, users: ['Someone Else'] }] };
 const survey = (apps: AppUsageDayApp[], state: AppUsageDaySurvey['state'] = 'UNANSWERED'): AppUsageDaySurvey => ({
   apps,
   date: DAY,
@@ -137,7 +147,7 @@ async function withSurvey(
   }
 }
 
-const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit survey' }));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit Survey' }));
 
 describe('ParticipantSurveyForm - AppUsageRow', () => {
   test('renders the app label and every user option plus the none option', () => {
@@ -156,8 +166,8 @@ describe('ParticipantSurveyForm - AppUsageRow', () => {
       <AppUsageRow app={youtube} index={0} onToggle={onToggle} selection={[]} translator={createTranslator('es')} />,
     );
 
-    fireEvent.click(screen.getByLabelText('Solo hijo/a'));
-    expect(onToggle).toHaveBeenCalledWith('com.google.android.youtube', 'Child alone', true);
+    fireEvent.click(screen.getByLabelText('Participante del estudio'));
+    expect(onToggle).toHaveBeenCalledWith('com.google.android.youtube', 'Study Participant', true);
   });
 
   test('falls back to the package name when there is no label', () => {
@@ -168,38 +178,38 @@ describe('ParticipantSurveyForm - AppUsageRow', () => {
 
   test('reflects the current selection and reports toggles with the app package', () => {
     const onToggle = mock(() => {});
-    render(<AppUsageRow app={youtube} index={2} onToggle={onToggle} selection={['Child alone']} />);
+    render(<AppUsageRow app={youtube} index={2} onToggle={onToggle} selection={['Study Participant']} />);
 
-    expect(screen.getByLabelText<HTMLInputElement>('Child alone').checked).toBe(true);
-    const parentAlone = screen.getByLabelText<HTMLInputElement>('Parent alone');
+    expect(screen.getByLabelText<HTMLInputElement>('Study Participant').checked).toBe(true);
+    const parentAlone = screen.getByLabelText<HTMLInputElement>('Someone Else');
     expect(parentAlone.checked).toBe(false);
     fireEvent.click(parentAlone);
-    expect(onToggle).toHaveBeenCalledWith('com.google.android.youtube', 'Parent alone', true);
+    expect(onToggle).toHaveBeenCalledWith('com.google.android.youtube', 'Someone Else', true);
   });
 });
 
 test('daily form answers the day it was opened on, by block, and binds no day to the session', async () => {
   await withSurvey({ read: () => survey([youtube]) }, async (writes) => {
     expect(await screen.findByText('Jun 1, 2026')).toBeTruthy();
-    fireEvent.click(await screen.findByLabelText('Child alone'));
+    fireEvent.click(await screen.findByLabelText('Study Participant'));
     submit();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
     expect(writes).toHaveLength(1);
     expect(writes[0]?.day).toBe(DAY);
     expect(writes[0]?.dateHeader).toBeNull();
     expect(writes[0]?.key).toBeTruthy();
-    expect(writes[0]?.body).toEqual([answer(youtube, ['Child alone'])]);
+    expect(writes[0]?.body).toEqual([answer(youtube, ['Study Participant'])]);
   });
 });
 
-// "I don't know" is an answer the study keeps, under the canonical value the export documents
-// (docs/PILOT-DATA.md: `users` such as {"Parent alone","I don't know"}).
+// "I Don't Know" is an answer the study keeps, under the canonical value the export documents
+// (docs/PILOT-DATA.md: `users` such as {"Parent alone","I Don't Know"}).
 test("an I don't know answer is stored, not dropped", async () => {
   await withSurvey({ read: () => survey([youtube]) }, async (writes) => {
     fireEvent.click(await screen.findByLabelText(english.app_usage_survey.user_options.dont_know));
     submit();
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.body).toEqual([answer(youtube, ["I don't know"])]);
+    expect(writes[0]?.body).toEqual([answer(youtube, ["I Don't Know"])]);
   });
 });
 
@@ -218,10 +228,10 @@ test('the daily survey asks and submits in Spanish', async () => {
     for (const englishText of [en.daily_instructions, en.title, en.submit_survey])
       expect(text).not.toContain(englishText);
     expect(text).not.toMatch(/app_usage_survey\.|\{\{/);
-    fireEvent.click(screen.getByLabelText(es.user_options.child_alone));
+    fireEvent.click(screen.getByLabelText(es.user_options.study_participant));
     fireEvent.click(screen.getByRole('button', { name: es.submit_survey }));
     expect(await screen.findByRole('heading', { name: es.thank_you_title })).toBeTruthy();
-    expect(writes[0]?.body).toEqual([answer(youtube, ['Child alone'])]);
+    expect(writes[0]?.body).toEqual([answer(youtube, ['Study Participant'])]);
   });
   expect(getCurrentLanguage()).toBe('en');
   expect(document.documentElement.lang).toBe('en');
@@ -233,18 +243,18 @@ test('the daily survey asks and submits in Spanish', async () => {
 test('answered apps are read-only and only the new apps are asked', async () => {
   await withSurvey({ read: () => survey([answeredYoutube, chrome], 'NEW_APPS') }, async (writes) => {
     expect(await screen.findByText('YouTube')).toBeTruthy();
-    expect(screen.getAllByLabelText('Child alone')).toHaveLength(1);
-    fireEvent.click(screen.getByLabelText('Child alone'));
+    expect(screen.getAllByLabelText('Study Participant')).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText('Study Participant'));
     submit();
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.body).toEqual([answer(chrome, ['Child alone'])]);
+    expect(writes[0]?.body).toEqual([answer(chrome, ['Study Participant'])]);
   });
 });
 
 // A day with nothing to review is confirmed and stored, so it stops being an unanswered day.
 test.each([false, true])('a day with no apps is confirmed with an empty answer (hourly=%s)', async (hourly) => {
   await withSurvey({ hourly, read: () => survey([]) }, async (writes) => {
-    expect(await screen.findByText('Nothing to review')).toBeTruthy();
+    expect(await screen.findByText('Nothing to Review')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual([]);
@@ -261,7 +271,7 @@ test.each([false, true])('a failed empty-day confirmation is reported and retrie
       expect((await screen.findByRole('alert')).textContent).toMatch(/server is temporarily busy or unavailable/);
       status = 200;
       fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-      await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
       expect(writes.map((write) => write.body)).toEqual([[], []]);
     },
   );
@@ -269,7 +279,7 @@ test.each([false, true])('a failed empty-day confirmation is reported and retrie
 
 test.each([false, true])('an answered day with no apps asks nothing (hourly=%s)', async (hourly) => {
   await withSurvey({ hourly, read: () => survey([], 'ANSWERED') }, async (writes) => {
-    expect(await screen.findByText('This day is answered')).toBeTruthy();
+    expect(await screen.findByText('This Day Is Answered')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(writes).toHaveLength(0);
@@ -280,11 +290,11 @@ test.each([false, true])(
   'an ordinary answered day shows stored answers without a failure (hourly=%s)',
   async (hourly) => {
     await withSurvey({ hourly, read: () => survey([answeredYoutube], 'ANSWERED') }, async (writes) => {
-      expect(await screen.findByText('This day is answered')).toBeTruthy();
-      expect(screen.getByText(/Parent alone/)).toBeTruthy();
+      expect(await screen.findByText('This Day Is Answered')).toBeTruthy();
+      expect(screen.getByText(/Someone Else/)).toBeTruthy();
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Submit survey' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Begin survey' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Submit Survey' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Begin Survey' })).toBeNull();
       expect(writes).toHaveLength(0);
     });
   },
@@ -300,21 +310,21 @@ test('a changed day is explained and reloaded so the new apps can be answered', 
       write: () => Response.json({ code: 'APPS_CHANGED', message: 'Conflict' }, { status }),
     },
     async (writes, reads) => {
-      fireEvent.click(await screen.findByLabelText('Child alone'));
+      fireEvent.click(await screen.findByLabelText('Study Participant'));
       const before = reads();
       apps = [youtube, chrome];
       submit();
       expect(await screen.findByText(/The apps for this day changed/)).toBeTruthy();
       await waitFor(() => expect(reads()).toBeGreaterThan(before));
-      await waitFor(() => expect(screen.getAllByLabelText('Parent alone')).toHaveLength(2));
+      await waitFor(() => expect(screen.getAllByLabelText('Someone Else')).toHaveLength(2));
       status = 200;
-      fireEvent.click(screen.getAllByLabelText('Parent alone')[1] as HTMLElement);
+      fireEvent.click(screen.getAllByLabelText('Someone Else')[1] as HTMLElement);
       submit();
       await waitFor(() => expect(writes).toHaveLength(2));
       const byApp = (rows: AppUsageAnswer[]) =>
         [...rows].sort((a, b) => a.appPackageName.localeCompare(b.appPackageName));
       expect(byApp(writes[1]?.body ?? [])).toEqual(
-        byApp([answer(youtube, ['Child alone']), answer(chrome, ['Parent alone'])]),
+        byApp([answer(youtube, ['Study Participant']), answer(chrome, ['Someone Else'])]),
       );
       expect(writes[1]?.key).not.toBe(writes[0]?.key);
     },
@@ -334,23 +344,22 @@ test.each([false, true])(
         read: () =>
           stored ? survey([{ ...youtube, blocks: [{ ...dayBlock, users: stored }] }], 'ANSWERED') : survey([youtube]),
         write: () => {
-          stored = ['Parent alone'];
+          stored = ['Someone Else'];
           return Response.json({ code: 'ALREADY_ANSWERED', message: 'Conflict' }, { status: 409 });
         },
       },
       async (writes) => {
         if (hourly) {
-          fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+          fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
           fireEvent.click(screen.getByLabelText('YouTube'));
-          fireEvent.click(screen.getByRole('button', { name: 'Next' }));
         } else {
-          fireEvent.click(await screen.findByLabelText('Child alone'));
+          fireEvent.click(await screen.findByLabelText('Study Participant'));
         }
         submit();
         expect(await screen.findByText('This day was already answered. Its answers are shown.')).toBeTruthy();
-        expect(screen.getByText('This day is answered')).toBeTruthy();
-        expect(screen.getByText(/Parent alone/)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Submit survey' })).toBeNull();
+        expect(screen.getByText('This Day Is Answered')).toBeTruthy();
+        expect(screen.getByText(/Someone Else/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Submit Survey' })).toBeNull();
         expect(writes).toHaveLength(1);
       },
     );
@@ -368,15 +377,15 @@ test('an unavailable day releases the frozen answers and a later submission uses
           : Response.json({}),
     },
     async (writes) => {
-      fireEvent.click(await screen.findByLabelText('Child alone'));
+      fireEvent.click(await screen.findByLabelText('Study Participant'));
       submit();
       expect(await screen.findByText("This day can't be answered. Choose another day.")).toBeTruthy();
-      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Parent alone').disabled).toBe(false));
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Someone Else').disabled).toBe(false));
       status = 200;
-      fireEvent.click(screen.getByLabelText('Parent alone'));
+      fireEvent.click(screen.getByLabelText('Someone Else'));
       submit();
       await waitFor(() => expect(writes).toHaveLength(2));
-      expect(writes[1]?.body).toEqual([answer(youtube, ['Child alone', 'Parent alone'])]);
+      expect(writes[1]?.body).toEqual([answer(youtube, ['Study Participant', 'Someone Else'])]);
       expect(writes[0]?.key).toBeTruthy();
       expect(writes[1]?.key).toBeTruthy();
       expect(writes[1]?.key).not.toBe(writes[0]?.key);
@@ -403,11 +412,10 @@ test.each([false, true])('app-usage submission recovery retains answers (hourly=
     },
     async (writes, _reads, store) => {
       if (hourly) {
-        fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
         fireEvent.click(screen.getByLabelText('YouTube'));
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
       } else {
-        fireEvent.click(await screen.findByLabelText('Child alone'));
+        fireEvent.click(await screen.findByLabelText('Study Participant'));
       }
       submit();
       expect(
@@ -484,7 +492,7 @@ test('a mounted retry replays the committed receipt after its response was lost 
       },
     },
     async (writes, reads, store) => {
-      fireEvent.click(await screen.findByLabelText('Child alone'));
+      fireEvent.click(await screen.findByLabelText('Study Participant'));
       submit();
       expect(await screen.findByText(/server is temporarily busy or unavailable/)).toBeTruthy();
       const before = reads();
@@ -494,22 +502,22 @@ test('a mounted retry replays the committed receipt after its response was lost 
       await waitFor(() => expect(reads()).toBeGreaterThan(before));
       expect(screen.queryByText('Chrome')).toBeNull();
       submit();
-      await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
       expect(commit).toHaveBeenCalledTimes(1);
       expect(writes).toHaveLength(2);
-      expect(writes[0]?.body).toEqual([answer(youtube, ['Child alone'])]);
+      expect(writes[0]?.body).toEqual([answer(youtube, ['Study Participant'])]);
       expect(writes[1]).toEqual(writes[0]);
-      fireEvent.click(await screen.findByRole('button', { name: 'Jun 1, 2026: New apps to answer' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Jun 1, 2026: New Apps to Answer' }));
       expect(await screen.findByText('Chrome')).toBeTruthy();
-      expect(screen.getAllByLabelText('Parent alone')).toHaveLength(1);
-      fireEvent.click(screen.getByLabelText('Parent alone'));
+      expect(screen.getAllByLabelText('Someone Else')).toHaveLength(1);
+      fireEvent.click(screen.getByLabelText('Someone Else'));
       submit();
-      expect(await screen.findByRole('heading', { name: 'Thank you' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Thank You' })).toBeTruthy();
       expect(writes).toHaveLength(3);
       expect(confirm).not.toHaveBeenCalled();
       expect(commit).toHaveBeenCalledTimes(2);
       expect(writes[2]?.day).toBe(DAY);
-      expect(writes[2]?.body).toEqual([answer(chrome, ['Parent alone'])]);
+      expect(writes[2]?.body).toEqual([answer(chrome, ['Someone Else'])]);
       expect(writes[2]?.key).toBeTruthy();
       expect(writes[2]?.key).not.toBe(writes[0]?.key);
     },
@@ -526,19 +534,19 @@ test.each([false, true])(
     await withSurvey(
       { page: true, read: () => survey(empty ? [] : [youtube]), write: () => response.promise },
       async (writes) => {
-        if (!empty) fireEvent.click(await screen.findByLabelText('Child alone'));
-        const name = empty ? 'Confirm' : 'Submit survey';
+        if (!empty) fireEvent.click(await screen.findByLabelText('Study Participant'));
+        const name = empty ? 'Confirm' : 'Submit Survey';
         const button = await screen.findByRole<HTMLButtonElement>('button', { name });
         fireEvent.click(button);
         fireEvent.click(button);
         await waitFor(() => expect(writes).toHaveLength(1));
         expect(button.disabled).toBe(true);
-        fireEvent.click(screen.getByRole('button', { name: 'Jun 1, 2026: Not answered' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Jun 1, 2026: Not Answered' }));
         expect(screen.getByRole<HTMLButtonElement>('button', { name: empty ? name : 'Submitting…' }).disabled).toBe(
           true,
         );
         response.resolve(Response.json({}));
-        await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
         expect(writes).toHaveLength(1);
       },
     ).finally(() => response.resolve(Response.json({})));
@@ -567,10 +575,10 @@ test.each([false, true])('selecting the open day preserves a failed empty-day at
       act(() => {
         store.dispatch(studyOperationsApi.util.invalidateTags(['AppUsageSurvey']));
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Jun 1, 2026: New apps to answer' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Jun 1, 2026: New Apps to Answer' }));
       expect(screen.queryByText('Chrome')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-      expect(await screen.findByRole('heading', { name: 'Thank you' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Thank You' })).toBeTruthy();
       expect(writes).toHaveLength(2);
       expect(writes[0]?.body).toEqual([]);
       expect(writes[0]?.key).toBeTruthy();
@@ -594,25 +602,25 @@ test.each([200, 409])('switching days isolates a pending submission and its late
         write: (body) => (body[0]?.appPackageName === youtube.appPackageName ? response.promise : Response.json({})),
       },
       async (writes, reads) => {
-        fireEvent.click(await screen.findByLabelText('Child alone'));
+        fireEvent.click(await screen.findByLabelText('Study Participant'));
         submit();
         await waitFor(() => expect(writes).toHaveLength(1));
-        fireEvent.click(screen.getByRole('button', { name: 'Jun 2, 2026: Not answered' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Jun 2, 2026: Not Answered' }));
         expect(confirm).toHaveBeenCalledTimes(1);
         expect(await screen.findByText('Chrome')).toBeTruthy();
-        fireEvent.click(screen.getByLabelText('Parent alone'));
+        fireEvent.click(screen.getByLabelText('Someone Else'));
         submit();
-        await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
         const before = reads();
         response.resolve(Response.json({ code: 'APPS_CHANGED' }, { status }));
         await waitFor(() => expect(reads()).toBeGreaterThan(before));
-        expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy();
         expect(screen.queryByText(/The apps for this day changed/)).toBeNull();
         expect(writes).toHaveLength(2);
         expect(writes.map((write) => write.day)).toEqual([DAY, OTHER_DAY]);
-        expect(writes[0]?.body).toEqual([answer(youtube, ['Child alone'])]);
+        expect(writes[0]?.body).toEqual([answer(youtube, ['Study Participant'])]);
         expect(writes[1]?.body).toEqual([
-          { appPackageName: chrome.appPackageName, blockStart: otherBlock.start, users: ['Parent alone'] },
+          { appPackageName: chrome.appPackageName, blockStart: otherBlock.start, users: ['Someone Else'] },
         ]);
         expect(writes[1]?.key).toBeTruthy();
         expect(writes[1]?.key).not.toBe(writes[0]?.key);
@@ -647,16 +655,16 @@ test.each([false, true])('a late success for one day leaves another day reopenab
       async (writes, reads) => {
         fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
         await waitFor(() => expect(writes).toHaveLength(1));
-        fireEvent.click(screen.getByRole('button', { name: 'Jun 2, 2026: Not answered' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Jun 2, 2026: Not Answered' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
-        await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
         otherNewApps = true;
         const before = reads();
         response.resolve(Response.json({}));
         await waitFor(() => expect(reads()).toBeGreaterThan(before));
-        fireEvent.click(await screen.findByRole('button', { name: 'Jun 2, 2026: New apps to answer' }));
-        expect(await screen.findByText(hourly ? 'Begin survey' : 'Chrome')).toBeTruthy();
-        expect(screen.queryByRole('heading', { name: 'Thank you' })).toBeNull();
+        fireEvent.click(await screen.findByRole('button', { name: 'Jun 2, 2026: New Apps to Answer' }));
+        expect(await screen.findByText(hourly ? 'Begin Survey' : 'Chrome')).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'Thank You' })).toBeNull();
         expect(writes.map((write) => write.day)).toEqual([DAY, OTHER_DAY]);
       },
     );
@@ -679,7 +687,7 @@ test('after a lost response and a reload, the reopened day is submitted as a new
     {
       read: () =>
         committed
-          ? survey([{ ...youtube, blocks: [{ ...dayBlock, users: ['Child alone'] }] }, chrome], 'NEW_APPS')
+          ? survey([{ ...youtube, blocks: [{ ...dayBlock, users: ['Study Participant'] }] }, chrome], 'NEW_APPS')
           : survey([youtube]),
       write: (body, key) => {
         const response = server(body, key);
@@ -689,18 +697,18 @@ test('after a lost response and a reload, the reopened day is submitted as a new
       },
     },
     async (writes, _reads, _store, reload) => {
-      fireEvent.click(await screen.findByLabelText('Child alone'));
+      fireEvent.click(await screen.findByLabelText('Study Participant'));
       submit();
       expect(await screen.findByText(/server is temporarily busy or unavailable/)).toBeTruthy();
-      expect(committed).toEqual([answer(youtube, ['Child alone'])]);
+      expect(committed).toEqual([answer(youtube, ['Study Participant'])]);
       reload();
       expect(await screen.findByText('Chrome')).toBeTruthy();
-      expect(screen.getAllByLabelText('Parent alone')).toHaveLength(1);
-      fireEvent.click(screen.getByLabelText('Parent alone'));
+      expect(screen.getAllByLabelText('Someone Else')).toHaveLength(1);
+      fireEvent.click(screen.getByLabelText('Someone Else'));
       submit();
-      await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
       expect(writes).toHaveLength(2);
-      expect(writes[1]?.body).toEqual([answer(chrome, ['Parent alone'])]);
+      expect(writes[1]?.body).toEqual([answer(chrome, ['Someone Else'])]);
       expect(writes[1]?.key).toBeTruthy();
       expect(writes[1]?.key).not.toBe(writes[0]?.key);
     },
@@ -718,16 +726,16 @@ test('a reload with a pending submission starts a new attempt for the answers gi
     return Response.json({ message: 'Unavailable' }, { status: 503 });
   });
   await withSurvey({ read: () => survey([youtube]), write: server }, async (writes, _reads, _store, reload) => {
-    fireEvent.click(await screen.findByLabelText('Child alone'));
+    fireEvent.click(await screen.findByLabelText('Study Participant'));
     submit();
     expect(await screen.findByText(/server is temporarily busy or unavailable/)).toBeTruthy();
     reload();
-    fireEvent.click(await screen.findByLabelText('Parent alone'));
+    fireEvent.click(await screen.findByLabelText('Someone Else'));
     submit();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank You' })).toBeTruthy());
     expect(writes.map((write) => write.body)).toEqual([
-      [answer(youtube, ['Child alone'])],
-      [answer(youtube, ['Parent alone'])],
+      [answer(youtube, ['Study Participant'])],
+      [answer(youtube, ['Someone Else'])],
     ]);
     expect(writes[1]?.key).toBeTruthy();
     expect(writes[1]?.key).not.toBe(writes[0]?.key);
@@ -755,18 +763,18 @@ test('the same answers under a new key recover when the pre-reload request commi
       },
     },
     async (writes, _reads, _store, reload) => {
-      fireEvent.click(await screen.findByLabelText('Parent alone'));
+      fireEvent.click(await screen.findByLabelText('Someone Else'));
       submit();
       await waitFor(() => expect(writes).toHaveLength(1));
       reload();
-      fireEvent.click(await screen.findByLabelText('Parent alone'));
+      fireEvent.click(await screen.findByLabelText('Someone Else'));
       release.resolve();
-      await waitFor(() => expect(committed).toEqual([answer(youtube, ['Parent alone'])]));
+      await waitFor(() => expect(committed).toEqual([answer(youtube, ['Someone Else'])]));
       submit();
       expect(await screen.findByText('This day was already answered. Its answers are shown.')).toBeTruthy();
-      expect(screen.getByText('This day is answered')).toBeTruthy();
-      expect(screen.getByText(/Parent alone/)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Submit survey' })).toBeNull();
+      expect(screen.getByText('This Day Is Answered')).toBeTruthy();
+      expect(screen.getByText(/Someone Else/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Submit Survey' })).toBeNull();
       expect(writes).toHaveLength(2);
       expect(writes[1]?.body).toEqual(writes[0]?.body);
       expect(writes[1]?.key).toBeTruthy();
@@ -776,13 +784,13 @@ test('the same answers under a new key recover when the pre-reload request commi
 });
 
 // HOURLY asks who used each app per study-zone hour; every hour of the day gets a stored answer.
-test('hourly form answers every unanswered hour: the child, or no one', async () => {
+test('hourly form answers every unanswered hour: the Study Participant, or Someone Else', async () => {
   const ten = { start: '2026-06-01T10:00:00-04:00', end: '2026-06-01T11:00:00-04:00' };
   const eleven = { start: '2026-06-01T11:00:00-04:00', end: '2026-06-01T12:00:00-04:00' };
   const hourlyYoutube = { ...youtube, blocks: [ten, eleven] };
   const hourlyChrome = { ...chrome, blocks: [ten] };
   await withSurvey({ hourly: true, read: () => survey([hourlyYoutube, hourlyChrome]) }, async (writes) => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
     fireEvent.click(screen.getByLabelText('YouTube'));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     submit();
@@ -795,7 +803,7 @@ test('hourly form answers every unanswered hour: the child, or no one', async ()
       byBlock([
         { appPackageName: youtube.appPackageName, blockStart: ten.start, users: [HOURLY_SURVEY_USER] },
         { appPackageName: youtube.appPackageName, blockStart: eleven.start, users: [HOURLY_SURVEY_USER] },
-        { appPackageName: chrome.appPackageName, blockStart: ten.start, users: [] },
+        { appPackageName: chrome.appPackageName, blockStart: ten.start, users: [HOURLY_OTHER_USER] },
       ]),
     );
   });
@@ -809,18 +817,18 @@ const byBlock = (rows: AppUsageAnswer[]) =>
 const hourAnswer = (app: AppUsageDayApp, block: { start: string }, child: boolean): AppUsageAnswer => ({
   appPackageName: app.appPackageName,
   blockStart: block.start,
-  users: child ? [HOURLY_SURVEY_USER] : [],
+  users: [child ? HOURLY_SURVEY_USER : HOURLY_OTHER_USER],
 });
 const hourIn = (appLabel: string, range: string) =>
   within(screen.getByRole('group', { name: appLabel })).getByLabelText(range);
 
-// A shared device: the child used some apps together with others, so the parent picks the child's hours in two
-// passes (primary user, then any remaining use). Both passes are the child's; every other asked hour is no one's.
-test('hourly shared apps store the hours picked in either pass for the child and the rest for no one', async () => {
+// A shared device: the participant used some apps together with others, so the participant's hours are picked in two
+// passes (main user, then any remaining use). Both passes are the participant's; every other asked hour is someone else's.
+test('hourly shared apps store the hours picked in either pass for the Study Participant and the rest for Someone Else', async () => {
   const sharedYoutube = { ...youtube, blocks: [tenAm, elevenAm] };
   const sharedChrome = { ...chrome, blocks: [tenAm] };
   await withSurvey({ hourly: true, read: () => survey([sharedYoutube, sharedChrome, tiktok]) }, async (writes) => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText(english.app_usage_survey.instructions.select_shared_apps)).toBeTruthy();
     for (const label of ['YouTube', 'Chrome', 'TikTok']) fireEvent.click(screen.getByLabelText(label));
@@ -836,9 +844,8 @@ test('hourly shared apps store the hours picked in either pass for the child and
     const youtubeHours = within(screen.getByRole('group', { name: 'YouTube' }));
     expect(youtubeHours.queryByLabelText('10am - 11am')).toBeNull();
     expect(youtubeHours.getByLabelText('11am - 12pm')).toBeTruthy();
-    expect(
-      within(screen.getByRole('group', { name: 'TikTok' })).getByText(english.app_usage_survey.no_remaining_times),
-    ).toBeTruthy();
+    // As upstream, an app with no hour left to ask is not listed again.
+    expect(screen.queryByRole('group', { name: 'TikTok' })).toBeNull();
     fireEvent.click(hourIn('Chrome', '10am - 11am'));
     submit();
 
@@ -854,13 +861,13 @@ test('hourly shared apps store the hours picked in either pass for the child and
   });
 });
 
-// The parent changes their mind: an app first marked shared, then child-only on going back, is never both. All its
-// hours are the child's, and an unticked child-only app returns to the shared choices.
-test('hourly: going back to mark a shared app child-only answers all its hours for the child', async () => {
+// The answerer changes their mind: an app first marked shared, then participant-only on going back, is never both. All
+// its hours are the participant's, and an unticked participant-only app returns to the shared choices.
+test('hourly: going back to mark a shared app participant-only answers all its hours for the Study Participant', async () => {
   const hourlyYoutube = { ...youtube, blocks: [tenAm, elevenAm] };
   const hourlyChrome = { ...chrome, blocks: [tenAm] };
   await withSurvey({ hourly: true, read: () => survey([hourlyYoutube, hourlyChrome]) }, async (writes) => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
     fireEvent.click(screen.getByLabelText('Chrome'));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     // Chrome is child-only, so it is not offered as shared.
@@ -896,29 +903,28 @@ test('hourly: going back to mark a shared app child-only answers all its hours f
 
 // Focus announces the replacement heading without a second announcement from a live region.
 test.each([
-  ['daily', false, [youtube], () => fireEvent.click(screen.getByLabelText('Child alone'))],
+  ['daily', false, [youtube], () => fireEvent.click(screen.getByLabelText('Study Participant'))],
   ['daily empty day', false, [], () => fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))],
-  ['hourly', true, [youtube], () => fireEvent.click(screen.getByRole('button', { name: 'Begin survey' }))],
+  ['hourly', true, [youtube], () => fireEvent.click(screen.getByRole('button', { name: 'Begin Survey' }))],
   ['hourly empty day', true, [], () => fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))],
 ] as const)('a stored %s submission focuses the thank-you once', async (_name, hourly, apps, begin) => {
   await withSurvey({ hourly, page: true, read: () => survey([...apps]) }, async (writes, _reads, store) => {
-    await screen.findByText(apps.length === 0 ? 'Nothing to review' : hourly ? 'Begin survey' : 'YouTube');
+    await screen.findByText(apps.length === 0 ? 'Nothing to Review' : hourly ? 'Begin Survey' : 'YouTube');
     if (apps.length === 0) screen.getByRole('button', { name: 'Confirm' }).focus();
     begin();
     if (apps.length > 0) {
       if (hourly) {
         fireEvent.click(screen.getByLabelText('YouTube'));
-        fireEvent.click(screen.getByRole('button', { name: 'Next' }));
       }
-      screen.getByRole('button', { name: 'Submit survey' }).focus();
+      screen.getByRole('button', { name: 'Submit Survey' }).focus();
       submit();
     }
-    const thanks = await screen.findByRole('heading', { name: 'Thank you' });
+    const thanks = await screen.findByRole('heading', { name: 'Thank You' });
     expect(writes).toHaveLength(1);
     await waitFor(() => expect(document.activeElement).toBe(thanks));
     expect(thanks.closest('[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"]')).toBeNull();
 
-    const otherDay = screen.getByRole('button', { name: 'Jun 2, 2026: Not answered' });
+    const otherDay = screen.getByRole('button', { name: 'Jun 2, 2026: Not Answered' });
     otherDay.focus();
     await act(async () => {
       await store
@@ -930,7 +936,7 @@ test.each([
         )
         .unwrap();
     });
-    expect(screen.getByRole('heading', { name: 'Thank you' })).toBe(thanks);
+    expect(screen.getByRole('heading', { name: 'Thank You' })).toBe(thanks);
     expect(document.activeElement).toBe(otherDay);
   });
 });
@@ -948,7 +954,7 @@ test('ordinary app-usage status cards leave focus and heading tab order unchange
 
 test('daily app-usage submit names each unanswered app and focuses the first one', async () => {
   await withSurvey({ read: () => survey([youtube, chrome]) }, async (writes) => {
-    const firstOption = (await screen.findAllByLabelText<HTMLInputElement>('Parent alone'))[0];
+    const firstOption = (await screen.findAllByLabelText<HTMLInputElement>('Study Participant'))[0];
     submit();
 
     expect(writes).toHaveLength(0);
@@ -965,9 +971,164 @@ test('daily app-usage submit names each unanswered app and focuses the first one
 
 test('daily app-usage submit sends the answered apps and leaves the rest asked, as upstream', async () => {
   await withSurvey({ read: () => survey([youtube, chrome]) }, async (writes) => {
-    fireEvent.click((await screen.findAllByLabelText('Child alone'))[1] as HTMLInputElement);
+    fireEvent.click((await screen.findAllByLabelText('Study Participant'))[1] as HTMLInputElement);
     submit();
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.body).toEqual([answer(chrome, ['Child alone'])]);
+    expect(writes[0]?.body).toEqual([answer(chrome, ['Study Participant'])]);
+  });
+});
+
+// The four daily answers are stored as the canonical English strings agreed for the export; I Don't Know is exclusive.
+test("daily answers store the canonical strings and I Don't Know clears the others", async () => {
+  const apps = [youtube, chrome, tiktokDay, mapsDay];
+  await withSurvey({ read: () => survey(apps) }, async (writes) => {
+    const option = async (index: number, label: string) =>
+      fireEvent.click((await screen.findAllByLabelText(label))[index] as HTMLInputElement);
+    await option(0, 'Study Participant');
+    await option(1, 'Someone Else');
+    await option(2, 'Study Participant With Someone Else');
+    await option(3, 'Study Participant');
+    await option(3, "I Don't Know");
+    expect(screen.getAllByLabelText<HTMLInputElement>('Study Participant')[3]?.checked).toBe(false);
+    submit();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.body).toEqual([
+      answer(youtube, ['Study Participant']),
+      answer(chrome, ['Someone Else']),
+      answer(tiktokDay, ['Study Participant With Someone Else']),
+      answer(mapsDay, ["I Don't Know"]),
+    ]);
+  });
+});
+
+test('the daily answer labels are generic, with no parent or child wording', async () => {
+  await withSurvey({ read: () => survey([youtube]) }, async () => {
+    await screen.findByLabelText('Study Participant');
+    const labels = [...document.querySelectorAll('fieldset label')].map((label) => label.textContent);
+    expect(labels).toEqual([
+      'Study Participant',
+      'Someone Else',
+      'Study Participant With Someone Else',
+      "I Don't Know",
+    ]);
+    expect(document.body.textContent ?? '').not.toMatch(/child|parent|family/i);
+  });
+});
+
+const hourlySteps = {
+  en: english.app_usage_survey.instructions,
+  es: spanish.app_usage_survey.instructions,
+};
+
+// Upstream's four steps, worded for any participant: participant-only apps, shared apps, the participant's hours of
+// each shared app, then the hours left. Every step names its number and none mentions a child or parent.
+test.each(['en', 'es'] as const)('hourly steps keep upstream order with generic wording (%s)', async (lang) => {
+  const texts = lang === 'es' ? spanish.app_usage_survey : english.app_usage_survey;
+  const sharedYoutube = { ...youtube, blocks: [tenAm, elevenAm] };
+  await withSurvey(
+    { hourly: true, lang, read: () => survey([sharedYoutube, { ...chrome, blocks: [tenAm] }]) },
+    async (writes) => {
+      expect(await screen.findByText(texts.instructions_intro)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: texts.begin_survey }));
+      const steps: [string, string][] = [];
+      const record = () => {
+        steps.push([
+          screen.getByText(new RegExp(`^${texts.step_title.replace('{{step}}', '\\d')}$`)).textContent ?? '',
+          Object.entries(hourlySteps[lang]).find(([, text]) => screen.queryByText(text))?.[0] ?? '',
+        ]);
+        expect(document.body.textContent ?? '').not.toMatch(/child|parent|hijo|padre|madre/i);
+      };
+      record();
+      fireEvent.click(screen.getByRole('button', { name: lang === 'es' ? 'Siguiente' : 'Next' }));
+      record();
+      fireEvent.click(screen.getByLabelText('YouTube'));
+      fireEvent.click(screen.getByRole('button', { name: lang === 'es' ? 'Siguiente' : 'Next' }));
+      record();
+      // Spanish shows the hours in its own clock format; the answers are keyed by block, not by label.
+      fireEvent.click(hourIn('YouTube', lang === 'es' ? '10:00 - 11:00' : '10am - 11am'));
+      fireEvent.click(screen.getByRole('button', { name: lang === 'es' ? 'Siguiente' : 'Next' }));
+      record();
+      expect(document.body.textContent ?? '').not.toMatch(lang === 'es' ? /\d(am|pm)\b/ : /\d:\d\d/);
+      fireEvent.click(hourIn('YouTube', lang === 'es' ? '11:00 - 12:00' : '11am - 12pm'));
+      fireEvent.click(screen.getByRole('button', { name: texts.submit_survey }));
+      expect(steps.map(([, step]) => step)).toEqual([
+        'select_child_apps',
+        'select_shared_apps',
+        'resolve_shared_apps',
+        'resolve_other_apps',
+      ]);
+      expect(steps.map(([label]) => label)).toEqual(
+        [1, 2, 3, 4].map((n) => texts.step_title.replace('{{step}}', `${n}`)),
+      );
+      await waitFor(() => expect(writes).toHaveLength(1));
+      // The stored answers stay canonical English in any page language.
+      expect(byBlock(writes[0]?.body ?? [])).toEqual(
+        byBlock([
+          hourAnswer(youtube, tenAm, true),
+          hourAnswer(youtube, elevenAm, true),
+          hourAnswer(chrome, tenAm, false),
+        ]),
+      );
+    },
+  );
+});
+
+// Upstream: marking every app as the participant's alone turns Next into Submit on the first step.
+test('hourly: every app marked as the participant alone submits from the first step', async () => {
+  await withSurvey(
+    {
+      hourly: true,
+      read: () =>
+        survey([
+          { ...youtube, blocks: [tenAm] },
+          { ...chrome, blocks: [tenAm] },
+        ]),
+    },
+    async (writes) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
+      fireEvent.click(screen.getByLabelText('YouTube'));
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+      fireEvent.click(screen.getByLabelText('Chrome'));
+      expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+      submit();
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(byBlock(writes[0]?.body ?? [])).toEqual(
+        byBlock([hourAnswer(youtube, tenAm, true), hourAnswer(chrome, tenAm, true)]),
+      );
+    },
+  );
+});
+
+// Upstream: choosing every hour of every shared app in the first pass leaves nothing for the remaining-hours step.
+test('hourly: every shared hour chosen in the first pass submits without the remaining-hours step', async () => {
+  await withSurvey(
+    { hourly: true, read: () => survey([{ ...youtube, blocks: [tenAm, elevenAm] }, tiktok]) },
+    async (writes) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(screen.getByLabelText('YouTube'));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(hourIn('YouTube', '10am - 11am'));
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+      fireEvent.click(hourIn('YouTube', '11am - 12pm'));
+      expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+      submit();
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(byBlock(writes[0]?.body ?? [])).toEqual(
+        byBlock([
+          hourAnswer(youtube, tenAm, true),
+          hourAnswer(youtube, elevenAm, true),
+          hourAnswer(tiktok, tenAm, false),
+        ]),
+      );
+    },
+  );
+});
+
+test('hourly answered apps show their stored answers in the page language', async () => {
+  const stored: AppUsageDayApp = { ...youtube, blocks: [{ ...tenAm, users: [HOURLY_OTHER_USER] }] };
+  await withSurvey({ hourly: true, lang: 'es', read: () => survey([stored], 'ANSWERED') }, async () => {
+    expect(await screen.findByText(/Otra persona/)).toBeTruthy();
+    expect(screen.queryByText(/Someone Else/)).toBeNull();
   });
 });

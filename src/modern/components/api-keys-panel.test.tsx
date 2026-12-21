@@ -108,7 +108,7 @@ describe('ApiKeysPanel', () => {
     renderPanel(OWNER_PERMISSIONS, undefined, false, true);
     expect((await screen.findByRole('alert')).textContent).toContain('permissions could not be loaded');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Create key' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create Key' })).toBeNull();
   });
   test('announces an API-key list failure once', async () => {
     renderPanel(OWNER_PERMISSIONS, undefined, true);
@@ -125,19 +125,19 @@ describe('ApiKeysPanel', () => {
     expect(screen.getByText('abcd1234')).toBeDefined();
     expect(screen.queryAllByText('participant device').length).toBe(0);
 
-    await screen.findByRole('button', { name: 'Create key' });
+    await screen.findByRole('button', { name: 'Create Key' });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'pipeline' } });
     fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'ADMIN' } });
     // An ADMIN key may live at most 30 days, so the 90-day default is pulled down to fit.
-    expect(screen.getByLabelText<HTMLInputElement>('Expires in days (1-30)').value).toBe('30');
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Expires in Days (1-30)').value).toBe('30');
+    fireEvent.click(screen.getByRole('button', { name: 'Create Key' }));
     expect(await screen.findByText(RAW_KEY)).toBeDefined();
     expect(createBodies).toEqual([{ expiresInDays: 30, name: 'pipeline', scope: 'ADMIN' }]);
-    expect(screen.getByRole('button', { name: 'Copy API key' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Copy API Key' })).toBeDefined();
     // The raw key is held only by the panel while shown: the mutation cache never keeps it.
     expect(JSON.stringify(store.getState())).not.toContain(RAW_KEY);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hide key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Key' }));
     expect(screen.queryAllByText(RAW_KEY).length).toBe(0);
     expect(JSON.stringify(store.getState())).not.toContain(RAW_KEY);
 
@@ -151,7 +151,7 @@ describe('ApiKeysPanel', () => {
     expect(revokePaths).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Revoke key' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Key' }));
     await waitFor(() => expect(revokePaths).toEqual(['/chronicle/api/web/study/study-1/api-keys/k-1']));
   });
 
@@ -159,15 +159,15 @@ describe('ApiKeysPanel', () => {
   // and the key stays listed, because it still works.
   test('a refused create and a failed revoke each report the failure and change nothing', async () => {
     renderPanel(OWNER_PERMISSIONS, undefined, false, false, true);
-    await screen.findByRole('button', { name: 'Create key' });
+    await screen.findByRole('button', { name: 'Create Key' });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'pipeline' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Key' }));
     expect((await screen.findByRole('alert')).textContent).toContain('A key named pipeline already exists.');
     expect(screen.queryAllByText(RAW_KEY).length).toBe(0);
     expect(createBodies).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Revoke key' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Key' }));
     const dialog = screen.getByRole('dialog');
     await waitFor(() => expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('could not be revoked'));
     expect(revokePaths).toEqual(['/chronicle/api/web/study/study-1/api-keys/k-1']);
@@ -179,9 +179,9 @@ describe('ApiKeysPanel', () => {
   test('switching study drops a raw key still on screen', async () => {
     const { showStudy } = renderPanel(OWNER_PERMISSIONS);
 
-    await screen.findByRole('button', { name: 'Create key' });
+    await screen.findByRole('button', { name: 'Create Key' });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'pipeline' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Key' }));
     expect(await screen.findByText(RAW_KEY)).toBeDefined();
 
     showStudy('study-2');
@@ -199,9 +199,9 @@ describe('ApiKeysPanel', () => {
       }),
     );
 
-    await screen.findByRole('button', { name: 'Create key' });
+    await screen.findByRole('button', { name: 'Create Key' });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'pipeline' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Key' }));
     await waitFor(() => expect(createBodies.length).toBe(1));
 
     showStudy('study-2');
@@ -215,7 +215,7 @@ describe('ApiKeysPanel', () => {
   test('a WRITE collaborator is offered only the scopes they hold, never ADMIN', async () => {
     renderPanel({ OWNER: false, READ: true, WRITE: true });
 
-    await screen.findByRole('button', { name: 'Create key' });
+    await screen.findByRole('button', { name: 'Create Key' });
     const options = Array.from(screen.getByLabelText<HTMLSelectElement>('Scope').options).map((option) => option.value);
     expect(options).toEqual(['READ_ONLY', 'WRITE']);
   });
@@ -224,7 +224,7 @@ describe('ApiKeysPanel', () => {
     renderPanel({ OWNER: false, READ: true, WRITE: false });
 
     expect(await screen.findByText('nightly export')).toBeDefined();
-    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Create key' }).length).toBe(0));
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Create Key' }).length).toBe(0));
     expect(screen.queryAllByRole('button', { name: 'Revoke' }).length).toBe(0);
   });
 });

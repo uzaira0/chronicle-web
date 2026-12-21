@@ -1,5 +1,5 @@
 import { EqualIcon } from '@eqds/icons';
-import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LifeBuoy, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 import { RouteOutlet } from '@/components/error-boundary';
@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { LanguageSwitcher, statusLabel, useTranslator } from '@/i18n';
+import { supportUrl } from '@/lib/support-link';
 import { cn } from '@/lib/utils';
 import { logoutSession } from '@/state/session-slice';
 import { useAppDispatch, useAppSelector } from '@/state/store';
@@ -95,7 +96,20 @@ export function AppShell() {
             ))}
           </nav>
 
-          <div className="mt-auto border-t border-border pt-3">
+          <div className="mt-auto space-y-2 border-t border-border pt-3">
+            <a
+              aria-label={isSidebarCollapsed ? t('shell.contact_support') : undefined}
+              className={cn(
+                'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-foreground',
+                isSidebarCollapsed && 'justify-center',
+              )}
+              href={supportUrl()}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <LifeBuoy className="h-4 w-4 shrink-0" />
+              {!isSidebarCollapsed && <span>{t('shell.contact_support')}</span>}
+            </a>
             <div className={cn('flex items-center gap-2 px-2', isSidebarCollapsed && 'justify-center')}>
               <ThemeToggle />
               {!isSidebarCollapsed && <LanguageSwitcher />}
@@ -133,7 +147,16 @@ export function AppShell() {
                         </NavLink>
                       ))}
                     </nav>
-                    <div className="mt-6 border-t border-border pt-4">
+                    <div className="mt-6 space-y-3 border-t border-border pt-4">
+                      <a
+                        className={mobileNavLinkClassName({ isActive: false })}
+                        href={supportUrl()}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <LifeBuoy className="h-4 w-4 shrink-0" />
+                        <span>{t('shell.contact_support')}</span>
+                      </a>
                       <LanguageSwitcher />
                     </div>
                   </DialogContent>

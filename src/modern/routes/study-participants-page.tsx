@@ -7,6 +7,7 @@ import {
   Info,
   LoaderCircle,
   MoreHorizontal,
+  NotebookPen,
   QrCode,
   RefreshCw,
   Search,
@@ -15,7 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Fragment, memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { AndroidDiagnosticsPanel } from '@/components/android-diagnostics-panel';
 import { CancelPendingEnrollmentButton } from '@/components/cancel-pending-enrollment-button';
 import { ChangeEnrollmentModal } from '@/components/change-enrollment-modal';
@@ -25,12 +26,13 @@ import { DownloadParticipantDataModal } from '@/components/download-participant-
 import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
 import { ParticipantActivityCell } from '@/components/participant-activity-cell';
 import { ParticipantInfoModal } from '@/components/participant-info-modal';
-import { ParticipantNotesEditor } from '@/components/participant-notes-editor';
 import { ParticipantProcessingDialog } from '@/components/participant-processing-dialog';
+import { ParticipantTagsEditor } from '@/components/participant-tags-editor';
 import { QrEnrollmentModal } from '@/components/qr-enrollment-modal';
 import { SectionHeader } from '@/components/section-header';
 import { SortableTableHead } from '@/components/sortable-table-head';
 import { StatePanel, TableSkeleton } from '@/components/state-panel';
+import { StudyTeamNotesDialog } from '@/components/study-team-notes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -66,13 +68,16 @@ import {
   useGetIosUploadStatusQuery,
   useGetParticipantStatsQuery,
   useGetPendingEnrollmentsQuery,
+  useGetStudyApiKeyScopesQuery,
   useGetStudyCollectionAcknowledgmentsQuery,
   useGetStudyDataCollectionSettingQuery,
   useGetStudyDeletionsQuery,
   useGetStudyDevicesQuery,
+  useGetStudyLimitsQuery,
   useGetStudyParticipantsQuery,
   useGetStudySensorAvailabilityQuery,
   useGetStudySummaryQuery,
+  useGetUploadRefusalsQuery,
   useRegisterParticipantMutation,
 } from '@/state/study-operations-api';
 
@@ -83,7 +88,8 @@ type ModalState =
   | { type: 'qr'; participantId?: string }
   | { type: 'info'; participant: Participant }
   | { type: 'enrollment'; participant: Participant }
-  | { type: 'notes'; participant: Participant }
+  | { type: 'tags'; participant: Participant }
+  | { type: 'team_notes'; participant: Participant }
   | { type: 'processing'; participant: Participant }
   | { type: 'download'; participantIds: string[] }
   | { type: 'delete-confirm'; participantIds: string[] };
@@ -108,6 +114,8 @@ type ParticipantRowProps = {
   clockOriginMs?: number | undefined;
   colCount: number;
   handleSingleDelete: (id: string) => void;
+  /** Only an owner of the study may delete a participant; the action is hidden from everyone else. */
+  canDelete: boolean;
   hasTud: boolean;
   isExpanded: boolean;
   isSelected: boolean;
@@ -120,6 +128,9 @@ type ParticipantRowProps = {
   ps?: ParticipantStats | undefined;
   selectedAndroidSensors: string[];
   hardwareSensorsEnabled: boolean;
+  /** Open refused-upload alerts of this participant's devices (the study's upload refusals). */
+  needsServerUpdate?: boolean;
+  uploadsRefused?: boolean;
   setModal: (state: ModalState) => void;
   toggleExpanded: (id: string) => void;
   toggleSelected: (id: string) => void;
@@ -379,13 +390,6 @@ function ParticipantExpandedDetails({
 
   return (
     <div className="space-y-3">
-      {participant.participantNotes && (
-        <div className="text-sm">
-          <span className="font-medium text-muted-foreground">{t('participants.notes')}</span>
-          {participant.participantNotes}
-        </div>
-      )}
-
       <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {t('participants.device_instances', { count: String(deviceInstances.totalInstances) })}
       </div>
@@ -519,8 +523,49 @@ function EnrolledCollectionState({ consentState }: { consentState?: ParticipantC
   );
 }
 
+/** Marks a row whose device's uploads this server refused, linking to Compliance where each refusal is listed. */
+function RefusalMarks({
+  needsServerUpdate,
+  studyId,
+  uploadsRefused,
+}: {
+  needsServerUpdate: boolean | undefined;
+  studyId: string;
+  uploadsRefused: boolean | undefined;
+}) {
+  const { t } = useTranslator();
+  if (!needsServerUpdate && !uploadsRefused) return null;
+  return (
+    <Link className="mt-1 flex flex-wrap gap-1" to={`/studies/${encodeURIComponent(studyId)}/compliance`}>
+      {needsServerUpdate && (
+        <Badge casing="natural" variant="warning">
+          {t('participants.server_update_mark')}
+        </Badge>
+      )}
+      {uploadsRefused && (
+        <Badge casing="natural" variant="warning">
+          {t('participants.upload_refused_mark')}
+        </Badge>
+      )}
+    </Link>
+  );
+}
+
+/** Delete, shown only to an owner of the study. */
+function DeleteParticipantItem({ canDelete, onDelete }: { canDelete: boolean; onDelete: () => void }) {
+  const { t } = useTranslator();
+  if (!canDelete) return null;
+  return (
+    <DropdownMenuItem variant="destructive" onClick={onDelete}>
+      <Trash2 className="mr-2 h-4 w-4" />
+      {t('common.delete')}
+    </DropdownMenuItem>
+  );
+}
+
 function ParticipantRowBody({
   pendingEnrollment,
+  canDelete,
   clockOriginMs,
   colCount,
   handleSingleDelete,
@@ -528,6 +573,8 @@ function ParticipantRowBody({
   hasTud,
   isExpanded,
   isSelected,
+  needsServerUpdate,
+  uploadsRefused,
   participant,
   studyId,
   participantAcknowledgments,
@@ -606,6 +653,7 @@ function ParticipantRowBody({
         </TableCell>
         <TableCell role="cell">
           <ParticipantActivityCell clockOriginMs={clockOriginMs} hasTud={hasTud} ps={ps} />
+          <RefusalMarks needsServerUpdate={needsServerUpdate} studyId={studyId} uploadsRefused={uploadsRefused} />
         </TableCell>
         <TableCell className="text-right" role="cell">
           <DropdownMenu>
@@ -619,9 +667,13 @@ function ParticipantRowBody({
                 <Info className="mr-2 h-4 w-4" />
                 {t('participants.info')}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setModal({ type: 'notes', participant })}>
+              <DropdownMenuItem onClick={() => setModal({ type: 'team_notes', participant })}>
+                <NotebookPen className="mr-2 h-4 w-4" />
+                {t('participants.team_notes')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setModal({ type: 'tags', participant })}>
                 <Edit3 className="mr-2 h-4 w-4" />
-                {t('participants.edit_notes_tags')}
+                {t('participants.edit_tags')}
               </DropdownMenuItem>
               {isStatusRevision(participant.statusRevision) && canChangeEnrollment(participant) && (
                 <DropdownMenuItem onClick={() => setModal({ type: 'enrollment', participant })}>
@@ -644,10 +696,10 @@ function ParticipantRowBody({
                 <Download className="mr-2 h-4 w-4" />
                 {t('participants.download_data')}
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onClick={() => handleSingleDelete(participant.participantId)}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                {t('common.delete')}
-              </DropdownMenuItem>
+              <DeleteParticipantItem
+                canDelete={canDelete}
+                onDelete={() => handleSingleDelete(participant.participantId)}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </TableCell>
@@ -700,9 +752,22 @@ export function StudyParticipantsPage() {
   const { data: pendingEnrollments = EMPTY_ARRAY } = pendingQuery;
 
   const statsQuery = useGetParticipantStatsQuery(studyId, { skip: !studyId });
+  const { data: uploadRefusals } = useGetUploadRefusalsQuery(studyId, { skip: !studyId });
+  const refusalMarks = useMemo(() => {
+    const marks = { refused: new Set<string>(), update: new Set<string>() };
+    for (const entry of uploadRefusals?.entries ?? []) {
+      (entry.kind === 'SERVER_UPDATE_REQUIRED' ? marks.update : marks.refused).add(entry.participantId);
+    }
+    return marks;
+  }, [uploadRefusals]);
   const { data: stats = EMPTY_PARTICIPANT_MAP, isLoading: isStatsLoading } = statsQuery;
 
   const enrolledCount = participants.filter((p) => p.participationStatus === PARTICIPATION_STATUS.ENROLLED).length;
+  // OWNER on the study ACL is what the ADMIN key scope requires; a researcher without it never sees Delete.
+  const { currentData: scopes } = useGetStudyApiKeyScopesQuery(studyId, { skip: !studyId });
+  const isOwner = scopes?.includes('ADMIN') === true;
+  const { currentData: limits } = useGetStudyLimitsQuery(studyId, { skip: !studyId });
+  const participantLimit = limits?.participantLimit ?? null;
 
   const [registerParticipant, { isLoading: isRegistering }] = useRegisterParticipantMutation();
   const [deleteParticipants, { isLoading: isDeletingBatch }] = useDeleteStudyParticipantsMutation();
@@ -736,7 +801,8 @@ export function StudyParticipantsPage() {
   const visibleCount = page * PARTICIPANT_PAGE_SIZE;
 
   const hasExpandedRows = expandedRows.size > 0;
-  const devicesQuery = useGetStudyDevicesQuery(studyId, { skip: !studyId || !hasExpandedRows });
+  const needsDevices = hasExpandedRows || participantLimit !== null;
+  const devicesQuery = useGetStudyDevicesQuery(studyId, { skip: !studyId || !needsDevices });
   const { data: devices = EMPTY_PARTICIPANT_MAP } = devicesQuery;
   const iosUploadQuery = useGetIosUploadStatusQuery(studyId, { skip: !studyId || !hasExpandedRows });
   const { data: iosUploadStatus = EMPTY_PARTICIPANT_MAP } = iosUploadQuery;
@@ -755,7 +821,8 @@ export function StudyParticipantsPage() {
     pendingQuery,
     statsQuery,
     collectionQuery,
-    ...(hasExpandedRows ? [devicesQuery, iosUploadQuery, sensorsQuery, acknowledgmentsQuery] : []),
+    ...(needsDevices ? [devicesQuery] : []),
+    ...(hasExpandedRows ? [iosUploadQuery, sensorsQuery, acknowledgmentsQuery] : []),
   ];
   const secondaryFailure = secondaryQueries.find((query) => query.isError);
 
@@ -783,7 +850,6 @@ export function StudyParticipantsPage() {
     return participants.filter((p) => {
       if (p.participantId.toLowerCase().includes(q)) return true;
       if (p.participationStatus.toLowerCase().includes(q)) return true;
-      if (p.participantNotes?.toLowerCase().includes(q)) return true;
       if (p.participantTags.some((t) => t.toLowerCase().includes(q))) return true;
       return false;
     });
@@ -938,6 +1004,7 @@ export function StudyParticipantsPage() {
           navigates to the same route. */}
       <SectionHeader
         size="compact"
+        // The enrolled count against the limit is on the study header above every tab; it is not repeated here.
         description={t('participants.header_description', {
           enrolled: String(enrolledCount),
           registered: String(participants.length),
@@ -1051,14 +1118,16 @@ export function StudyParticipantsPage() {
             <Download className="mr-1.5 h-4 w-4" />
             {t('participants.download_data_count', { count: String(selectedIds.size) })}
           </Button>
-          <Button
-            onClick={() => setModal({ type: 'delete-confirm', participantIds: [...selectedIds] })}
-            size="sm"
-            variant="destructive"
-          >
-            <Trash2 className="mr-1.5 h-4 w-4" />
-            {t('participants.delete_selected_count', { count: String(selectedIds.size) })}
-          </Button>
+          {isOwner && (
+            <Button
+              onClick={() => setModal({ type: 'delete-confirm', participantIds: [...selectedIds] })}
+              size="sm"
+              variant="destructive"
+            >
+              <Trash2 className="mr-1.5 h-4 w-4" />
+              {t('participants.delete_selected_count', { count: String(selectedIds.size) })}
+            </Button>
+          )}
         </div>
       )}
 
@@ -1133,6 +1202,7 @@ export function StudyParticipantsPage() {
                 visibleParticipants.map((participant) => (
                   <ParticipantRow
                     pendingEnrollment={pendingEnrollmentIds.has(participant.participantId)}
+                    canDelete={isOwner}
                     clockOriginMs={study?.clockOriginMs}
                     colCount={colCount}
                     handleSingleDelete={handleSingleDelete}
@@ -1148,6 +1218,8 @@ export function StudyParticipantsPage() {
                     participantSensors={sensorAvailabilityMap[participant.participantId] ?? EMPTY_ARRAY}
                     iosUploadStatus={iosUploadStatus[participant.participantId]}
                     ps={stats[participant.participantId]}
+                    needsServerUpdate={refusalMarks.update.has(participant.participantId)}
+                    uploadsRefused={refusalMarks.refused.has(participant.participantId)}
                     selectedAndroidSensors={selectedAndroidSensors}
                     setModal={stableSetModal}
                     toggleExpanded={toggleExpanded}
@@ -1195,10 +1267,18 @@ export function StudyParticipantsPage() {
         />
       )}
 
-      {modal.type === 'notes' && (
-        <ParticipantNotesEditor
+      {modal.type === 'tags' && (
+        <ParticipantTagsEditor
           onClose={() => setModal({ type: 'none' })}
           participant={modal.participant}
+          studyId={studyId}
+        />
+      )}
+
+      {modal.type === 'team_notes' && (
+        <StudyTeamNotesDialog
+          onClose={() => setModal({ type: 'none' })}
+          participantId={modal.participant.participantId}
           studyId={studyId}
         />
       )}

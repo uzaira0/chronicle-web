@@ -61,7 +61,7 @@ describe('CheckboxControl', () => {
     expect(onChange).toHaveBeenCalledWith('multi', ['Other']);
     // once a free-text value is present, the text box shows it and edits replace it
     rerender(<CheckboxControl field={withOther} onChange={onChange} value={['custom answer']} />);
-    const text = screen.getByLabelText<HTMLInputElement>('Other, please specify');
+    const text = screen.getByLabelText<HTMLInputElement>('Other, Please Specify');
     expect(text.value).toBe('custom answer');
     fireEvent.change(text, { target: { value: 'edited' } });
     expect(onChange).toHaveBeenCalledWith('multi', ['edited']);

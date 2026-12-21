@@ -5,7 +5,7 @@ import {
   type ParticipantPolicyForm,
   participantPolicyToForm,
 } from '@/lib/participant-policy';
-import { collectionSource, DEFAULT_STUDY_TIME_ZONE, DEFAULT_WITHDRAWAL_MODE } from '@/lib/study-constants';
+import { DEFAULT_STUDY_TIME_ZONE, DEFAULT_WITHDRAWAL_MODE } from '@/lib/study-constants';
 import { sourceDraftsFromSetting, studyDurationToDays } from '@/lib/study-form-helpers';
 import type { StudyFormData } from '@/lib/study-form-model';
 import { knownSettingsRevision } from '@/state/settings-revision';
@@ -24,6 +24,7 @@ function loadedLimitsOf(limits: StudyLimits | undefined): NonNullable<StudyFormD
   return {
     studyDurationDays: limits?.studyDuration ? String(studyDurationToDays(limits.studyDuration)) : '',
     dataRetentionDays: limits?.dataRetentionDuration ? String(studyDurationToDays(limits.dataRetentionDuration)) : '',
+    participantLimit: limits?.participantLimit ? String(limits.participantLimit) : '',
     ...(limits?.studyDuration && { studyDuration: limits.studyDuration }),
     ...(limits?.dataRetentionDuration && { dataRetentionDuration: limits.dataRetentionDuration }),
     ...(limits?.studyEnds && { studyEnds: limits.studyEnds }),
@@ -49,6 +50,22 @@ function initialWithdrawalAndDiarySettings(study?: StudySummary) {
   };
 }
 
+function initialCollectionModeAndSilence(study?: StudySummary) {
+  const mode = study?.settings?.CollectionMode;
+  const originalChronicle = mode?.originalChronicle === true;
+  const preset = mode?.preset ?? (originalChronicle ? 'ORIGINAL_CHRONICLE' : 'EIGHT_TYPES');
+  const hours = study?.settings?.SilenceForm?.silentAfterHours;
+  const silentAfterHours = typeof hours === 'number' ? String(hours) : '';
+  return {
+    collectionPreset: preset,
+    originalChronicle,
+    // A stored study always has a mode to compare with; a new one writes its wizard choice.
+    loadedCollectionMode: study?.id && mode ? { preset, originalChronicle } : undefined,
+    silentAfterHours,
+    loadedSilentAfterHours: study?.id ? silentAfterHours : undefined,
+  };
+}
+
 function getInitialFormData(
   study?: StudySummary,
   limits?: StudyLimits,
@@ -61,7 +78,7 @@ function getInitialFormData(
   // hint that a chip above hides them.
   const features = study?.modules ? Object.keys(study.modules) : ['CHRONICLE_DATA_COLLECTION'];
   const loadedLimits = loadedLimitsOf(limits);
-  const { dataRetentionDays, studyDurationDays } = loadedLimits;
+  const { dataRetentionDays, participantLimit, studyDurationDays } = loadedLimits;
 
   return {
     contact: study?.contact || '',
@@ -76,6 +93,8 @@ function getInitialFormData(
     sources: sourceDraftsFromSetting(dataCollection),
     ...initialWithdrawalAndDiarySettings(study),
     participantPolicy: participantPolicyToForm(participantPolicy),
+    participantLimit: participantLimit ?? '',
+    ...initialCollectionModeAndSilence(study),
     studyDurationDays,
     title: study?.title || '',
     version: study?.version || '',
@@ -206,7 +225,6 @@ export function useStudyFormFields(setForm: Dispatch<SetStateAction<StudyFormDat
   };
 
   const setSource: SourceDraftChange = (change) => {
-    if (change.draft.mode === 'disabled' && collectionSource(change.source)?.alwaysOn) return;
     setForm((previous) => ({
       ...previous,
       sources:

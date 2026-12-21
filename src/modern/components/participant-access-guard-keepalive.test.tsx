@@ -73,15 +73,15 @@ describe('participant session keepalive', () => {
 
       const daily = await screen.findByLabelText<HTMLInputElement>('Daily');
       fireEvent.click(daily);
-      await screen.findByText('Participant access is no longer active');
+      await screen.findByText('Participant Access Is No Longer Active');
       expect(screen.getByText(/Ask your study team to check your participation or provide a fresh link/)).toBeTruthy();
       expect(daily.checked).toBe(true);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-      await screen.findByText('Unable to confirm participant session');
+      fireEvent.click(screen.getByRole('button', { name: 'Check Again' }));
+      await screen.findByText('Unable to Confirm Participant Session');
       expect(daily.checked).toBe(true);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Check Again' }));
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
       expect(daily.checked).toBe(true);
       expect(keepaliveCalls).toBe(3);
@@ -148,19 +148,19 @@ describe('participant session keepalive', () => {
       );
       const daily = await screen.findByLabelText<HTMLInputElement>('Daily');
       fireEvent.click(daily);
-      await screen.findByText('Participant access is no longer active');
+      await screen.findByText('Participant Access Is No Longer Active');
 
       browserSession = session('other-form-csrf', 'q2');
-      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-      await screen.findByText('Participant access is no longer active');
+      fireEvent.click(screen.getByRole('button', { name: 'Check Again' }));
+      await screen.findByText('Participant Access Is No Longer Active');
 
       browserSession = session('reopened-csrf', 'q1');
-      fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Check Again' }));
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
       expect(daily.checked).toBe(true);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
-      await screen.findByText('Thank you');
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Responses' }));
+      await screen.findByText('Thank You');
       expect(writes).toEqual(['reopened-csrf']);
       expect(bootstrapReruns).toBe(0);
     } finally {
@@ -245,17 +245,17 @@ describe('participant session keepalive', () => {
           <ParticipantSurveyForm date="2026-06-01" participantId="p1" studyId="s1" />
         </Provider>,
       );
-      const child = () => screen.getByLabelText<HTMLInputElement>('Child alone');
-      fireEvent.click(await screen.findByLabelText('Child alone'));
+      const child = () => screen.getByLabelText<HTMLInputElement>('Study Participant');
+      fireEvent.click(await screen.findByLabelText('Study Participant'));
       await waitFor(() => expect(keepalives).toHaveLength(1));
       expect(PARTICIPANT_KEEP_ALIVE_MS).toBe(5 * 60_000);
       expect(screen.queryByRole('alert')).toBeNull();
       expect(leaveIsBlocked()).toBe(true);
 
       await fiveMinutes();
-      await screen.findByText('Unable to confirm participant session');
+      await screen.findByText('Unable to Confirm Participant Session');
       await fiveMinutes();
-      await screen.findByText('Participant access is no longer active');
+      await screen.findByText('Participant Access Is No Longer Active');
       expect(child().checked).toBe(true);
       await fiveMinutes();
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
@@ -263,11 +263,13 @@ describe('participant session keepalive', () => {
       expect(child().checked).toBe(true);
       expect(leaveIsBlocked()).toBe(true);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Submit survey' }));
-      await screen.findByText('Thank you');
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Survey' }));
+      await screen.findByText('Thank You');
       expect(writes).toEqual([
         {
-          body: [{ appPackageName: 'com.google.android.youtube', blockStart: block.start, users: ['Child alone'] }],
+          body: [
+            { appPackageName: 'com.google.android.youtube', blockStart: block.start, users: ['Study Participant'] },
+          ],
           csrf: 'survey-csrf',
         },
       ]);

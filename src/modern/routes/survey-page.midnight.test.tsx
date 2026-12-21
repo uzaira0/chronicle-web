@@ -103,8 +103,8 @@ describe('survey calendar refresh across Santiago midnight', () => {
     };
   }
 
-  const answer = () => screen.findByLabelText<HTMLInputElement>('Child alone');
-  const opened = () => screen.getByRole('button', { name: 'Apr 3, 2026: Not answered' });
+  const answer = () => screen.findByLabelText<HTMLInputElement>('Study Participant');
+  const opened = () => screen.getByRole('button', { name: 'Apr 3, 2026: Not Answered' });
 
   test('adds the newly ended day, keeps the opened day and its answer, and switches only after the discard decision', async () => {
     const { server, reconnect, unmount } = serve();
@@ -116,7 +116,7 @@ describe('survey calendar refresh across Santiago midnight', () => {
 
       server.today = '2026-04-05';
       await reconnect();
-      const newDay = await screen.findByRole<HTMLButtonElement>('button', { name: 'Apr 4, 2026: Not answered' });
+      const newDay = await screen.findByRole<HTMLButtonElement>('button', { name: 'Apr 4, 2026: Not Answered' });
       expect(server.dayReads).toBe(2);
       expect(newDay.disabled).toBe(false);
       expect(opened().getAttribute('aria-pressed')).toBe('true');

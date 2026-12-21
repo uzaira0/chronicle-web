@@ -1,5 +1,5 @@
 import { chronicleTest as test, expect } from './fixtures/chronicle-test';
-import { fillRequiredParticipantPolicy, headerCreateStudyButton, setStudyFeature } from './fixtures/study-form';
+import { fillRequiredParticipantPolicy, headerCreateStudyButton, openStudyForm, setStudyFeature } from './fixtures/study-form';
 
 // Persona 1: Expert Power User — uses every feature, configures every setting.
 // Now driven through the chronicleScenario DSL: API-seeded studies for tab-walks
@@ -25,7 +25,7 @@ test.describe('persona: expert researcher', () => {
         await auth.asPersona('expert-researcher', async (persona) => {
           await persona.openStudiesList();
           const { page } = persona;
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const dialog = page.getByRole('dialog');
           await expect(dialog).toBeVisible({ timeout: 5_000 });
 
@@ -36,9 +36,8 @@ test.describe('persona: expert researcher', () => {
           await dialog.getByLabel(/contact email/i).fill('expert@chronicle.test');
           await fillRequiredParticipantPolicy(dialog, `expert-fields-${Date.now()}`);
 
-          // The study feature toggles come first in the form, so their indexes hold while toggling
-          // Data Collection on adds the module controls below them.
-          const featureToggles = dialog.locator('button[aria-pressed]');
+          // Toggling Data Collection also changes which source controls exist.
+          const featureToggles = dialog.locator('button[id*="-feature-"][aria-pressed]');
           const toggleCount = await featureToggles.count();
           expect(toggleCount, 'Expected the study feature toggles in create dialog').toBeGreaterThan(0);
           for (let i = 0; i < toggleCount; i++) {
@@ -50,7 +49,7 @@ test.describe('persona: expert researcher', () => {
 
           await dialog.getByRole('button', { name: /cancel/i }).click();
           // The form holds edits, so cancelling asks before it throws them away.
-          await page.getByRole('button', { name: 'Discard changes', exact: true }).click();
+          await page.getByRole('button', { name: 'Discard Changes', exact: true }).click();
           await expect(dialog).toBeHidden({ timeout: 5_000 });
         });
       });
@@ -64,13 +63,13 @@ test.describe('persona: expert researcher', () => {
           await persona.openStudiesList();
           const { page } = persona;
           const title = `Expert-Created-${Date.now()}`;
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const dialog = page.getByRole('dialog');
           await expect(dialog).toBeVisible();
           await dialog.getByLabel(/study name/i).fill(title);
           await dialog.getByLabel(/contact email/i).fill('expert@chronicle.test');
           await fillRequiredParticipantPolicy(dialog, `expert-create-${Date.now()}`);
-          await setStudyFeature(dialog, 'Data collection', true);
+          await setStudyFeature(dialog, 'Data Collection', true);
           await dialog.getByRole('button', { name: /^create study$/i }).click();
           await expect(dialog).toBeHidden({ timeout: 15_000 });
           await page.goto('/studies');

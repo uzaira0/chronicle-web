@@ -1,5 +1,6 @@
 import {
   PARTICIPANT_ALREADY_REGISTERED_CODE,
+  PARTICIPANT_LIMIT_REACHED_CODE,
   PARTICIPANT_PROCESSING_BLOCKED_CODE,
   PARTICIPANT_SUBMISSION_CONFLICT_CODE,
   PARTICIPANT_WITHDRAWN_CODE,
@@ -178,6 +179,10 @@ function conflictCode(error: unknown): unknown {
   if (httpStatusOf(error) !== 409 || !error || typeof error !== 'object' || !('data' in error)) return undefined;
   const data = error.data;
   return data && typeof data === 'object' && 'code' in data ? data.code : undefined;
+}
+
+export function isParticipantLimitReached(error: unknown): boolean {
+  return conflictCode(error) === PARTICIPANT_LIMIT_REACHED_CODE;
 }
 
 export function isParticipantWithdrawn(error: unknown): boolean {

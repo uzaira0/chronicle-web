@@ -42,8 +42,8 @@ test('keeps a recent Screen Time receipt separate from the phone readout', () =>
       }}
     />,
   );
-  expect(screen.getByTitle(/Last upload Nov 30/)).toBeTruthy();
-  expect(screen.getByText(/Latest Screen Time readout Nov 26/)).toBeTruthy();
+  expect(screen.getByTitle(/Last Upload Nov 30/)).toBeTruthy();
+  expect(screen.getByText(/Latest Screen Time Readout Nov 26/)).toBeTruthy();
   expect(screen.queryByText(/idle/)).toBeNull();
 });
 
@@ -65,7 +65,7 @@ test('counts only reported local days when Android observations span additional 
     />,
   );
   expect(screen.getByText('1 reported local day')).toBeTruthy();
-  expect(screen.getByText(/Latest recorded activity Nov 27/)).toBeTruthy();
+  expect(screen.getByText(/Latest Recorded Activity Nov 27/)).toBeTruthy();
 });
 
 test('compares and displays diary dates on the local calendar', () => {

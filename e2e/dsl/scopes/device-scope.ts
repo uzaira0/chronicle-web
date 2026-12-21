@@ -26,8 +26,6 @@ export class DeviceScope {
   ): Promise<void> {
     const body: components['schemas']['ChronicleData'] = events.map((e) => ({
       '@class': 'com.openlattice.chronicle.android.ChronicleUsageEvent',
-      studyId: this.enrollment.studyId,
-      participantId: this.enrollment.participantId,
       ...e,
       usageIdentityVersion: 2,
       uncertainReread: false,

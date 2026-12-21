@@ -10,21 +10,21 @@ await mock.module('@/state/study-operations-api', () => ({
   ...realStudyOperationsApi,
   useLoadParticipantAnnotationsMutation: () => [
     () => ({
-      unwrap: () => Promise.resolve({ data: { participantNotes: '', participantTags: [] }, revision: '"fixture"' }),
+      unwrap: () => Promise.resolve({ data: { participantTags: [] }, revision: '"fixture"' }),
     }),
     { isLoading: false },
   ],
   useUpdateParticipantAnnotationsMutation: () => [() => ({ unwrap: () => Promise.resolve() }), { isLoading: false }],
 }));
 
-import { ParticipantNotesEditor } from './participant-notes-editor';
+import { ParticipantTagsEditor } from './participant-tags-editor';
 import { ChoicesEditor } from './questionnaires/ChoicesEditor';
 import type { FieldDef } from './tud/tud-schema';
 import { ClockFormatSelect, FieldControl } from './tud/tud-widgets';
 
 afterEach(() => cleanup());
 
-describe('accessible names for notes, questionnaire choices, and diary controls', () => {
+describe('accessible names for tags, questionnaire choices, and diary controls', () => {
   test('associates visible field names with every free-text input and grouped diary choice', () => {
     const diaryField: FieldDef = {
       code: 'wakeTime',
@@ -33,19 +33,18 @@ describe('accessible names for notes, questionnaire choices, and diary controls'
       title: 'When did the day begin?',
       widget: 'radio',
     };
-    const notes = render(
+    const tags = render(
       <LanguageProvider initialSearch="">
-        <ParticipantNotesEditor
+        <ParticipantTagsEditor
           onClose={() => {}}
-          participant={{ participantId: 'p1', participantNotes: '', participantTags: [] } as never}
+          participant={{ participantId: 'p1', participantTags: [] } as never}
           studyId="s1"
         />
       </LanguageProvider>,
     );
 
-    expect(screen.getByLabelText('Notes')).toBeTruthy();
     expect(screen.getByLabelText('Tags')).toBeTruthy();
-    notes.unmount();
+    tags.unmount();
 
     const choices = render(
       <LanguageProvider initialSearch="">

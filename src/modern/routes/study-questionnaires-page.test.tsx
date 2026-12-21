@@ -52,10 +52,10 @@ test.each(['FREQ=DAILY;BYHOUR=19', 'FREQ=WEEKLY;BYDAY=MO'])(
     try {
       renderPage(app);
       await screen.findByText(draft.title);
-      await act(() => fireEvent.click(screen.getByRole('button', { name: 'Edit questionnaire' })));
-      await screen.findByLabelText('Questionnaire title');
-      fireEvent.change(screen.getByLabelText('Questionnaire title'), { target: { value: 'Updated title' } });
-      await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+      await act(() => fireEvent.click(screen.getByRole('button', { name: 'Edit Questionnaire' })));
+      await screen.findByLabelText('Questionnaire Title');
+      fireEvent.change(screen.getByLabelText('Questionnaire Title'), { target: { value: 'Updated title' } });
+      await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
       await waitFor(() =>
         expect(writes).toEqual([{ body: { ...draft, title: 'Updated title' }, revision: '"saved"' }]),
       );
@@ -109,7 +109,7 @@ test('questionnaire list downloads CSV v1 unless CSV v2 is checked', async () =>
   });
   try {
     renderPage(app);
-    const download = await screen.findByRole('button', { name: 'Download responses' });
+    const download = await screen.findByRole('button', { name: 'Download Responses' });
     const checkbox = screen.getByRole('checkbox', { name: /CSV v2.*JSON/ });
     await act(() => Promise.resolve(fireEvent.click(download)));
     fireEvent.click(checkbox);

@@ -31,7 +31,7 @@ for (const [formKind, path, resource] of [
     await expect(page).not.toHaveURL(/accessCode/);
     await page.reload();
     await expect(compatibility).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
     expect(exchanges).toBe(1);
     expect(recoveries).toBe(1);
     await page.screenshot({ path: testInfo.outputPath(`${formKind.toLowerCase()}-compatibility.png`) });
@@ -168,10 +168,10 @@ test('researcher activity uses server receipt age and shows unknown local days',
   await page.goto(`/studies/${studyId}/participants`);
   const row = page.getByRole('row').filter({ hasText: participantId });
   await expect(row).toContainText('idle 9d');
-  await expect(row).toContainText('Local days unknown');
+  await expect(row).toContainText('Local Days Unknown');
   await expect(row).not.toContainText('0 days');
-  const activity = row.getByRole('cell').filter({ hasText: 'Local days unknown' });
+  const activity = row.getByRole('cell').filter({ hasText: 'Local Days Unknown' });
   await activity.scrollIntoViewIfNeeded();
-  await expect(activity.getByText('Local days unknown')).toBeInViewport();
+  await expect(activity.getByText('Local Days Unknown')).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('researcher-receipt-age.png') });
 });

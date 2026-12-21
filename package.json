@@ -73,11 +73,11 @@
     "knip": "^6.12.0",
     "openapi-typesafe": "1.0.0-rc.16",
     "oxlint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.1.2000",
     "postcss": "^8.5.23",
     "strip-json-comments": "^5.0.3",
     "tailwindcss": "^4.2.1",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "zod": "^4.6.7"
   },
   "overrides": {
@@ -117,7 +117,7 @@
     "typecheck": "bun run typecheck:app && bun run typecheck:scripts",
     "typecheck:app": "tsc -p tsconfig.app.json --noEmit",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json --noEmit",
-    "i18n:sync-catalog": "bun --tsconfig-override tsconfig.app.json scripts/i18n-sync-catalog.ts && bunx biome format --write src/modern/i18n/en/translation.json",
+    "i18n:sync-catalog": "bun --tsconfig-override tsconfig.app.json scripts/i18n-sync-catalog.ts && bunx biome format --write src/modern/i18n/en/translation.json src/modern/i18n/es/translation.json",
     "i18n:report": "bun scripts/i18n-report.ts",
     "tud:redcap": "bun --tsconfig-override tsconfig.app.json scripts/tud-redcap.ts",
     "tud:redcap:prune": "bun --tsconfig-override tsconfig.app.json scripts/tud-redcap-prune.ts",

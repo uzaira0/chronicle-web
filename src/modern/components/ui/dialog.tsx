@@ -20,7 +20,9 @@ const DialogOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
-    className={cn('fixed inset-0 bg-overlay/55 backdrop-blur-sm', className)}
+    // z-50 like the content (which comes later, so it stays on top): the overlay covers the sticky app header (z-20),
+    // so a tall dialog never looks as if it slid under the header.
+    className={cn('fixed inset-0 z-50 bg-overlay/55 backdrop-blur-sm', className)}
     ref={ref}
     {...props}
   />

@@ -93,7 +93,7 @@ for (const resource of ['annotations', 'questionnaire'] as const) {
       [`GET ${path}`]: () =>
         Response.json(
           resource === 'annotations'
-            ? { participantNotes: 'locked content', participantTags: [] }
+            ? { participantTags: ['locked content'] }
             : { id: 'q', title: 'locked content', questions: [], active: true },
           { headers: { etag: revision } },
         ),
@@ -115,7 +115,7 @@ for (const resource of ['annotations', 'questionnaire'] as const) {
             e.updateParticipantAnnotations.initiate({
               studyId: 'study',
               participantId: 'participant',
-              annotations: { participantNotes: 'unsaved draft' },
+              annotations: { participantTags: ['unsaved draft'] },
               ifMatch: snapshot.revision,
             }),
           )

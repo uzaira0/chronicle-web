@@ -22,7 +22,6 @@ const ParticipationStatusSchema = z.enum(PARTICIPATION_STATUSES);
 const ParticipantSchema = z.object({
   candidate: CandidateSchema.passthrough(),
   participantId: z.string(),
-  participantNotes: z.string().nullable().optional(),
   participantTags: z.array(z.string()),
   participationStatus: ParticipationStatusSchema,
 });
@@ -131,18 +130,12 @@ const StudyLifecycleStatusSchema = z.enum(['ACTIVE', 'ARCHIVED', 'SCHEDULED_FOR_
 const StudySensorAvailabilitySchema = z.object({
   availableSensors: z.array(z.string()),
   randomDeviceId: z.string(),
-  displayRotation: z.number().nullable().optional(),
   interactionPointerCaptureCapability: z
     .enum(['PLATFORM_API_UNAVAILABLE', 'REQUIRES_INPUT_INTERCEPTION'])
     .nullable()
     .optional(),
   participantId: z.string(),
   reportedAt: z.string().nullable().optional(),
-  screenDensityDpi: z.number().nullable().optional(),
-  screenHeightPixels: z.number().nullable().optional(),
-  screenWidthPixels: z.number().nullable().optional(),
-  screenXdpi: z.number().nullable().optional(),
-  screenYdpi: z.number().nullable().optional(),
 });
 
 const StudyDurationSchema = z.object({
@@ -233,18 +226,6 @@ describe('Zod schema validation — API response contracts', () => {
           }),
         ).toBeTruthy();
       }
-    });
-
-    it('accepts null participantNotes', () => {
-      expect(
-        ParticipantSchema.parse({
-          candidate: { id: 'c-1' },
-          participantId: 'p-1',
-          participantNotes: null,
-          participantTags: [],
-          participationStatus: 'ENROLLED',
-        }),
-      ).toBeTruthy();
     });
 
     it('rejects invalid status value', () => {

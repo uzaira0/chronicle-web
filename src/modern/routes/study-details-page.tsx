@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router';
 import { CollectionSourcesPanel } from '@/components/collection-sources-panel';
 import { StatCard } from '@/components/stat-card';
 import { StatePanel } from '@/components/state-panel';
-import { QuarantinedRowsNotice } from '@/components/study-notices';
+import { QuarantinedRowsNotice, UploadRefusalNotice } from '@/components/study-notices';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -143,6 +143,8 @@ export function StudyDetailsPage() {
           />
         ))}
       </div>
+
+      <UploadRefusalNotice studyId={studyId} />
 
       <QuarantinedRowsNotice studyId={studyId} />
 

@@ -296,6 +296,11 @@ function idleStudyFetch(studyId: string, idleDeadline: number, requests: string[
           [`/chronicle/api/web/study/${studyId}/export/availability`, { dataTypes: [], timeUseDiary: false }],
           [`/chronicle/api/web/compliance/study/${studyId}`, {}],
           [`/chronicle/api/web/compliance/study/${studyId}/alerts`, { participants: [] }],
+          ['/chronicle/api/web/compliance/counts', { [studyId]: 0 }],
+          [
+            `/chronicle/api/web/compliance/study/${studyId}/upload-refusals`,
+            { serverUpdateDevices: 0, refusedDevices: 0, refusedUploads: '0', entries: [] },
+          ],
           [`/chronicle/api/web/study/${studyId}/settings/audit`, []],
           [`/chronicle/api/web/study/${studyId}/settings/acknowledgments`, []],
           [`/chronicle/api/web/study/${studyId}/api-keys`, []],
@@ -411,7 +416,7 @@ test('failed sign-out locks private views and offers a retry', async () => {
   });
   expect(screen.queryByRole('button', { name: 'Private action' })).toBeNull();
   expect(screen.getByRole('alert').textContent).toBe(SIGN_OUT_FAILED_MESSAGE);
-  fireEvent.click(screen.getByRole('button', { name: 'Retry sign-out' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry Sign-Out' }));
   await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
 });
 

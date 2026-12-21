@@ -2,6 +2,7 @@ import { type FormEvent, useImperativeHandle, useState } from 'react';
 import { AsyncConfirmDialog } from '@/components/async-confirm-dialog';
 import { useTranslator } from '@/i18n';
 import { useConfirmLeave } from '@/lib/use-confirm-leave';
+import { StudyCreationWizard } from './study-form/creation-wizard';
 import {
   StudyDiscardConfirmation,
   StudyPublicBuildConfirmation,
@@ -30,6 +31,9 @@ export function StudyFormDialog({
   const { t } = useTranslator();
   const [open, setOpen] = useState(false);
   const [reloadPrompt, setReloadPrompt] = useState(false);
+  // A new study starts with the creation wizard; a create being retried (createdStudyId) goes straight to the form.
+  const [wizardDone, setWizardDone] = useState(false);
+  const showWizard = mode === 'create' && !createdStudyId && !wizardDone;
   const studyId = study?.id ?? createdStudyId ?? '';
   const data = useStudyFormData({ study, studyId, open });
   const readyToSave = canEdit && data.formInitialized && data.studyReadState === 'ready';
@@ -40,6 +44,7 @@ export function StudyFormDialog({
     onReset: () => {
       data.resetInitialization();
       setReloadPrompt(false);
+      setWizardDone(false);
     },
   });
   const submission = useStudyFormSubmission({
@@ -104,36 +109,45 @@ export function StudyFormDialog({
         </>
       }
     >
-      <StudyFormContents
-        readState={data.studyReadState}
-        onRetry={() => data.reloadSettings()}
-        onSubmit={(event) => void submit(event)}
-      >
-        <fieldset className="min-w-0 space-y-8" disabled={submission.isSubmitting}>
-          <StudyFormEditor
-            form={data.form}
-            setForm={data.setForm}
-            mode={mode}
-            showValidationErrors={controls.showValidationErrors}
-            contactError={submission.contactError}
-          />
-        </fieldset>
-        <StudyValidationSummary visible={controls.showValidationErrors} problems={submission.validationProblems} />
-        <StudySaveErrors
-          error={controls.feedback.error}
-          enrollmentConflict={controls.feedback.enrollmentConflict}
-          studyId={studyId}
-          onParticipantCancelled={controls.onParticipantCancelled}
-          settingsConflict={controls.feedback.settingsConflict}
-          onReload={() => setReloadPrompt(true)}
-        />
-        <StudySaveFooter
+      {showWizard ? (
+        <StudyCreationWizard
+          form={data.form}
+          setForm={data.setForm}
           onCancel={() => controls.handleOpenChange(false)}
-          canAttemptSave={canAttemptSave}
-          isSubmitting={submission.isSubmitting}
-          mode={mode}
+          onFinish={() => setWizardDone(true)}
         />
-      </StudyFormContents>
+      ) : (
+        <StudyFormContents
+          readState={data.studyReadState}
+          onRetry={() => data.reloadSettings()}
+          onSubmit={(event) => void submit(event)}
+        >
+          <fieldset className="min-w-0 space-y-8" disabled={submission.isSubmitting}>
+            <StudyFormEditor
+              form={data.form}
+              setForm={data.setForm}
+              mode={mode}
+              showValidationErrors={controls.showValidationErrors}
+              contactError={submission.contactError}
+            />
+          </fieldset>
+          <StudyValidationSummary visible={controls.showValidationErrors} problems={submission.validationProblems} />
+          <StudySaveErrors
+            error={controls.feedback.error}
+            enrollmentConflict={controls.feedback.enrollmentConflict}
+            studyId={studyId}
+            onParticipantCancelled={controls.onParticipantCancelled}
+            settingsConflict={controls.feedback.settingsConflict}
+            onReload={() => setReloadPrompt(true)}
+          />
+          <StudySaveFooter
+            onCancel={() => controls.handleOpenChange(false)}
+            canAttemptSave={canAttemptSave}
+            isSubmitting={submission.isSubmitting}
+            mode={mode}
+          />
+        </StudyFormContents>
+      )}
     </StudyFormDialogFrame>
   );
 }

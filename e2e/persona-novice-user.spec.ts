@@ -1,7 +1,7 @@
 import { chronicleTest as test, expect } from './fixtures/chronicle-test';
 import { TESTING_LOGIN_PATH } from './dsl/constants';
 import { expectAppRendered } from './fixtures/app-ready';
-import { headerCreateStudyButton } from './fixtures/study-form';
+import { headerCreateStudyButton, openStudyForm } from './fixtures/study-form';
 
 // Persona 2: Novice User — predictable mistakes must produce helpful messages, not crashes.
 // Driven through the DSL: API-seeded study for the destructive-cancel exercise; UI-only
@@ -42,7 +42,7 @@ test.describe('persona: novice user', () => {
         await auth.asPersona('novice-user', async (persona) => {
           await persona.openStudiesList();
           const { page } = persona;
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const dialog = page.getByRole('dialog');
           await expect(dialog).toBeVisible();
           const submit = dialog.getByRole('button', { name: /^create study$/i });

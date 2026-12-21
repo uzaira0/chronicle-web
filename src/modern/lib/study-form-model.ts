@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppUsageFrequency, StudySettingType } from '@/generated/chronicle-contracts';
+import type { AppUsageFrequency, CollectionPreset, StudySettingType } from '@/generated/chronicle-contracts';
 import type { ParticipantPolicyForm } from '@/lib/participant-policy';
 import type {
   ActiveAndroidCollectionSource,
@@ -25,8 +25,19 @@ export type SourceDrafts = {
   ios: Record<ActiveIosCollectionSource, IosSourceDraft>;
 };
 
+/** The CollectionMode study setting as the form edits it: the preset the study started from and the switch. */
+export type CollectionModeForm = { preset: CollectionPreset; originalChronicle: boolean };
+
 export type StudyFormData = {
   appUsageFrequency?: AppUsageFrequency;
+  /** The preset the study started from (the creation wizard's choice); fixed at first enrollment with the switch. */
+  collectionPreset?: CollectionPreset;
+  /** Original Chronicle: collect exactly as previous Chronicle, every data type Chronicle added since then off. */
+  originalChronicle?: boolean;
+  loadedCollectionMode?: CollectionModeForm | undefined;
+  /** Hours a phone may send nothing before the app asks the participant why (SilenceForm); empty is off. */
+  silentAfterHours?: string;
+  loadedSilentAfterHours?: string | undefined;
   loadedAppUsageFrequency?: AppUsageFrequency | undefined;
   contact: string;
   dataRetentionDays: string;
@@ -46,7 +57,7 @@ export type StudyFormData = {
   // The limit inputs as loaded, so an edit that leaves them alone skips the admin-only
   // limits PUT. Stored durations and deadlines survive edits to unrelated limits.
   loadedLimits?:
-    | (Pick<StudyFormData, 'dataRetentionDays' | 'studyDurationDays'> &
+    | (Pick<StudyFormData, 'dataRetentionDays' | 'studyDurationDays' | 'participantLimit'> &
         Pick<StudyLimits, 'dataRetentionDuration' | 'studyDuration' | 'studyEnds' | 'studyDataExpires'>)
     | undefined;
   withdrawalMode?: WithdrawalMode;
@@ -55,6 +66,8 @@ export type StudyFormData = {
   loadedTimeZone?: string | undefined;
   loadedTimeUseDiary?: Record<string, unknown> | undefined;
   participantPolicy?: ParticipantPolicyForm;
+  /** The most participants the study enrolls; empty is unlimited (the default). */
+  participantLimit?: string;
   studyDurationDays: string;
   title: string;
   version: string;

@@ -2,7 +2,7 @@ import {
   chronicleTest as test,
   expect,
 } from './fixtures/chronicle-test';
-import { headerCreateStudyButton } from './fixtures/study-form';
+import { headerCreateStudyButton, openStudyForm } from './fixtures/study-form';
 
 test.describe('study CRUD operations', () => {
   test('displays the studies list page', async ({ scenario }) => {
@@ -56,7 +56,7 @@ test.describe('study CRUD operations', () => {
       await s.asUser('test_admin', async (auth) => {
         await auth.asPersona('expert-researcher', async (persona) => {
           await persona.openStudiesList();
-          await headerCreateStudyButton(persona.page).click();
+          await openStudyForm(persona.page);
           const dialog = persona.page.getByRole('dialog');
           await expect(dialog).toBeVisible();
           await dialog.getByRole('button', { name: /^create study$/i }).click();

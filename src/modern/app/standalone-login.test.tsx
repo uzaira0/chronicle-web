@@ -57,8 +57,8 @@ test('an SSO-only server gets its sign-in link and no dashboard password form', 
     providerLabel: 'Campus SSO',
   });
   await screen.findByRole('link', { name: /Campus SSO/ });
-  expect(screen.queryByLabelText(/Dashboard password/)).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+  expect(screen.queryByLabelText(/Dashboard Password/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Sign In' })).toBeNull();
   expect(screen.getByText(/Sign in with your institution's account to continue/)).toBeTruthy();
 });
 
@@ -67,10 +67,10 @@ test('a server with no sign-in method says so instead of offering a password it 
   expect((await screen.findByRole('alert')).textContent).toBe(
     'This server has no sign-in method configured. Contact the server operator.',
   );
-  expect(screen.queryByLabelText(/Dashboard password/)).toBeNull();
+  expect(screen.queryByLabelText(/Dashboard Password/)).toBeNull();
 });
 
 test('a server with a dashboard password keeps the password form', async () => {
   renderStandaloneLogin({ authenticated: false, passwordLoginEnabled: true });
-  expect(await screen.findByLabelText(/Dashboard password/)).toBeTruthy();
+  expect(await screen.findByLabelText(/Dashboard Password/)).toBeTruthy();
 });

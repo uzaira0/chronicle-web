@@ -77,7 +77,7 @@ test('first settings failure blocks OSU/Sherbrooke diary, retry resolves it and 
   const view = render(route());
   expect(screen.queryByTestId('instrument')).toBeNull();
   expect(screen.getByRole('alert')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
   expect(retries).toBe(1);
   view.rerender(route());
   expect(screen.getByTestId('instrument').textContent).toContain('"enableOsu":true');

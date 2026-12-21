@@ -1,3 +1,4 @@
+import { ANDROID_COLLECTION_SOURCE, type CollectionPreset } from '@/generated/chronicle-contracts';
 import { getCurrentLanguage } from '@/i18n/language-context';
 import { createTranslator } from '@/i18n/translator';
 import { collectionNumberValidationProblems, isCollectionNumber } from '@/lib/collection-numbers';
@@ -92,6 +93,104 @@ export function buildTimeUseDiarySetting(form: StudyFormData) {
     '@class': STUDY_SETTING_CLASSES.TimeUseDiary,
     timeZone: form.timeZone ?? DEFAULT_STUDY_TIME_ZONE,
   };
+}
+
+/** The CollectionMode setting (preset and the Original Chronicle switch), written only when it changed. */
+export function buildCollectionModeSetting(form: StudyFormData) {
+  const preset = form.collectionPreset ?? (form.originalChronicle ? 'ORIGINAL_CHRONICLE' : 'EIGHT_TYPES');
+  const originalChronicle = form.originalChronicle === true;
+  const loaded = form.loadedCollectionMode;
+  if (loaded && loaded.preset === preset && loaded.originalChronicle === originalChronicle) return null;
+  return { '@class': STUDY_SETTING_CLASSES.CollectionMode, preset, originalChronicle };
+}
+
+/** The SilenceForm setting: hours of silence before the app asks why; null turns the form off. */
+export function buildSilenceFormSetting(form: StudyFormData) {
+  const value = (form.silentAfterHours ?? '').trim();
+  if (form.loadedSilentAfterHours === value || (form.loadedSilentAfterHours === undefined && value === '')) return null;
+  return {
+    '@class': STUDY_SETTING_CLASSES.SilenceForm,
+    silentAfterHours: WHOLE_DAYS.test(value) ? Number(value) : null,
+  };
+}
+
+/** A silence length that is neither empty nor a whole number of hours. */
+export function silenceFormInvalid(form: StudyFormData): boolean {
+  const value = (form.silentAfterHours ?? '').trim();
+  return value !== '' && !WHOLE_DAYS.test(value);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Collection presets. The 8 preset turns on the eight types (both platforms' sources whose contract `presets` list
+// EIGHT_TYPES), every one Required; Original Chronicle turns on its own types Required and every type Chronicle added
+// since previous Chronicle off. Any toggle stays editable afterwards (lowering one asks for confirmation).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Sources the Original Chronicle switch leaves available: its own types, In-App Sections and questionnaire reminders. */
+export function availableUnderOriginalChronicle(source: CollectionSourceDescriptor): boolean {
+  return (
+    source.presets.includes('ORIGINAL_CHRONICLE') ||
+    source.value === ANDROID_COLLECTION_SOURCE.USAGE_EVENTS_ACTIVITY_CLASS ||
+    source.value === ANDROID_COLLECTION_SOURCE.QUESTIONNAIRE
+  );
+}
+
+/**
+ * The mode a preset starts a source in. Preset types start Required, except a type only the research build collects
+ * (on iPhone: Screen State, Battery, Network, Shared Device Use), which starts Optional: a Required type the store app
+ * cannot collect would keep every App Store iPhone from enrolling. A questionnaire study also turns on reminders.
+ */
+function presetMode(source: CollectionSourceDescriptor, preset: CollectionPreset, questionnaires: boolean): SourceMode {
+  if (source.presets.includes(preset)) return source.requiredAllowed && source.publicBuild ? 'required' : 'optional';
+  if (source.value === ANDROID_COLLECTION_SOURCE.QUESTIONNAIRE) return questionnaires ? 'optional' : 'disabled';
+  return 'disabled';
+}
+
+/** The form after a wizard choice: every source's mode from the preset, the switch set, options kept. */
+export function applyCollectionPreset(form: StudyFormData, preset: CollectionPreset): StudyFormData {
+  const questionnaires = form.features.includes('TIME_USE_DIARY') || form.features.includes('CHRONICLE_SURVEYS');
+  const android = { ...form.sources.android };
+  for (const source of OFFERED_ANDROID_SOURCES)
+    android[source.value] = { ...android[source.value], mode: presetMode(source, preset, questionnaires) };
+  const ios = { ...form.sources.ios };
+  for (const source of OFFERED_IOS_SOURCES)
+    ios[source.value] = { ...ios[source.value], mode: presetMode(source, preset, questionnaires) };
+  return {
+    ...form,
+    features: form.features.includes('CHRONICLE_DATA_COLLECTION')
+      ? form.features
+      : ['CHRONICLE_DATA_COLLECTION', ...form.features],
+    collectionPreset: preset,
+    originalChronicle: preset === 'ORIGINAL_CHRONICLE',
+    sources: { android, ios },
+  };
+}
+
+/** Turning the Original Chronicle switch on turns off every source it does not leave available. */
+export function setOriginalChronicle(form: StudyFormData, on: boolean): StudyFormData {
+  if (!on) return { ...form, originalChronicle: false };
+  const android = { ...form.sources.android };
+  for (const source of OFFERED_ANDROID_SOURCES)
+    if (!availableUnderOriginalChronicle(source))
+      android[source.value] = { ...android[source.value], mode: 'disabled' };
+  const ios = { ...form.sources.ios };
+  for (const source of OFFERED_IOS_SOURCES)
+    if (!availableUnderOriginalChronicle(source)) ios[source.value] = { ...ios[source.value], mode: 'disabled' };
+  return { ...form, originalChronicle: true, sources: { android, ios } };
+}
+
+/** The sources the switch would turn off now: on, and not available under Original Chronicle. */
+export function sourcesLostToOriginalChronicle(form: StudyFormData): CollectionSourceDescriptor[] {
+  return [...OFFERED_ANDROID_SOURCES, ...OFFERED_IOS_SOURCES].filter(
+    (source) => !availableUnderOriginalChronicle(source) && sourceEnabledInForm(sourceDraft(form, source)),
+  );
+}
+
+const MODE_RANK: Record<SourceMode, number> = { disabled: 0, optional: 1, required: 2 };
+
+/** True when the change lowers a source (Required to Optional or Off, Optional to Off): the form asks first. */
+export function lowersSourceMode(from: SourceMode, to: SourceMode): boolean {
+  return MODE_RANK[to] < MODE_RANK[from];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -273,7 +372,7 @@ const IOS_OPTION_ADAPTERS: Record<OfferedIosOption, OptionAdapter<IosSourceDraft
 };
 
 function draftMode(source: CollectionSourceDescriptor, stored: StoredSourceSetting | undefined): SourceMode {
-  const enabled = source.alwaysOn || (stored?.enabled ?? source.defaultEnabled);
+  const enabled = stored?.enabled ?? source.defaultEnabled;
   if (!enabled) return 'disabled';
   return source.requiredAllowed && stored?.required === true ? 'required' : 'optional';
 }
@@ -320,9 +419,8 @@ export function healthConnectScopeMissing(draft: AndroidSourceDraft): boolean {
   return draft.mode !== 'disabled' && (draft.healthConnectRecordTypes?.length ?? 0) === 0;
 }
 
-/** The source's enablement as the form will write it: an always-on source is enabled whatever its draft says. */
-export function sourceEnabledInForm(source: CollectionSourceDescriptor, draft: SourceDraft): boolean {
-  return source.alwaysOn || draft.mode !== 'disabled';
+export function sourceEnabledInForm(draft: SourceDraft): boolean {
+  return draft.mode !== 'disabled';
 }
 
 /** The draft of an offered source, from the section of its own platform. */
@@ -341,17 +439,14 @@ export function requiredSourcesMissingFromPublicBuilds(form: StudyFormData): Col
   if (!form.features.includes('CHRONICLE_DATA_COLLECTION')) return [];
   return [...OFFERED_ANDROID_SOURCES, ...OFFERED_IOS_SOURCES].filter((source) => {
     const draft = sourceDraft(form, source);
-    return (
-      !source.publicBuild && source.requiredAllowed && sourceEnabledInForm(source, draft) && draft.mode === 'required'
-    );
+    return !source.publicBuild && source.requiredAllowed && draft.mode === 'required';
   });
 }
 
 function baseEntry(source: CollectionSourceDescriptor, draft: SourceDraft) {
   // `enabled` is always sent explicitly. `required` is meaningful only while enabled, but is always sent (keeps the
-  // write idempotent); a disabled source is never required, and only a consent-gated source can be. An always-on
-  // source is written enabled whatever the form state says (stale state from before the lock).
-  const enabled = sourceEnabledInForm(source, draft);
+  // write idempotent); a disabled source is never required, and only a consent-gated source can be.
+  const enabled = sourceEnabledInForm(draft);
   return { enabled, entry: { enabled, required: enabled && source.requiredAllowed && draft.mode === 'required' } };
 }
 
@@ -402,30 +497,33 @@ export function buildDataCollectionSetting(form: StudyFormData) {
   };
 }
 
-const LIMIT_FIELDS = ['studyDurationDays', 'dataRetentionDays'] as const;
+const LIMIT_FIELDS = ['studyDurationDays', 'dataRetentionDays', 'participantLimit'] as const;
 type StudyLimitField = (typeof LIMIT_FIELDS)[number];
 const WHOLE_DAYS = /^[1-9]\d*$/;
+/** StudyLimits.participantLimit bounds (chronicle.yaml): 1 to 100000; empty means unlimited. */
+export const PARTICIPANT_LIMIT_MAX = 100_000;
 
 /** True when the limit inputs still hold what the form loaded (empty on create). */
 export function studyLimitsUnchanged(form: StudyFormData): boolean {
-  return LIMIT_FIELDS.every((field) => form[field].trim() === (form.loadedLimits?.[field] ?? ''));
+  return LIMIT_FIELDS.every((field) => (form[field] ?? '').trim() === (form.loadedLimits?.[field] ?? ''));
 }
 
 /** Limit inputs that are neither empty nor a whole number of days; they are refused, never coerced. */
 export function invalidStudyLimitFields(form: StudyFormData): StudyLimitField[] {
   return LIMIT_FIELDS.filter((field) => {
-    const value = form[field].trim();
-    return value !== '' && !WHOLE_DAYS.test(value);
+    const value = (form[field] ?? '').trim();
+    if (value === '') return false;
+    return !WHOLE_DAYS.test(value) || (field === 'participantLimit' && Number(value) > PARTICIPANT_LIMIT_MAX);
   });
 }
 
 function limitDays(form: StudyFormData, field: StudyLimitField): number | undefined {
-  const value = form[field].trim();
+  const value = (form[field] ?? '').trim();
   return WHOLE_DAYS.test(value) ? Number(value) : undefined;
 }
 
 /** Loaded limits when a duration is untouched, preserving its calendar period and absolute deadline. */
-function unchangedDuration(form: StudyFormData, field: StudyLimitField) {
+function unchangedDuration(form: StudyFormData, field: 'studyDurationDays' | 'dataRetentionDays') {
   return form[field].trim() === form.loadedLimits?.[field] ? form.loadedLimits : undefined;
 }
 
@@ -436,7 +534,9 @@ function unchangedDuration(form: StudyFormData, field: StudyLimitField) {
 export function buildStudyLimits(form: StudyFormData): Record<string, unknown> {
   const studyDurationDays = limitDays(form, 'studyDurationDays');
   const dataRetentionDays = limitDays(form, 'dataRetentionDays');
-  const limits: Record<string, unknown> = {};
+  const participantLimit = limitDays(form, 'participantLimit');
+  // The PUT replaces the limits, so an omitted participant limit is null (the contract default): unlimited.
+  const limits: Record<string, unknown> = participantLimit === undefined ? {} : { participantLimit };
   if (studyDurationDays !== undefined) {
     const loaded = unchangedDuration(form, 'studyDurationDays');
     limits.studyDuration = loaded?.studyDuration ?? daysToStudyDuration(studyDurationDays);

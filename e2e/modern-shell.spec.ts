@@ -2,13 +2,14 @@ import en from '../src/modern/i18n/en/translation.json';
 import es from '../src/modern/i18n/es/translation.json';
 import { SESSION_PATH, STABLE_AUTHENTICATED_SESSION, STABLE_UNAUTHENTICATED_SESSION } from './dsl/constants';
 import { expect, test } from './fixtures/browser-test';
+import { finishStudyWizard } from './fixtures/study-form';
 import { SEEDED_STUDY, seedStudyRoutes } from './fixtures/study-api';
 
 const STUDY_UNAVAILABLE_HEADING = /Study not found|Unable to open study details|Loading study/;
 
 // These assertions track the current eqds-restyled shell. The shell renders an
-// "Operations overview" dashboard at / and /dashboard, a "Studies" catalog that
-// gates behind SSO, and a 404 "Page not found" fallback for unmapped routes. Deep links
+// "Operations Overview" dashboard at / and /dashboard, a "Studies" catalog that
+// gates behind SSO, and a 404 "Page Not Found" fallback for unmapped routes. Deep links
 // (including /modern- and /chronicle-prefixed variants) all resolve to the
 // same shell routes.
 
@@ -29,8 +30,8 @@ test.describe('modern shell', () => {
   test('loads the overview for an authenticated session', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeVisible();
-    await expect(page).toHaveTitle('Operations overview | Chronicle');
+    await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeVisible();
+    await expect(page).toHaveTitle('Operations Overview | Chronicle');
   });
 
   test('replaces the shell with the sign-in page when unauthenticated', async ({ page }) => {
@@ -43,14 +44,14 @@ test.describe('modern shell', () => {
     });
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { name: 'Sign in to the dashboard' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Sign In to the Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeHidden();
   });
 
   test('switches to dark mode from the theme menu', async ({ page }) => {
     await page.goto('/');
 
-    await page.getByLabel('Toggle theme').filter({ visible: true }).first().click();
+    await page.getByLabel('Toggle Theme').filter({ visible: true }).first().click();
     await page.getByRole('menuitem', { name: 'Dark' }).click();
 
     await expect.poll(async () => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
@@ -59,7 +60,7 @@ test.describe('modern shell', () => {
   test('keeps the selected theme after a reload', async ({ page }) => {
     await page.goto('/');
 
-    await page.getByLabel('Toggle theme').filter({ visible: true }).first().click();
+    await page.getByLabel('Toggle Theme').filter({ visible: true }).first().click();
     await page.getByRole('menuitem', { name: 'Dark' }).click();
     await page.reload();
 
@@ -69,7 +70,7 @@ test.describe('modern shell', () => {
   test('browser chrome follows the application theme when it differs from the OS', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/');
-    await page.getByLabel('Toggle theme').filter({ visible: true }).first().click();
+    await page.getByLabel('Toggle Theme').filter({ visible: true }).first().click();
     await page.getByRole('menuitem', { name: 'Dark' }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
     await expect
@@ -83,7 +84,7 @@ test.describe('modern shell', () => {
         }),
       )
       .toBe(true);
-    await page.getByLabel('Toggle theme').filter({ visible: true }).first().click();
+    await page.getByLabel('Toggle Theme').filter({ visible: true }).first().click();
     await page.getByRole('menuitem', { name: 'Light' }).click();
     await expect(page.locator('html')).not.toHaveClass(/dark/);
     await expect
@@ -121,7 +122,7 @@ test.describe('modern shell', () => {
     await page.setViewportSize({ height: 844, width: 390 });
     await page.goto('/');
 
-    await page.getByLabel('Open navigation').click();
+    await page.getByLabel('Open Navigation').click();
     await page.getByRole('link', { name: 'Studies', exact: true }).click();
 
     await expect(page).toHaveURL(/\/studies$/);
@@ -139,7 +140,7 @@ test.describe('modern shell', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
-    await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
+    await page.getByRole('button', { name: 'Open Navigation', exact: true }).click();
     await expect(page.getByRole('dialog').getByRole('combobox', { name: 'Language', exact: true })).toBeInViewport({
       ratio: 1,
     });
@@ -178,7 +179,7 @@ test.describe('modern shell', () => {
     await page.goto('/dashboard');
 
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByRole('heading', { name: 'Operations overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Operations Overview' })).toBeVisible();
   });
 
   test('loads a /chronicle-prefixed studies deep link directly', async ({ page }) => {
@@ -192,7 +193,7 @@ test.describe('modern shell', () => {
     await page.goto('/participant');
 
     await expect(page).toHaveURL(/\/participant$/);
-    await expect(page.getByRole('heading', { name: 'Participant access unavailable' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Participant Access Unavailable' })).toBeVisible();
     await expect(page.getByText('This participant link is missing a valid one-time access code.')).toBeVisible();
   });
 
@@ -284,7 +285,7 @@ test.describe('modern shell', () => {
     expect(check.overflowingSortHeaders).toBe(0);
 
     await page.addStyleTag({ content: 'html { font-size: 125%; }' });
-    await main.getByRole('button', { name: 'Edit study', exact: true }).click();
+    await main.getByRole('button', { name: 'Edit Study', exact: true }).click();
     const modes = page.getByRole('dialog').locator('[data-source-mode="android_usage_events"]');
     await expect(modes).toBeVisible();
     expect(await modes.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -302,7 +303,7 @@ test.describe('modern shell', () => {
     await page.goto('/questionnaire');
 
     await expect(page).toHaveURL(/\/questionnaire$/);
-    await expect(page.getByRole('heading', { name: 'Participant access unavailable' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Participant Access Unavailable' })).toBeVisible();
     await expect(page.getByText('This participant link is missing a valid one-time access code.')).toBeVisible();
   });
 
@@ -310,7 +311,7 @@ test.describe('modern shell', () => {
     await page.goto('/chronicle/questionnaire');
 
     await expect(page).toHaveURL(/\/chronicle\/questionnaire$/);
-    await expect(page.getByRole('heading', { name: 'Participant access unavailable' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Participant Access Unavailable' })).toBeVisible();
   });
 
   test('loads the study TUD route directly in the modern shell', async ({ page }) => {
@@ -327,7 +328,7 @@ test.describe('modern shell', () => {
   test('shows the not-found route for unknown paths', async ({ page }) => {
     await page.goto('/missing-route');
 
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
     await expect(
       page.getByText('No page matches this address. Check the link, or go back to the overview.'),
     ).toBeVisible();
@@ -348,27 +349,33 @@ test.describe('modern shell', () => {
 
         await page.goto('/studies');
 
-        await expect(page.getByText('E2E User', { exact: true })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Sign in to the dashboard' })).toHaveCount(0);
+        const user = page.getByText('E2E User', { exact: true });
+        await expect(user).toBeAttached();
+        await expect(user).toBeVisible({ visible: await page.evaluate(() => matchMedia('(min-width: 40rem)').matches) });
+        await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Sign In to the Dashboard' })).toHaveCount(0);
         await expect(page.locator('main').getByRole('heading', { name: 'Studies', exact: true })).toBeVisible();
         await expect.poll(() => studyListRequests.length).toBe(1);
         expect(studyListRequests[0]?.searchParams.get('limit')).toBe('500');
         expect(studyListRequests[0]?.searchParams.get('offset')).toBe('0');
 
         const emptyCatalog = page.getByRole('status');
-        await expect(emptyCatalog).toContainText('No studies found');
-        await expect(page.getByRole('button', { name: 'Create new study', exact: true })).toHaveCount(2);
-        const emptyCatalogCreate = emptyCatalog.getByRole('button', { name: 'Create new study', exact: true });
+        await expect(emptyCatalog).toContainText('No Studies Found');
+        await expect(page.getByRole('button', { name: 'Create New Study', exact: true })).toHaveCount(2);
+        const emptyCatalogCreate = emptyCatalog.getByRole('button', { name: 'Create New Study', exact: true });
         await emptyCatalogCreate.click();
 
-        await expect(page.getByRole('dialog', { name: 'Create study' })).toBeVisible();
-        await expect(page.getByLabel('Study name')).toBeVisible();
+        await expect(page.getByRole('dialog', { name: 'Create Study' })).toBeVisible();
+        await expect(page.locator('[data-wizard-step="recommendations"]')).toBeVisible();
         await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-        await expect(page.getByRole('dialog', { name: 'Create study' })).toHaveCount(0);
-        await expect(emptyCatalog).toContainText('No studies found');
+        await expect(page.getByRole('dialog', { name: 'Create Study' })).toHaveCount(0);
+        await expect(emptyCatalog).toContainText('No Studies Found');
         await emptyCatalogCreate.click();
-        await expect(page.getByRole('dialog', { name: 'Create study' })).toBeVisible();
+        await expect(page.getByRole('dialog', { name: 'Create Study' })).toBeVisible();
+        await finishStudyWizard(page);
+        await expect(page.getByLabel('Study Name')).toBeVisible();
+        await page.getByRole('button', { name: 'Create Study', exact: true }).click();
+        await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Fix the highlighted fields before saving.');
         expect(studyListRequests).toHaveLength(1);
       });
     });

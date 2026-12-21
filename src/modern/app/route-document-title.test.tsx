@@ -23,17 +23,17 @@ describe('RouteDocumentTitle', () => {
       </LanguageProvider>,
     );
 
-    expect(document.title).toBe('Sign in to the dashboard | Chronicle');
+    expect(document.title).toBe('Sign In to the Dashboard | Chronicle');
     fireEvent.click(screen.getByRole('link', { name: 'Compliance' }));
     expect(document.title).toBe('Compliance | Chronicle');
     fireEvent.click(screen.getByRole('link', { name: 'Audit' }));
     expect(document.title).toBe('Audit | Chronicle');
     fireEvent.click(screen.getByRole('link', { name: 'Questionnaire' }));
-    expect(document.title).toBe('Study questionnaire | Chronicle');
+    expect(document.title).toBe('Study Questionnaire | Chronicle');
     fireEvent.click(screen.getByRole('link', { name: 'Diary' }));
-    expect(document.title).toBe('Time use diary | Chronicle');
+    expect(document.title).toBe('Time Use Diary | Chronicle');
     fireEvent.click(screen.getByRole('link', { name: 'Participant' }));
-    expect(document.title).toBe('Participant access workspace | Chronicle');
+    expect(document.title).toBe('Participant Access Workspace | Chronicle');
     expect(document.title).not.toContain('private-study');
     expect(document.title).not.toContain('private-participant');
   });

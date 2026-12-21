@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const ANDROID_TOTAL = OFFERED_ANDROID_SOURCES.length;
 const IOS_TOTAL = OFFERED_IOS_SOURCES.length;
-const ANDROID_DEFAULT_ON = OFFERED_ANDROID_SOURCES.filter((source) => source.alwaysOn || source.defaultEnabled).length;
+const ANDROID_DEFAULT_ON = OFFERED_ANDROID_SOURCES.filter((source) => source.defaultEnabled).length;
 const IOS_DEFAULT_ON = OFFERED_IOS_SOURCES.filter((source) => source.defaultEnabled).length;
 
 function section(platform: 'android' | 'ios') {
@@ -107,9 +107,9 @@ describe('CollectionSourcesPanel per platform', () => {
         })}
       />,
     );
-    expect(section('android').getByText('Health Connect scope (3)')).toBeTruthy();
+    expect(section('android').getByText('Health Connect Scope (3)')).toBeTruthy();
     expect(section('android').getByText('Steps')).toBeTruthy();
-    expect(section('android').getByText('Heart rate')).toBeTruthy();
+    expect(section('android').getByText('Heart Rate')).toBeTruthy();
     expect(section('android').getByText('Future Metric')).toBeTruthy();
     expect(section('ios').queryByText(/Health Connect/)).toBeNull();
   });

@@ -18,7 +18,7 @@ afterEach(() => {
 test('asks before a reload once the questionnaire holds edits', () => {
   render(<QuestionnaireBuilder onCancel={() => undefined} onSave={mock(() => Promise.resolve())} />);
   expect(leaveIsBlocked()).toBe(false);
-  fireEvent.change(screen.getByLabelText('Questionnaire title'), { target: { value: 'Daily habits' } });
+  fireEvent.change(screen.getByLabelText('Questionnaire Title'), { target: { value: 'Daily habits' } });
   expect(leaveIsBlocked()).toBe(true);
 });
 
@@ -41,7 +41,7 @@ describe('QuestionnaireBuilder submission fence', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move question 1 down' }));
     expect(screen.getByLabelText<HTMLInputElement>('Question 1 text').value).toBe('Second');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Move question 1 up' }).disabled).toBe(true);
-    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    await act(() => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' })));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         questions: [
@@ -68,7 +68,7 @@ describe('QuestionnaireBuilder submission fence', () => {
       />,
     );
     fireEvent.change(screen.getByLabelText('Question 2 text'), { target: { value: '  ' } });
-    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save Changes' });
     expect(save.disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toContain('2');
     await act(() => fireEvent.click(save));
@@ -86,14 +86,14 @@ describe('QuestionnaireBuilder submission fence', () => {
         onSave={() => Promise.resolve()}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Remove question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Question' }));
     expect(screen.getByRole('dialog')).toBeDefined();
     expect(screen.getByLabelText<HTMLInputElement>('Question 1 text').value).toBe('Unsaved answer choices');
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByLabelText<HTMLInputElement>('Question 1 text').value).toBe('Unsaved answer choices');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove question' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Question' }));
     await act(() =>
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete question' })),
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete Question' })),
     );
     await waitFor(() => expect(screen.queryByLabelText('Question 1 text')).toBeNull());
   });
@@ -131,14 +131,14 @@ describe('QuestionnaireBuilder submission fence', () => {
     const editable = () =>
       Object.entries({
         active: screen.getByRole('checkbox', { name: 'Keep this questionnaire active for the study.' }),
-        addQuestion: screen.getByRole('button', { name: 'Add question' }),
+        addQuestion: screen.getByRole('button', { name: 'Add Question' }),
         cancel: screen.getByRole('button', { name: 'Cancel' }),
         choice: screen.getByDisplayValue('Daily'),
-        description: screen.getByLabelText('Questionnaire description'),
+        description: screen.getByLabelText('Questionnaire Description'),
         question: screen.getByLabelText('Question 1 text'),
-        recurrence: screen.getByLabelText('Reminder recurrence rule'),
-        removeQuestion: screen.getByRole('button', { name: 'Remove question' }),
-        title: screen.getByLabelText('Questionnaire title'),
+        recurrence: screen.getByLabelText('Reminder Recurrence Rule'),
+        removeQuestion: screen.getByRole('button', { name: 'Remove Question' }),
+        title: screen.getByLabelText('Questionnaire Title'),
       }).flatMap(([name, element]) =>
         element.matches(':disabled') || element.closest('fieldset[disabled]') ? [] : [name],
       );
@@ -146,7 +146,7 @@ describe('QuestionnaireBuilder submission fence', () => {
     expect(all).toHaveLength(9);
 
     act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     });
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(editable()).toEqual([]);
@@ -169,11 +169,11 @@ describe('QuestionnaireBuilder submission fence', () => {
     const onCancel = mock(() => undefined);
     try {
       render(<QuestionnaireBuilder onCancel={onCancel} onSave={() => Promise.resolve()} />);
-      fireEvent.change(screen.getByLabelText('Questionnaire title'), { target: { value: 'Daily habits' } });
+      fireEvent.change(screen.getByLabelText('Questionnaire Title'), { target: { value: 'Daily habits' } });
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(asked).toHaveLength(1);
       expect(onCancel).not.toHaveBeenCalled();
-      expect(screen.getByLabelText<HTMLInputElement>('Questionnaire title').value).toBe('Daily habits');
+      expect(screen.getByLabelText<HTMLInputElement>('Questionnaire Title').value).toBe('Daily habits');
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(onCancel).toHaveBeenCalledTimes(1);
     } finally {
@@ -192,12 +192,12 @@ describe('QuestionnaireBuilder submission fence', () => {
     );
 
     render(<QuestionnaireBuilder onCancel={() => undefined} onSave={onSave} />);
-    fireEvent.change(screen.getByLabelText('Questionnaire title'), {
+    fireEvent.change(screen.getByLabelText('Questionnaire Title'), {
       target: { value: 'Single questionnaire' },
     });
     fireEvent.change(screen.getByLabelText('Question 1 text'), { target: { value: 'How often?' } });
 
-    const submit = screen.getByRole('button', { name: 'Create questionnaire' });
+    const submit = screen.getByRole('button', { name: 'Create Questionnaire' });
     act(() => {
       submit.click();
       submit.click();
@@ -220,19 +220,19 @@ describe('QuestionnaireBuilder submission fence', () => {
         onSave={onSave}
       />,
     );
-    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save Changes' });
     expect(save.disabled).toBe(false);
     if (action === 'remove') {
-      fireEvent.click(screen.getByRole('button', { name: 'Remove question' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Question' }));
       await act(() =>
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete question' })),
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete Question' })),
       );
     } else fireEvent.change(screen.getByLabelText('Question 1 text'), { target: { value: '  ' } });
     expect(save.disabled).toBe(true);
     fireEvent.click(save);
     expect(onSave).not.toHaveBeenCalled();
 
-    if (action === 'remove') fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    if (action === 'remove') fireEvent.click(screen.getByRole('button', { name: 'Add Question' }));
     fireEvent.change(screen.getByLabelText('Question 1 text'), { target: { value: 'Replacement question' } });
     expect(save.disabled).toBe(false);
     await act(() => fireEvent.click(save));
@@ -272,11 +272,11 @@ describe('QuestionnaireBuilder submission fence', () => {
         }}
       />,
     );
-    fireEvent.change(screen.getByLabelText('Questionnaire title'), { target: { value: 'Daily habits' } });
+    fireEvent.change(screen.getByLabelText('Questionnaire Title'), { target: { value: 'Daily habits' } });
     fireEvent.change(screen.getByLabelText('Question 1 text'), { target: { value: 'How often?' } });
-    fireEvent.change(screen.getByLabelText('Reminder recurrence rule'), { target: { value: ` ${recurrenceRule} ` } });
+    fireEvent.change(screen.getByLabelText('Reminder Recurrence Rule'), { target: { value: ` ${recurrenceRule} ` } });
     try {
-      await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create questionnaire' })));
+      await act(() => fireEvent.click(screen.getByRole('button', { name: 'Create Questionnaire' })));
       await waitFor(() =>
         expect(requests).toEqual([
           {
@@ -306,9 +306,9 @@ describe('QuestionnaireBuilder submission fence', () => {
         onSave={onSave}
       />,
     );
-    const recurrence = screen.getByLabelText<HTMLInputElement>('Reminder recurrence rule');
+    const recurrence = screen.getByLabelText<HTMLInputElement>('Reminder Recurrence Rule');
     expect(recurrence.value).toBe(recurrenceRule);
-    const save = screen.getByRole('button', { name: 'Save changes' });
+    const save = screen.getByRole('button', { name: 'Save Changes' });
     await act(() => fireEvent.click(save));
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ recurrenceRule }));
     fireEvent.change(recurrence, { target: { value: '' } });

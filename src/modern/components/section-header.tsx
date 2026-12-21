@@ -45,7 +45,7 @@ export function SectionHeader({
         <div className={cn('min-w-0', !compact && 'space-y-2')}>
           <h2
             className={cn(
-              'eq-heading min-w-0 text-balance break-all font-semibold tracking-tight text-foreground',
+              'eq-heading min-w-0 text-balance wrap-break-word font-semibold tracking-tight text-foreground',
               compact ? 'text-xl' : 'text-3xl sm:text-4xl',
             )}
           >

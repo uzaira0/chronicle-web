@@ -10,7 +10,6 @@
     },
     "participationStatus": "ENROLLED",
     "participantTags": ["control", "wave-2"],
-    "participantNotes": "Completed all sessions",
     "statusRevision": 4,
     "consentState": { "declinedRequiredSources": ["android_battery"], "sourcesAwaitingDecision": ["ios_screen_time"] }
   },
@@ -24,7 +23,6 @@
         "dateOfBirth": "1990-05-15"
       },
       "participantId": "p-golden-1",
-      "participantNotes": "Completed all sessions",
       "participantTags": ["control", "wave-2"],
       "participationStatus": "ENROLLED",
       "withdrawnAt": null,

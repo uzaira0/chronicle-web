@@ -76,7 +76,7 @@ describe('ParticipantQuestionnaireForm retry after a failed submit', () => {
     render(form);
 
     fireEvent.click(await screen.findByLabelText('Daily'));
-    const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
+    const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit Responses' }));
     if (quota) {
       const storage = window.sessionStorage;
       const blocked = {
@@ -98,7 +98,7 @@ describe('ParticipantQuestionnaireForm retry after a failed submit', () => {
     submit();
     await waitFor(() => expect(postKeys).toHaveLength(1));
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Submit responses' })).toHaveProperty('disabled', false),
+      expect(screen.getByRole('button', { name: 'Submit Responses' })).toHaveProperty('disabled', false),
     );
     if (remount) {
       cleanup();
@@ -194,7 +194,7 @@ describe('ParticipantQuestionnaireForm retry after a failed submit', () => {
       );
       const answer = await screen.findByLabelText<HTMLInputElement>('Daily');
       fireEvent.click(answer);
-      fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Responses' }));
       expect(await screen.findByText(message)).toBeTruthy();
       expect(answer.checked).toBe(true);
     } finally {

@@ -92,7 +92,7 @@ describe('ParticipantQuestionnaireForm - unanswered questions', () => {
         </Provider>,
       );
       const daily = await screen.findByLabelText<HTMLInputElement>('Daily');
-      fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Responses' }));
 
       expect(posts).toBe(0);
       expect(screen.getAllByText('Response is required')).toHaveLength(2);
@@ -103,7 +103,7 @@ describe('ParticipantQuestionnaireForm - unanswered questions', () => {
       expect(document.getElementById(answer.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
         'Response is required',
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Responses' }));
       expect(document.activeElement).toBe(answer);
     } finally {
       cleanup();
@@ -154,7 +154,7 @@ test('answers stay with their question when a refresh reorders the questions', a
     store.dispatch(studyOperationsApi.util.resetApiState());
     await waitFor(() => expect(reads).toBe(2));
     await waitFor(() => expect(screen.getAllByRole('group')[0]?.textContent).toContain('__proto__'));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit responses' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Responses' }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
       { questionTitle: '__proto__', value: ['School'] },

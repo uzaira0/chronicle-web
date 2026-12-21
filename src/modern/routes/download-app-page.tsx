@@ -23,6 +23,7 @@ async function checkDownload(signal: AbortSignal) {
   });
   const version = response.headers.get('X-Chronicle-Version');
   const hash = response.headers.get('X-Chronicle-SHA256');
+  const build = response.headers.get('X-Chronicle-Android-Build');
   const bytes = Number(response.headers.get('Content-Length'));
   if (
     response.status !== 200 ||
@@ -34,7 +35,13 @@ async function checkDownload(signal: AbortSignal) {
     bytes <= 0
   )
     return null;
-  return { hash, size: (bytes / 1_000_000).toFixed(1), version };
+  // Bundles from before this header still offer the file; the build line is then left out.
+  return {
+    build: build && /^[1-9][0-9]{0,8}$/.test(build) ? build : null,
+    hash,
+    size: (bytes / 1_000_000).toFixed(1),
+    version,
+  };
 }
 
 function phoneLink() {
@@ -129,6 +136,7 @@ export function DownloadAppPage() {
             <p className="text-sm leading-6 text-muted-foreground">{t('download_app.warning')}</p>
             <details className="border-t border-border pt-4 text-sm">
               <summary className="cursor-pointer font-medium">{t('download_app.hash')}</summary>
+              {file.build && <p className="mt-2">{t('download_app.build', { build: file.build })}</p>}
               <code className="mt-2 block break-all" dir="ltr">
                 {file.hash}
               </code>

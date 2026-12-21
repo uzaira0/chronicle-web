@@ -60,11 +60,11 @@ describe('ParticipantAccessBootstrap network failure', () => {
     renderAt('network-blip-code');
 
     expect(await screen.findByText('Participant access could not be established.')).toBeTruthy();
-    expect(screen.getByText('Participant access unavailable')).toBeTruthy();
-    expect(screen.queryByText('A new link is required')).toBeNull();
+    expect(screen.getByText('Participant Access Unavailable')).toBeTruthy();
+    expect(screen.queryByText('A New Link Is Required')).toBeNull();
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('form')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -126,7 +126,7 @@ describe('ParticipantAccessBootstrap network failure', () => {
     }) as typeof fetch;
     renderAt('commit-then-drop');
     await screen.findByText('Participant access could not be established.');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('form')).toBeTruthy();
     expect(committedAttempt).toBeString();
   });
@@ -141,7 +141,7 @@ describe('ParticipantAccessBootstrap network failure', () => {
         }),
       )) as typeof fetch;
     renderAt('expired-code');
-    expect(await screen.findByText('A new link is required')).toBeTruthy();
+    expect(await screen.findByText('A New Link Is Required')).toBeTruthy();
     expect(intents()).toHaveLength(before);
   });
 
@@ -169,8 +169,8 @@ describe('ParticipantAccessBootstrap network failure', () => {
         'Your study team has blocked processing for this participant. Contact them before continuing.',
       ),
     ).toBeTruthy();
-    expect(screen.queryByText('A new link is required')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText('A New Link Is Required')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('form')).toBeTruthy();
   });
 
@@ -186,8 +186,8 @@ describe('ParticipantAccessBootstrap network failure', () => {
     renderAt(`spent-code-${status}`);
 
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText('A new link is required')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText('A New Link Is Required')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
   });
 
   test.each([408, 429, 503])('retries %s with the same one-time code', async (status) => {
@@ -199,8 +199,8 @@ describe('ParticipantAccessBootstrap network failure', () => {
     expect(
       await screen.findByText('The study server is temporarily busy or unavailable. Try again shortly.'),
     ).toBeTruthy();
-    expect(screen.queryByText('A new link is required')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByText('A New Link Is Required')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('form')).toBeTruthy();
     const requests = fetchMock.mock.calls as unknown as [string, RequestInit][];
     expect(requests[1]?.[1].body).toBe(requests[0]?.[1].body);
@@ -215,8 +215,8 @@ describe('ParticipantAccessBootstrap network failure', () => {
       globalThis.fetch = mock(() => Promise.resolve(new Response(body, { status }))) as unknown as typeof fetch;
       renderAt(`response-code-${status}`);
       expect(await screen.findByText(message)).toBeTruthy();
-      expect(screen.getByText('Participant access unavailable')).toBeTruthy();
-      expect(screen.queryByText('A new link is required')).toBeNull();
+      expect(screen.getByText('Participant Access Unavailable')).toBeTruthy();
+      expect(screen.queryByText('A New Link Is Required')).toBeNull();
     },
   );
 
@@ -242,9 +242,9 @@ describe('ParticipantAccessBootstrap network failure', () => {
         'This browser could not save the participant session. Enable session storage or use another browser.',
       ),
     ).toBeTruthy();
-    expect(screen.getByText('Participant access unavailable')).toBeTruthy();
+    expect(screen.getByText('Participant Access Unavailable')).toBeTruthy();
     setItem.mockRestore();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('form')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

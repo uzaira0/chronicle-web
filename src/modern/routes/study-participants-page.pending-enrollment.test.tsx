@@ -16,7 +16,7 @@ test('cancelling pending enrollment refetches the query and removes the particip
   const participantId = 'pending-participant';
   const studyPath = `/chronicle/api/web/study/${studyId}`;
   const cancelPath = `${studyPath}/participant/${participantId}/pending-enrollment/cancel`;
-  const cancelLabel = 'Cancel pending enrollment';
+  const cancelLabel = 'Cancel Pending Enrollment';
   const savedFetch = globalThis.fetch;
   const restoreRequest = installRelativeRequest();
   const store = createApiStore();
@@ -53,7 +53,7 @@ test('cancelling pending enrollment refetches the query and removes the particip
     expect(pendingReads).toBe(1);
     fireEvent.click(action);
     // Revoking the device's enrollment code is confirmed first; the click alone sends nothing.
-    const confirm = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke enrollment code' });
+    const confirm = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke Enrollment Code' });
     expect(cancellations).toEqual([]);
     fireEvent.click(confirm);
     await waitFor(() => expect(cancellations).toEqual([cancelPath]));
@@ -92,7 +92,7 @@ test('the register form applies the server participant-id rule, including its le
     </Provider>,
   );
   try {
-    const input = await screen.findByRole('textbox', { name: 'New participant ID' });
+    const input = await screen.findByRole('textbox', { name: 'New Participant ID' });
     fireEvent.change(input, { target: { value: 'a'.repeat(255) } });
     expect(input.getAttribute('aria-invalid')).toBe('false');
     fireEvent.change(input, { target: { value: 'a'.repeat(256) } });
@@ -183,12 +183,12 @@ describe('registering a participant', () => {
   test('registers the trimmed id as enrolled, lists it, and opens its enrollment link', async () => {
     const unmount = renderPage();
     try {
-      const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'New participant ID' });
+      const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'New Participant ID' });
       fireEvent.change(input, { target: { value: '  pilot-007  ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Register' }));
 
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText('QR enrollment')).toBeTruthy();
+      expect(within(dialog).getByText('QR Enrollment')).toBeTruthy();
       const link = await within(dialog).findByText((text) => text.startsWith('https://pilot-study.example.org/'));
       const url = new URL(link.textContent ?? '');
       expect(url.searchParams.get('participantId')).toBe('pilot-007');
@@ -211,7 +211,7 @@ describe('registering a participant', () => {
     registerStatus = 409;
     const unmount = renderPage();
     try {
-      const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'New participant ID' });
+      const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'New Participant ID' });
       fireEvent.change(input, { target: { value: 'pilot-007' } });
       fireEvent.click(screen.getByRole('button', { name: 'Register' }));
 
@@ -227,7 +227,7 @@ describe('registering a participant', () => {
 
   // The server marks a duplicate with its code; the page says so in the researcher's language, not the server's.
   test.each([
-    ['?lang=en', 'New participant ID', 'Register', 'This participant ID is already registered in this study.'],
+    ['?lang=en', 'New Participant ID', 'Register', 'This participant ID is already registered in this study.'],
     ['?lang=es', 'Nuevo ID de participante', 'Agregar', 'Este ID de participante ya fue agregado a este estudio.'],
   ])('a duplicate id says it is already registered (%s)', async (language, field, register, message) => {
     registerStatus = 409;
@@ -250,15 +250,15 @@ describe('registering a participant', () => {
     }
   });
 
-  // The operator's report: "QR enrollment" with a new id answered 404 because no link request may name an
+  // The operator's report: "QR Enrollment" with a new id answered 404 because no link request may name an
   // unregistered participant. One click registers the id, then issues its link.
   test('QR enrollment registers a typed new id before requesting its link', async () => {
     const unmount = renderPage();
     try {
-      fireEvent.click(await screen.findByRole('button', { name: 'QR enrollment' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'QR Enrollment' }));
       const dialog = await screen.findByRole('dialog');
       fireEvent.change(within(dialog).getByLabelText('Participant ID'), { target: { value: 'pilot-007' } });
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Register participant and issue link' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Register Participant and Issue Link' }));
 
       const link = await within(dialog).findByText((text) => text.startsWith('https://pilot-study.example.org/'));
       expect(new URLSearchParams(new URL(link.textContent ?? '').hash.slice(1)).get('accessCode')).toBe(accessCode);
@@ -274,10 +274,10 @@ describe('registering a participant', () => {
     const unmount = renderPage();
     try {
       await screen.findByText('pilot-007');
-      fireEvent.click(screen.getByRole('button', { name: 'QR enrollment' }));
+      fireEvent.click(screen.getByRole('button', { name: 'QR Enrollment' }));
       const dialog = await screen.findByRole('dialog');
       fireEvent.change(within(dialog).getByLabelText('Participant ID'), { target: { value: 'pilot-007' } });
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Issue one-time enrollment link' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Issue One-Time Enrollment Link' }));
 
       await within(dialog).findByText((text) => text.startsWith('https://pilot-study.example.org/'));
       expect(requests).toEqual(['GET enrollment-code', 'POST form-access-codes']);
@@ -330,10 +330,10 @@ test('the participant list shows each true participation state and sorts by it',
   try {
     await screen.findByText('p-5-blocked');
     expect(statusCell('p-1-paused')).toBe('Paused');
-    expect(statusCell('p-2-not')).toBe('Not enrolled');
+    expect(statusCell('p-2-not')).toBe('Not Enrolled');
     expect(statusCell('p-4-withdrawn')).toContain('Withdrawn');
     expect(statusCell('p-5-blocked')).toBe('BlockedEnrolled');
-    expect(statusCell('p-3-enrolled')).not.toMatch(/Paused|Not enrolled|Withdrawn|Blocked/);
+    expect(statusCell('p-3-enrolled')).not.toMatch(/Paused|Not Enrolled|Withdrawn|Blocked/);
 
     fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /^Status/ }));
     expect(order()).toEqual(['p-3-enrolled', 'p-4-withdrawn', 'p-5-blocked', 'p-2-not', 'p-1-paused']);
@@ -355,7 +355,7 @@ describe('pending enrollment while the phone and operator act', () => {
   const participantId = 'polling-participant';
   const studyPath = `/chronicle/api/web/study/${studyId}`;
   const cancelPath = `${studyPath}/participant/${participantId}/pending-enrollment/cancel`;
-  const cancelLabel = 'Cancel pending enrollment';
+  const cancelLabel = 'Cancel Pending Enrollment';
   let savedFetch: typeof fetch;
   let restoreRequest: () => void;
   let server: {
@@ -489,7 +489,7 @@ describe('pending enrollment while the phone and operator act', () => {
       server.pending = true;
       server.pollStatus = 503;
       await poll();
-      await settle(() => screen.queryByText('Request failed') !== null);
+      await settle(() => screen.queryByText('Request Failed') !== null);
       expect(action()).toBeNull();
 
       // Recover while focused before checking that a blurred window keeps the last known pending state.
@@ -531,7 +531,7 @@ describe('pending enrollment while the phone and operator act', () => {
     try {
       fireEvent.click(await screen.findByRole('button', { name: cancelLabel }));
       fireEvent.click(
-        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke enrollment code' }),
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke Enrollment Code' }),
       );
       await waitFor(() => expect(server.cancels).toBe(1));
       expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeTruthy();
@@ -553,7 +553,7 @@ describe('pending enrollment while the phone and operator act', () => {
       fireEvent.click(await screen.findByRole('button', { name: cancelLabel }));
       const dialog = await screen.findByRole('dialog');
       server.pending = false;
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke enrollment code' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Revoke Enrollment Code' }));
       await waitFor(() => expect(action()).toBeNull());
       expect(server.cancelsAfterCompletion).toBe(1);
       expect(row()).toBeTruthy();

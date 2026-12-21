@@ -112,7 +112,7 @@ describe('query error recovery', () => {
       Page: StudyDetailsPage,
       path: `${studyPath}/participants`,
       body: participants,
-      recovered: () => expect(screen.getByText('Total participants').nextElementSibling?.textContent).toBe('1'),
+      recovered: () => expect(screen.getByText('Total Participants').nextElementSibling?.textContent).toBe('1'),
     },
     {
       name: 'settings audit',
@@ -154,6 +154,8 @@ describe('query error recovery', () => {
       [`GET ${studyPath}/participants/stats`]: () => Response.json({}),
       [`GET ${studyPath}/participants/android/diagnostics/quarantined`]: () =>
         Response.json({ entries: [], deviceCount: 0 }),
+      'GET /chronicle/api/web/compliance/study/recovery/upload-refusals': () =>
+        Response.json({ serverUpdateDevices: 0, refusedDevices: 0, refusedUploads: '0', entries: [] }),
       [`GET ${studyPath}/participants`]: () => Response.json(participants),
       [`GET ${studyPath}/pending-enrollments`]: () => Response.json([]),
       [`GET ${studyPath}/settings/audit`]: () => Response.json([]),
@@ -171,7 +173,7 @@ describe('query error recovery', () => {
     });
     const store = renderPage(Page);
     try {
-      const retry = await screen.findByRole<HTMLButtonElement>('button', { name: 'Try again' });
+      const retry = await screen.findByRole<HTMLButtonElement>('button', { name: 'Try Again' });
       expect(calls).toBe(1);
       expect(retry.disabled).toBe(false);
       fireEvent.click(retry);
@@ -187,7 +189,7 @@ describe('query error recovery', () => {
         await Promise.resolve();
       });
       await waitFor(recovered);
-      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
     } finally {
       cleanup();
       store.dispatch(studyOperationsApi.util.resetApiState());
@@ -209,13 +211,13 @@ describe('query error recovery', () => {
       </LanguageProvider>
     );
     const view = render(panel(true));
-    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Try again' });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Try Again' });
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-busy')).toBe('true');
     fireEvent.click(button);
     expect(retry).not.toHaveBeenCalled();
     view.rerender(panel(false));
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
@@ -263,6 +265,7 @@ describe('route loading and empty catalog actions', () => {
           `${studyPath}/settings/type/DataCollection`,
           '/chronicle/api/web/survey/recovery/questionnaire',
           '/chronicle/api/web/compliance/study/recovery/alerts',
+          '/chronicle/api/web/compliance/study/recovery/upload-refusals',
           '/chronicle/api/web/time-use-diary/recovery/ids',
         ].map((path) => [`GET ${path}`, pending]),
       ),
@@ -289,8 +292,8 @@ describe('route loading and empty catalog actions', () => {
         const empty = await screen.findByText('No studies found.');
         expect(empty.parentElement?.querySelector('a')?.getAttribute('href')).toBe('/studies');
       } else {
-        await screen.findByText('No studies found');
-        fireEvent.click(screen.getAllByRole('button', { name: 'Create new study' }).at(-1) as HTMLButtonElement);
+        await screen.findByText('No Studies Found');
+        fireEvent.click(screen.getAllByRole('button', { name: 'Create New Study' }).at(-1) as HTMLButtonElement);
         expect(await screen.findByRole('dialog')).toBeTruthy();
       }
     } finally {

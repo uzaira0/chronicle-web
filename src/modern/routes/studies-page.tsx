@@ -2,6 +2,7 @@ import { CircleAlert, Library, Plus, Search } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import { ComplianceCountLink, useComplianceCounts } from '@/components/compliance-count';
 import { SectionHeader } from '@/components/section-header';
 import { SortableTableHead } from '@/components/sortable-table-head';
 import { StatePanel } from '@/components/state-panel';
@@ -19,7 +20,9 @@ import { buildStudyParticipantPolicy, EMPTY_PARTICIPANT_POLICY_FORM } from '@/li
 import type { SortState } from '@/lib/sort';
 import {
   buildAppUsageSurveySetting,
+  buildCollectionModeSetting,
   buildDataCollectionSetting,
+  buildSilenceFormSetting,
   buildStudyLimits,
   buildStudyPayload,
   buildStudyUpdatePayload,
@@ -58,7 +61,13 @@ function hasValidStudyId(study: StudySummary): study is StudySummary & { id: str
   return typeof study.id === 'string' && study.id.length > 0;
 }
 
-function StudyTableRow({ study }: { study: StudySummary & { id: string } }) {
+function StudyTableRow({
+  study,
+  complianceCount,
+}: {
+  study: StudySummary & { id: string };
+  complianceCount: number | null;
+}) {
   const studyModules = study.modules ? Object.keys(study.modules) : [];
   const { t } = useTranslator();
 
@@ -100,6 +109,9 @@ function StudyTableRow({ study }: { study: StudySummary & { id: string } }) {
           )}
         </div>
       </TableCell>
+      <TableCell size="small">
+        <ComplianceCountLink count={complianceCount} studyId={study.id} />
+      </TableCell>
       <TableCell size="small" className="whitespace-nowrap">
         {study.updatedAt ? formatDisplayDate(study.updatedAt) : t('common.na')}
       </TableCell>
@@ -114,6 +126,8 @@ function createdStudyWrites(form: StudyFormData, retry: boolean) {
     ...settingWrites({
       AppUsageSurvey: buildAppUsageSurveySetting(form),
       DataCollection: retry ? buildDataCollectionSetting(form) : null,
+      CollectionMode: buildCollectionModeSetting(form),
+      SilenceForm: buildSilenceFormSetting(form),
       Withdrawal: buildWithdrawalSetting(form),
       TimeUseDiary: buildTimeUseDiarySetting(form),
       ParticipantPolicy: buildStudyParticipantPolicy(form.participantPolicy ?? EMPTY_PARTICIPANT_POLICY_FORM),
@@ -220,6 +234,9 @@ function StudyCatalogTable({
   onSort: (key: StudySortKey) => void;
 }) {
   const { t } = useTranslator();
+  // Fetch counts for the listed studies in batches through GET /compliance/counts.
+  const studyIds = useMemo(() => studies.map((study) => study.id), [studies]);
+  const complianceCounts = useComplianceCounts(studyIds);
   return (
     <Card>
       <Table>
@@ -232,14 +249,16 @@ function StudyCatalogTable({
               {t('studies.col_contact')}
             </SortableTableHead>
             <TableHead>{t('studies.col_modules')}</TableHead>
-            <SortableTableHead onSort={onSort} sort={sort} sortKey="updated">
+            <TableHead>{t('compliance_count.column')}</TableHead>
+            {/* One word: never split inside it when the compliance column narrows the table. */}
+            <SortableTableHead className="whitespace-nowrap" onSort={onSort} sort={sort} sortKey="updated">
               {t('studies.col_updated')}
             </SortableTableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {studies.map((study) => (
-            <StudyTableRow key={study.id} study={study} />
+            <StudyTableRow complianceCount={complianceCounts?.[study.id] ?? null} key={study.id} study={study} />
           ))}
         </TableBody>
       </Table>

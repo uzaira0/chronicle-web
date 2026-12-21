@@ -142,6 +142,8 @@ type StudySettings = Record<string, unknown> & {
   ParticipantPolicy?: StudyParticipantPolicySetting;
   Withdrawal?: { mode: WithdrawalMode };
   TimeUseDiary?: { timeZone?: string } & Record<string, unknown>;
+  CollectionMode?: Partial<components['schemas']['CollectionModeSetting']>;
+  SilenceForm?: Partial<components['schemas']['SilenceFormSetting']>;
 };
 
 // CollectionSettings (version 3) from GET /settings/type/DataCollection: an android section and an ios section,
@@ -158,13 +160,31 @@ export type DataCollectionSettingSummary = Partial<
 /** The server's reading of the participant's decisions; the dashboard shows it and never re-derives it. */
 export type ParticipantConsentState = components['schemas']['ParticipantConsentState'];
 
+/** A dated note the study team keeps about a participant (server `StudyTeamNote`); it feeds the Study Team Notes download. */
+export type StudyTeamNote = components['schemas']['StudyTeamNote'];
+export type StudyTeamNoteRequest = components['schemas']['StudyTeamNoteRequest'];
+const STUDY_TEAM_NOTES_TAG = 'StudyTeamNotes';
+
+// The API allows 500 IDs, but 100 repeated UUIDs keep the URL below 5 KiB and leave room for headers.
+export const COMPLIANCE_COUNTS_BATCH = 100;
+
+/** `/compliance/counts?studyId=a&studyId=b`: the parameter repeats (form style, explode). */
+export function complianceCountsUrl(studyIds: readonly string[]): string {
+  return `/compliance/counts?${studyIds.map((id) => `studyId=${encodeURIComponent(id)}`).join('&')}`;
+}
+
+function isComplianceCounts(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.values(value).every((count) => Number.isInteger(count) && (count as number) >= 0);
+}
+const notesUrl = (studyId: string, participantId: string) =>
+  `/study/${encodeURIComponent(studyId)}/participant/${encodeURIComponent(participantId)}/notes`;
+
 export type Participant = Omit<
   components['schemas']['Participant'],
-  'candidate' | 'participantTags' | 'participantNotes' | 'participationStatus' | 'consentState'
+  'candidate' | 'participantTags' | 'participationStatus' | 'consentState'
 > & {
   candidate: Candidate;
   consentState?: ParticipantConsentState | null;
-  participantNotes?: components['schemas']['Participant']['participantNotes'];
   participantTags: string[];
   participationStatus: ParticipationStatus;
   withdrawnAt?: string | null;
@@ -230,6 +250,8 @@ export const EMPTY_PARTICIPANT_MAP = Object.freeze(normalizeParticipantMap<never
 const PARTICIPANT_MAP_QUERY_OPTIONS = { structuralSharing: false };
 
 export type ParticipantAlertPage = components['schemas']['ParticipantAlertPage'];
+export type UploadRefusalSummary = components['schemas']['UploadRefusalSummary'];
+export type UploadRefusalEntry = components['schemas']['UploadRefusalEntry'];
 type AlertChange = { studyId: string; alertId: string; action: 'acknowledge' | 'clear' };
 
 export type ComplianceViolationsMap = components['schemas']['ComplianceViolationsMap'];
@@ -476,10 +498,6 @@ export function normalizeParticipantList(payload: unknown): Participant[] {
       processingBlockedAt: nullableString(participant.processingBlockedAt),
       processingBlockReason: nullableString(participant.processingBlockReason),
       processingBlockedBy: nullableString(participant.processingBlockedBy),
-      participantNotes:
-        typeof participant.participantNotes === 'string' || participant.participantNotes === null
-          ? participant.participantNotes
-          : undefined,
       participantTags: normalizeParticipantTags(participant.participantTags),
       participationStatus: isParticipationStatus(participant.participationStatus)
         ? participant.participationStatus
@@ -1130,6 +1148,24 @@ export const studyOperationsApi = createApi({
       }),
       invalidatesTags: (_result, _error, { studyId }) => [{ type: STUDY_DELETIONS_TAG, id: studyId }],
     }),
+    // Merge the study list's batches. Missing counts stay absent on legacy servers that return {}.
+    getComplianceCounts: builder.query<Record<string, number>, readonly string[]>({
+      queryFn: async (studyIds, _api, _extra, baseQuery) => {
+        const counts: Record<string, number> = {};
+        for (let start = 0; start < studyIds.length; start += COMPLIANCE_COUNTS_BATCH) {
+          const batch = studyIds.slice(start, start + COMPLIANCE_COUNTS_BATCH);
+          const result = await baseQuery(complianceCountsUrl(batch));
+          if (result.error) return { error: result.error };
+          if (!isComplianceCounts(result.data)) {
+            const error = createTranslator(getCurrentLanguage()).t('common.error_unreadable_response');
+            return { error: { status: 'CUSTOM_ERROR', error } };
+          }
+          Object.assign(counts, result.data);
+        }
+        return { data: counts };
+      },
+      providesTags: (_result, _error, studyIds) => studyIds.map((id) => ({ id, type: 'Compliance' as const })),
+    }),
     getParticipantAlerts: builder.query<ParticipantAlertPage, { studyId: string; offset: number; limit: number }>({
       queryFn: async ({ studyId, offset, limit }, _api, _extra, baseQuery) => {
         const result = await baseQuery({
@@ -1202,6 +1238,11 @@ export const studyOperationsApi = createApi({
         { id: `${studyId}:${participantId ?? 'all'}`, type: 'ParticipantStats' },
       ],
       query: androidDiagnosticsUrl,
+    }),
+    // The study notice: devices whose app waits for a server update, and uploads this server refused as a whole request.
+    getUploadRefusals: builder.query<UploadRefusalSummary, string>({
+      providesTags: (_result, _error, studyId) => [{ id: studyId, type: 'Compliance' }],
+      query: (studyId) => `/compliance/study/${encodeURIComponent(studyId)}/upload-refusals`,
     }),
     // The study dashboard's alert: each device and reason with rows the phone set aside instead of uploading.
     getAndroidQuarantinedRows: builder.query<AndroidQuarantineSummary, string>({
@@ -1307,14 +1348,14 @@ export const studyOperationsApi = createApi({
       }),
     }),
     loadParticipantAnnotations: builder.mutation<
-      { data: { participantNotes?: string; participantTags?: string[] }; revision: string },
+      { data: { participantTags?: string[] | null }; revision: string },
       { participantId: string; studyId: string }
     >({
       queryFn: ({ participantId, studyId }, _api, _extra, baseQuery) =>
         readRevisionedResource(
           baseQuery,
           `/study/${encodeURIComponent(studyId)}/participant/${encodeURIComponent(participantId)}/annotations`,
-          (data) => data as { participantNotes?: string; participantTags?: string[] },
+          (data) => data as { participantTags?: string[] | null },
         ),
     }),
     loadQuestionnaire: builder.mutation<
@@ -1331,7 +1372,7 @@ export const studyOperationsApi = createApi({
     updateParticipantAnnotations: builder.mutation<
       unknown,
       {
-        annotations: { participantNotes?: string; participantTags?: string[] };
+        annotations: { participantTags: string[] };
         participantId: string;
         studyId: string;
         ifMatch: string;
@@ -1343,6 +1384,47 @@ export const studyOperationsApi = createApi({
         headers: { 'If-Match': ifMatch },
         method: 'PATCH',
         url: `/study/${encodeURIComponent(studyId)}/participant/${encodeURIComponent(participantId)}/annotations`,
+      }),
+    }),
+    getStudyTeamNotes: builder.query<StudyTeamNote[], { participantId: string; studyId: string }>({
+      providesTags: (_result, _error, { participantId, studyId }) => [
+        { id: `${studyId}/${participantId}`, type: STUDY_TEAM_NOTES_TAG },
+      ],
+      query: ({ participantId, studyId }) => notesUrl(studyId, participantId),
+    }),
+    createStudyTeamNote: builder.mutation<
+      StudyTeamNote,
+      { note: StudyTeamNoteRequest; participantId: string; studyId: string }
+    >({
+      invalidatesTags: (_result, _error, { participantId, studyId }) => [
+        { id: `${studyId}/${participantId}`, type: STUDY_TEAM_NOTES_TAG },
+      ],
+      query: ({ note, participantId, studyId }) => ({
+        body: note,
+        method: 'POST',
+        url: notesUrl(studyId, participantId),
+      }),
+    }),
+    updateStudyTeamNote: builder.mutation<
+      StudyTeamNote,
+      { note: StudyTeamNoteRequest; noteId: string; participantId: string; studyId: string }
+    >({
+      invalidatesTags: (_result, _error, { participantId, studyId }) => [
+        { id: `${studyId}/${participantId}`, type: STUDY_TEAM_NOTES_TAG },
+      ],
+      query: ({ note, noteId, participantId, studyId }) => ({
+        body: note,
+        method: 'PUT',
+        url: `${notesUrl(studyId, participantId)}/${encodeURIComponent(noteId)}`,
+      }),
+    }),
+    deleteStudyTeamNote: builder.mutation<unknown, { noteId: string; participantId: string; studyId: string }>({
+      invalidatesTags: (_result, _error, { participantId, studyId }) => [
+        { id: `${studyId}/${participantId}`, type: STUDY_TEAM_NOTES_TAG },
+      ],
+      query: ({ noteId, participantId, studyId }) => ({
+        method: 'DELETE',
+        url: `${notesUrl(studyId, participantId)}/${encodeURIComponent(noteId)}`,
       }),
     }),
     updateParticipationStatus: builder.mutation<
@@ -1672,6 +1754,7 @@ export const studyOperationsApi = createApi({
     'Organizations',
     'ApiKeys',
     'AppUsageSurvey',
+    STUDY_TEAM_NOTES_TAG,
   ],
 });
 
@@ -1691,6 +1774,11 @@ export const {
   useScheduleStudyDeletionMutation,
   useCreateStudyMutation,
   useLoadParticipantAnnotationsMutation,
+  useGetStudyTeamNotesQuery,
+  useGetComplianceCountsQuery,
+  useCreateStudyTeamNoteMutation,
+  useUpdateStudyTeamNoteMutation,
+  useDeleteStudyTeamNoteMutation,
   useLoadQuestionnaireMutation,
   useSetStudyLimitsMutation,
   useUpdateStudySettingsMutation,
@@ -1712,6 +1800,7 @@ export const {
   useGetComplianceViolationsQuery,
   useGetAndroidDiagnosticsQuery,
   useGetAndroidQuarantinedRowsQuery,
+  useGetUploadRefusalsQuery,
   useGetIosUploadStatusQuery,
   useGetParticipantStatsQuery,
   useGetStudyDevicesQuery,

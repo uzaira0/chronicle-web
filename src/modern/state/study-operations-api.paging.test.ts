@@ -312,6 +312,6 @@ describe('list endpoints read every server page', () => {
     );
     expect(error).toMatchObject({ status: 'CUSTOM_ERROR' });
     expect((error as { error: string }).error).toContain('participantId');
-    expect(getErrorMessage(error, 'Failed to load participants')).toContain('contract error');
+    expect(getErrorMessage(error, 'Failed to Load Participants')).toContain('contract error');
   });
 });

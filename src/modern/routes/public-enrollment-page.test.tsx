@@ -108,6 +108,13 @@ describe('PublicEnrollmentPage', () => {
     ) as unknown as typeof fetch;
     render(<PublicEnrollmentPage />);
     expect(await screen.findByText(disclosure)).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent)
+        .slice(1, 3),
+    ).toEqual(['Expected Duration', 'What Happens']);
+    expect(screen.getByRole('heading', { name: 'Use and Sharing' })).toBeTruthy();
   });
 
   // A pilot participant reads the disclosure in Spanish: the withdrawal mode, what Chronicle keeps
@@ -133,6 +140,13 @@ describe('PublicEnrollmentPage', () => {
       expect(text).toContain('Operador del servidor');
       expect(text).toContain('Example Research Institute IT');
       expect(text).toContain('Retención y eliminación');
+      expect(
+        screen
+          .getAllByRole('heading', { level: 3 })
+          .map((h) => h.textContent)
+          .slice(1, 3),
+      ).toEqual(['Duración prevista', 'Qué ocurrirá']);
+      expect(screen.getByRole('heading', { name: 'Uso y compartición' })).toBeTruthy();
       expect(text).toContain('La evidencia de consentimiento conserva el ID del participante');
       expect(text).toContain('sin eliminación automática');
       expect(text).toContain('Las direcciones IP de los participantes no se incluyen en los registros de auditoría');
@@ -140,12 +154,12 @@ describe('PublicEnrollmentPage', () => {
       expect(text).toContain(
         'Después de instalar Chronicle, vuelva a esta página y toque “Abrir Chronicle para Android”.',
       );
-      for (const english of ['Withdrawing', 'without automatic purge', 'Server operator', 'Retention and deletion'])
+      for (const english of ['Withdrawing', 'without automatic purge', 'Server Operator', 'Retention and Deletion'])
         expect(text).not.toContain(english);
       expect(screen.getByRole('link', { name: /Política de privacidad del estudio/ }).getAttribute('href')).toBe(
         'https://public-study.example.org/privacy',
       );
-      expect(screen.getByRole('link', { name: /Instrucciones para retirarse del estudio/ }).getAttribute('href')).toBe(
+      expect(screen.getByRole('link', { name: /Información sobre el retiro del estudio/ }).getAttribute('href')).toBe(
         'https://public-study.example.org/withdrawal',
       );
     } finally {
@@ -163,7 +177,9 @@ describe('PublicEnrollmentPage', () => {
     expect(screen.getByText('Example Research Institute')).toBeTruthy();
     expect(screen.getByText('Example Research Institute IT')).toBeTruthy();
     expect(screen.getByText('https://public-study.example.org')).toBeTruthy();
-    const disclosure = screen.getByText(/Participant IP addresses are withheld/).textContent;
+    const records = screen.getByText(/Participant IP addresses are withheld/).closest('ul');
+    expect(records?.querySelectorAll('li')).toHaveLength(6);
+    const disclosure = records?.textContent;
     expect(disclosure).toContain('User-Agent');
     expect(disclosure).toContain('Staff requests may retain keyed IP fingerprints when configured');
     expect(disclosure).toContain('rotated backups');
@@ -202,10 +218,10 @@ describe('PublicEnrollmentPage', () => {
     expect(decodeURIComponent(fallback ?? '')).toBe('https://public-study.example.org/download-app');
     expect(decodeURIComponent(fallback ?? '')).not.toContain(ACCESS_CODE);
 
-    const playLink = screen.getByRole('link', { name: 'Google Play (enrolled testers only)' });
+    const playLink = screen.getByRole('link', { name: 'Google Play (Enrolled Testers Only)' });
     expect(playLink.getAttribute('href')).toBe(PLAY_URL);
     expect(playLink.getAttribute('href')).not.toContain(ACCESS_CODE);
-    const download = screen.getByRole('link', { name: 'Download from this server' });
+    const download = screen.getByRole('link', { name: 'Download from This Server' });
     expect(download.getAttribute('href')).toBe('/download-app');
     expect(download.getAttribute('rel')).toContain('noreferrer');
   });
@@ -308,7 +324,7 @@ describe('PublicEnrollmentPage', () => {
           `&serverUrl=https%3A%2F%2Fpublic-study.example.org#accessCode=${ACCESS_CODE}`,
       );
       expect(screen.queryByRole('link', { name: 'Open Chronicle for Android' })).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Google Play (enrolled testers only)' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Google Play (Enrolled Testers Only)' })).toBeNull();
     } finally {
       Reflect.deleteProperty(navigator, 'userAgent');
     }
@@ -364,6 +380,52 @@ describe('PublicEnrollmentPage', () => {
       expect(screen.getByText(/study disclosure could not be verified/i)).toBeTruthy();
     });
     expect(screen.queryByRole('link', { name: 'Open Chronicle for Android' })).toBeNull();
+  });
+
+  // The participant answers in the app whether anyone else uses the phone; the page says so only when the study
+  // collects Shared Device Use.
+  test.each([
+    [{ android_user_identification: { enabled: true, required: true } }, true],
+    [{ android_user_identification: { enabled: false } }, false],
+    [{}, false],
+  ])(
+    'tells the participant about the shared-phone question only when the study asks it (%o)',
+    async (sources, shown) => {
+      const preview = previewResponse();
+      (preview.manifest.collectionSettings as { sources: Record<string, unknown> }).sources = sources;
+      globalThis.fetch = mock(() =>
+        Promise.resolve(new Response(JSON.stringify(preview), { status: 200 })),
+      ) as unknown as typeof fetch;
+
+      render(<PublicEnrollmentPage />);
+
+      expect(await screen.findByRole('heading', { name: 'Daily Technology Study' })).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Does Anyone Else Use This Phone?' }) !== null).toBe(shown);
+    },
+  );
+
+  test('asks the shared-phone question in Spanish for a Spanish-speaking participant', async () => {
+    const preview = previewResponse();
+    (preview.manifest.collectionSettings as { sources: Record<string, unknown> }).sources = {
+      android_user_identification: { enabled: true, required: true },
+    };
+    globalThis.fetch = mock(() =>
+      Promise.resolve(new Response(JSON.stringify(preview), { status: 200 })),
+    ) as unknown as typeof fetch;
+
+    try {
+      const view = render(
+        <LanguageProvider initialSearch="?lang=es">
+          <PublicEnrollmentPage />
+        </LanguageProvider>,
+      );
+      expect(await screen.findByRole('heading', { name: '¿Alguien más usa este teléfono?' })).toBeTruthy();
+      view.unmount();
+    } finally {
+      // The language choice persists; later tests read English.
+      localStorage.removeItem('chronicle.language');
+      render(<LanguageProvider initialSearch="?lang=en">{null}</LanguageProvider>).unmount();
+    }
   });
 
   test('accepts a valid authoritative preview whose optional short description is blank', async () => {
@@ -452,7 +514,7 @@ describe('PublicEnrollmentPage', () => {
       ).toBeTruthy();
       expect(window.location.hash).toBe('');
       expect(screen.queryByText(/ask.*new link/i)).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
       expect(await screen.findByRole('heading', { name: 'Daily Technology Study' })).toBeTruthy();
       expect(
         new Headers((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].headers).get(
@@ -472,7 +534,7 @@ describe('PublicEnrollmentPage', () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     render(<PublicEnrollmentPage />);
     expect(await screen.findByText(message)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByRole('heading', { name: 'Daily Technology Study' })).toBeTruthy();
   });
 
@@ -480,7 +542,7 @@ describe('PublicEnrollmentPage', () => {
     globalThis.fetch = mock(() => Promise.resolve(new Response('', { status }))) as unknown as typeof fetch;
     render(<PublicEnrollmentPage />);
     expect(await screen.findByText(/invitation is invalid, expired, or already used/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try Again' })).toBeNull();
   });
 
   test.each([

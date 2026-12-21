@@ -33,18 +33,18 @@ const mockParticipant = {
   candidate: { id: 'test-c-1' },
   participantId: 'test-p-1',
   participationStatus: 'ENROLLED' as const,
-  participantNotes: 'Some notes',
   participantTags: ['tag1'],
   enrollmentDate: '2023-01-01',
 };
 
 describe('StudyParticipantsPage - collection state', () => {
-  const renderRow = (consentState: ParticipantConsentState) =>
+  const renderRow = (consentState: ParticipantConsentState, canDelete = true) =>
     render(
       <Table>
         <TableBody>
           <ParticipantRow
             colCount={11}
+            canDelete={canDelete}
             handleSingleDelete={() => {}}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -64,11 +64,21 @@ describe('StudyParticipantsPage - collection state', () => {
       </Table>,
     );
 
+  // Deleting a participant needs OWNER on the study; a researcher without it is never offered Delete.
+  test.each([
+    [true, 1],
+    [false, 0],
+  ])('the row menu offers Delete only to an owner (owner: %s)', (canDelete, count) => {
+    renderRow({ declinedRequiredSources: [], sourcesAwaitingDecision: [] }, canDelete);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More Actions' }), { button: 0, ctrlKey: false });
+    expect(screen.queryAllByRole('menuitem', { name: 'Delete' })).toHaveLength(count);
+  });
+
   // The server reads the decisions; the row shows its reading instead of a quiet "Enrolled".
   test('an enrolled participant who declined a required data type shows collection stopped and the next step', () => {
     renderRow({ declinedRequiredSources: ['android_battery', 'ios_screen_time'], sourcesAwaitingDecision: [] });
     expect(screen.queryByText('Enrolled')).toBeNull();
-    expect(screen.getByText('Collection stopped')).toBeTruthy();
+    expect(screen.getByText('Collection Stopped')).toBeTruthy();
     expect(screen.getByText(/declined a required data type: Android: Battery; iOS: Screen Time\./)).toBeTruthy();
     expect(screen.getByText(/Data Sharing in the Chronicle app/)).toBeTruthy();
   });
@@ -81,6 +91,7 @@ describe('StudyParticipantsPage - collection state', () => {
           <TableBody>
             <ParticipantRow
               colCount={11}
+              canDelete
               handleSingleDelete={() => {}}
               hardwareSensorsEnabled={false}
               hasTud={false}
@@ -107,10 +118,10 @@ describe('StudyParticipantsPage - collection state', () => {
       expect(screen.getByText('Recopilación detenida')).toBeTruthy();
       expect(
         screen.getByText(
-          /rechazó un tipo de dato obligatorio: Android: Eventos de uso de aplicaciones\. Pídale que lo active en Datos compartidos/,
+          /rechazó un tipo de datos obligatorio: Android: Uso de aplicaciones\. Pídale que lo active en Datos compartidos/,
         ),
       ).toBeTruthy();
-      expect(screen.queryByText('Collection stopped')).toBeNull();
+      expect(screen.queryByText('Collection Stopped')).toBeNull();
     } finally {
       view.unmount();
       render(<LanguageProvider initialSearch="?lang=en">{null}</LanguageProvider>).unmount();
@@ -138,6 +149,7 @@ describe('StudyParticipantsPage - Accessibility', () => {
         <TableBody>
           <ParticipantRow
             colCount={11}
+            canDelete
             handleSingleDelete={() => {}}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -166,6 +178,7 @@ describe('StudyParticipantsPage - Accessibility', () => {
         <TableBody>
           <ParticipantRow
             colCount={11}
+            canDelete
             handleSingleDelete={() => {}}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -200,6 +213,7 @@ describe('StudyParticipantsPage - Accessibility', () => {
         <TableBody>
           <ParticipantRow
             colCount={11}
+            canDelete
             handleSingleDelete={() => {}}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -235,6 +249,7 @@ describe('StudyParticipantsPage - Accessibility', () => {
         <TableBody>
           <ParticipantRow
             colCount={11}
+            canDelete
             handleSingleDelete={() => {}}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -277,9 +292,9 @@ describe('StudyParticipantsPage - Accessibility', () => {
       expect(devices[0]?.sourceDevice).not.toHaveProperty('name');
       expect(devices[0]?.sourceDevice).not.toHaveProperty('randomDeviceId');
       renderExpandedDevices(devices, 'device-participant');
-      expect(screen.getByText('Device instances (1)')).toBeTruthy();
-      expect(screen.getByText('iOS instance(s)')).toBeTruthy();
-      expect(screen.getByText('No committed iOS rows')).toBeTruthy();
+      expect(screen.getByText('Device Instances (1)')).toBeTruthy();
+      expect(screen.getByText('iOS Instance(s)')).toBeTruthy();
+      expect(screen.getByText('No Committed iOS Rows')).toBeTruthy();
     } finally {
       globalThis.fetch = originalFetch;
       restoreRequest();
@@ -289,7 +304,7 @@ describe('StudyParticipantsPage - Accessibility', () => {
 
   test('only the exact Ios device type shows the iOS panel without upload data', () => {
     renderExpandedDevices([{ deviceType: 'Ios' }]);
-    expect(screen.getByText('iOS upload status')).toBeTruthy();
+    expect(screen.getByText('iOS Upload Status')).toBeTruthy();
   });
 
   test('other devices and unrecognized values do not imply iOS enrollment', () => {
@@ -302,9 +317,9 @@ describe('StudyParticipantsPage - Accessibility', () => {
       // @ts-expect-error Display casing is not a wire value.
       { deviceType: 'iOS' },
     ]);
-    expect(screen.queryByText('iOS upload status')).toBeNull();
-    expect(screen.getByText('Android instance(s)')).toBeTruthy();
-    expect(screen.getByText('Device instance(s)')).toBeTruthy();
+    expect(screen.queryByText('iOS Upload Status')).toBeNull();
+    expect(screen.getByText('Android Instance(s)')).toBeTruthy();
+    expect(screen.getByText('Device Instance(s)')).toBeTruthy();
   });
 
   test('ParticipantRow shows iOS upload status when expanded', () => {
@@ -313,6 +328,7 @@ describe('StudyParticipantsPage - Accessibility', () => {
         <TableBody>
           <ParticipantRow
             colCount={11}
+            canDelete
             handleSingleDelete={() => {}}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -338,10 +354,10 @@ describe('StudyParticipantsPage - Accessibility', () => {
       </Table>,
     );
 
-    expect(screen.getByText('iOS upload status')).toBeTruthy();
+    expect(screen.getByText('iOS Upload Status')).toBeTruthy();
     expect(screen.getByText('166')).toBeTruthy();
     // iOS keeps its case: a CSS uppercase on these labels prints IOS.
-    for (const text of ['iOS upload status', 'iOS instance(s)'])
+    for (const text of ['iOS Upload Status', 'iOS Instance(s)'])
       expect(screen.getByText(text).className).not.toMatch(/(^|\s)(uppercase|capitalize)(\s|$)/);
   });
 });
@@ -373,6 +389,7 @@ function Harness() {
         {participants.map((participant) => (
           <ParticipantRow
             colCount={11}
+            canDelete
             handleSingleDelete={noop}
             hardwareSensorsEnabled={false}
             hasTud={false}
@@ -401,9 +418,9 @@ describe('StudyParticipantsPage - row re-renders', () => {
     expect(activityCellRenders).toBeGreaterThanOrEqual(500);
     activityCellRenders = 0;
     act(() => {
-      fireEvent.click(screen.getByLabelText('Select participant p-250'));
+      fireEvent.click(screen.getByLabelText('Select Participant p-250'));
     });
-    expect(screen.getByLabelText<HTMLInputElement>('Select participant p-250').checked).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>('Select Participant p-250').checked).toBe(true);
     expect(activityCellRenders).toBe(1);
     // The claim is the render count; mounting 500 rows under happy-dom on a loaded host can
     // pass the 5 s default without anything being wrong.

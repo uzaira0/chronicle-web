@@ -72,7 +72,7 @@ test('a conflicting earlier submission leaves answers available for the current 
     return route.fulfill({ status: submissions.length === 1 ? 504 : submissions.length === 2 ? 409 : 200, json: {} });
   });
   await page.goto(questionnaire());
-  const submit = page.getByRole('button', { name: 'Submit responses' });
+  const submit = page.getByRole('button', { name: 'Submit Responses' });
   await page.getByRole('checkbox', { name: 'Daily' }).check();
   await submit.click();
   await expect(page.getByText(/server is temporarily busy or unavailable/)).toBeVisible();
@@ -93,7 +93,7 @@ test('a conflicting earlier submission leaves answers available for the current 
   await expect(changedAnswer).toBeChecked();
   await expect(page.getByText(`Responses will be filed for ${secondDay}.`)).toBeVisible();
   await submit.click();
-  await expect(page.getByText('Thank you', { exact: false })).toBeVisible();
+  await expect(page.getByText('Thank You', { exact: false })).toBeVisible();
   expect(submissions.map(({ day }) => day)).toEqual([firstDay, firstDay, secondDay]);
   expect(submissions[2]?.body).toBe(submissions[1]?.body);
 });
@@ -111,7 +111,7 @@ test('confirming the day after midnight keeps the same answers and sends nothing
   const answer = page.getByRole('checkbox', { name: 'Daily' });
   await answer.check();
   clock = clocks(secondDay);
-  const submit = page.getByRole('button', { name: 'Submit responses' });
+  const submit = page.getByRole('button', { name: 'Submit Responses' });
   await submit.click();
   await expect(page.getByText('The date changed while this form was open. Which day are these answers for?')).toBeVisible();
   expect(postedDays).toEqual([]);
@@ -119,7 +119,7 @@ test('confirming the day after midnight keeps the same answers and sends nothing
   await page.screenshot({ path: testInfo.outputPath('questionnaire-date-changed.png') });
   await page.getByRole('button', { name: `Start a response for ${secondDay}` }).click();
   await submit.click();
-  await expect(page.getByText('Thank you', { exact: false })).toBeVisible();
+  await expect(page.getByText('Thank You', { exact: false })).toBeVisible();
   expect(postedDays).toEqual([secondDay]);
 });
 
@@ -140,15 +140,15 @@ test.describe('participants in Santiago', () => {
 
     await page.goto(questionnaire());
     await page.getByRole('checkbox', { name: 'Daily' }).check();
-    const submit = page.getByRole('button', { name: 'Submit responses' });
+    const submit = page.getByRole('button', { name: 'Submit Responses' });
     await submit.click();
-    await expect(page.getByText('Thank you', { exact: false })).toBeVisible();
+    await expect(page.getByText('Thank You', { exact: false })).toBeVisible();
 
     clock = clocks(secondDay, '2027-07-07T19:00:00Z', null);
     await page.reload();
     await page.getByRole('checkbox', { name: 'Never' }).check();
     await submit.click();
-    await expect(page.getByText('Thank you', { exact: false })).toBeVisible();
+    await expect(page.getByText('Thank You', { exact: false })).toBeVisible();
     expect(postedDays).toEqual([firstDay, secondDay]);
   });
 });
@@ -175,7 +175,7 @@ test('a dated questionnaire link keeps its bound date through study midnight', a
   // keep-alive for unsaved answers, which renews the session without replacing the stored context.
   expect(sessionReads).toBe(1);
   await page.getByRole('checkbox', { name: 'Daily' }).check();
-  await page.getByRole('button', { name: 'Submit responses' }).click();
-  await expect(page.getByText('Thank you', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Submit Responses' }).click();
+  await expect(page.getByText('Thank You', { exact: false })).toBeVisible();
   expect(postedDays).toEqual([firstDay]);
 });

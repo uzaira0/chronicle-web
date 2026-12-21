@@ -62,7 +62,6 @@ const ConsentStateGoldenSchema = z.object({
 const ParticipantGoldenSchema = z.object({
   candidate: CandidateGoldenSchema,
   participantId: z.string(),
-  participantNotes: z.string(),
   participantTags: z.array(z.string()),
   participationStatus: z.enum(PARTICIPATION_STATUSES),
   statusRevision: z.number().int(),
@@ -175,7 +174,6 @@ describe('golden file tests — API response shape contracts', () => {
           candidate: { id: '11111111-1111-4111-8111-111111111111' },
           consentState: null,
           participantId: 'p-golden-1',
-          participantNotes: 'Completed all sessions',
           participantTags: ['control', 'wave-2'],
           participationStatus: 'ENROLLED',
           processingBlockReason: null,

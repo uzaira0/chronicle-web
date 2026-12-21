@@ -72,6 +72,16 @@ function show(write: boolean, failure = 0, alerts: ParticipantAlertPage['partici
         nextOffset: Number(params.get('limit')),
       });
     },
+    'GET /chronicle/api/web/compliance/study/s1/upload-refusals': () =>
+      Response.json({
+        serverRelease: '2026.12.6',
+        serverUpdateDevices: 0,
+        requiredServerRelease: null,
+        refusedDevices: 0,
+        refusedUploads: '0',
+        refusedSince: null,
+        entries: [],
+      }),
     [`POST ${path}/${alert.alertId}/acknowledge`]: () => {
       actions.push('acknowledge');
       if (failure) return Response.json({}, { status: failure });
@@ -98,6 +108,60 @@ function show(write: boolean, failure = 0, alerts: ParticipantAlertPage['partici
   return actions;
 }
 
+it('names the device, app build, releases and error id of uploads the server refused', async () => {
+  const phone = '0d6c1f0e-5d2b-4c8e-9a51-1d7f3a2b4c6d';
+  show(false, 0, [
+    {
+      ...alert,
+      alertId: '019bfaba-debb-763b-be85-33f6af43c43c',
+      kind: 'SERVER_UPDATE_REQUIRED',
+      source: null,
+      details: [
+        {
+          device: phone,
+          appBuild: 'android/107',
+          minServerRelease: '2026.12.19',
+          serverRelease: '2026.12.6',
+          first: firstSeenAt,
+          last: lastContactAt,
+          occurrenceCount: '14',
+        },
+      ],
+    },
+    {
+      ...alert,
+      alertId: '019bfaba-debb-763b-be85-33f6af43c43d',
+      kind: 'UPLOAD_REQUEST_REFUSED',
+      source: null,
+      details: [
+        {
+          device: phone,
+          route: 'android',
+          code: 'BODY_UNREADABLE',
+          appBuild: 'android/106',
+          errorId: 'ERR-1',
+          first: firstSeenAt,
+          last: lastContactAt,
+          occurrenceCount: '37',
+        },
+      ],
+    },
+  ]);
+  const row = within(await screen.findByRole('row', { name: /constructor/ }));
+  expect(row.getByText('Needs Server Update')).toBeTruthy();
+  expect(row.getByText('Uploads Refused by Server')).toBeTruthy();
+  expect(row.getByText(`Device ${phone} · App Build android/107`)).toBeTruthy();
+  expect(row.getByText('Needs server release 2026.12.19 · this server is 2026.12.6')).toBeTruthy();
+  expect(row.getByText(`Device ${phone} · App Build android/106`)).toBeTruthy();
+  expect(row.getByText('Upload android · BODY_UNREADABLE · error ID ERR-1')).toBeTruthy();
+  const times = (count: string) =>
+    `First ${formatDisplayDateTime(firstSeenAt)} · latest ${formatDisplayDateTime(lastContactAt)} · requests ${count}`;
+  expect(row.getByText(times('14'))).toBeTruthy();
+  expect(row.getByText(times('37'))).toBeTruthy();
+  // A refusal's first and latest times are not a gap in collection.
+  expect(row.queryByText(/Uncovered interval/)).toBeNull();
+});
+
 it('shows separate data and contact times and refreshes after each authorized change', async () => {
   const actions = show(true);
   const row = within(await screen.findByRole('row', { name: /constructor/ }));
@@ -107,12 +171,12 @@ it('shows separate data and contact times and refreshes after each authorized ch
   expect(row.getByText(formatDisplayDateTime(lastDataAt))).toBeTruthy();
   expect(row.getByText(formatDisplayDateTime(lastContactAt))).toBeTruthy();
   expect(row.getByText(/Accelerometer/, { selector: '.font-medium' })).toBeTruthy();
-  expect(row.getByText('No data received')).toBeTruthy();
+  expect(row.getByText('No Data Received')).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: /Acknowledge/ }));
   await screen.findByText(/Acknowledged/);
   expect(screen.queryByRole('button', { name: /Acknowledge/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
-  await screen.findByText('No open alerts');
+  await screen.findByText('No Open Alerts');
   expect(actions).toEqual(['acknowledge', 'clear']);
   expect(screen.queryByText(/Accelerometer/)).toBeNull();
 });
@@ -142,8 +206,8 @@ it('shows a refused write and keeps the alert open', async () => {
 
 it('does not turn unavailable alerts into a clean legacy report', async () => {
   show(false, 503);
-  await screen.findByText('Failed to load compliance data');
-  expect(screen.queryByText('No open alerts')).toBeNull();
+  await screen.findByText('Failed to Load Compliance Data');
+  expect(screen.queryByText('No Open Alerts')).toBeNull();
 });
 
 it.each([12345, '12345', '../other', '019bfaba-debb-463b-be85-33f6af43c43b'])(
@@ -198,19 +262,19 @@ it('distinguishes each measurement, loss reason and uncertain usage interval', a
   expect(row.getByText(/719 seconds · threshold 180/)).toBeTruthy();
   expect(row.getByText(/Dropped · 7/)).toBeTruthy();
   expect(row.getByText(/Deleted · 1/)).toBeTruthy();
-  expect(row.getByText('Usage coverage unknown')).toBeTruthy();
+  expect(row.getByText('Usage Coverage Unknown')).toBeTruthy();
   expect(row.getByText('Reports · 1')).toBeTruthy();
   expect(
-    row.getByText(`Uncovered interval · ${formatDisplayDateTime(firstSeenAt)} – ${formatDisplayDateTime(lastDataAt)}`),
+    row.getByText(`Uncovered Interval · ${formatDisplayDateTime(firstSeenAt)} – ${formatDisplayDateTime(lastDataAt)}`),
   ).toBeTruthy();
-  expect(row.getAllByText(/Last data from this source/).map((element) => element.textContent)).toEqual([
-    `Last data from this source · ${formatDisplayDateTime(lastDataAt)}`,
+  expect(row.getAllByText(/Last Data from This Source/).map((element) => element.textContent)).toEqual([
+    `Last Data from This Source · ${formatDisplayDateTime(lastDataAt)}`,
   ]);
 });
 
 it('shows the no-data window separately from first alert detection', async () => {
   show(false, 0, [{ ...alert, details: [{ since: '2026-12-01T10:20:00Z', windowSeconds: '172800' }] }]);
   await screen.findByText('Window · 172800 seconds');
-  expect(screen.getByText(`Waiting since ${formatDisplayDateTime('2026-12-01T10:20:00Z')}`)).toBeTruthy();
-  expect(screen.queryByText(/Last data from this source/)).toBeNull();
+  expect(screen.getByText(`Waiting Since ${formatDisplayDateTime('2026-12-01T10:20:00Z')}`)).toBeTruthy();
+  expect(screen.queryByText(/Last Data from This Source/)).toBeNull();
 });

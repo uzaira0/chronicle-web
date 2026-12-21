@@ -2,6 +2,9 @@ import { SESSION_PATH, STABLE_AUTHENTICATED_SESSION } from './dsl/constants';
 import { expect, test } from './fixtures/browser-test';
 import { SEEDED_STUDY, seedStudyRoutes } from './fixtures/study-api';
 
+// The retention notice formats its expiry in the browser zone, independently of the study day in Santiago.
+test.use({ timezoneId: 'UTC' });
+
 test('returning to a study refreshes its server day for export defaults and newly issued diary links', async ({
   page,
 }, testInfo) => {
@@ -83,7 +86,10 @@ test('returning to a study refreshes its server day for export defaults and newl
   await page.goto(`/studies/${studyId}/downloads`);
   const end = page.locator('#tud-end');
   await expect(end).toHaveValue('2027-04-05');
-  const retention = page.getByText('Retention period ended — delete the study.');
+  const retention = page.getByText(
+    'The retention period ended on Apr 5, 2027 and collection for this study has stopped. Download the data you need, then delete the study data.',
+    { exact: true },
+  );
   await expect(retention).toHaveCount(0);
   // Simulate an overnight suspension where no monotonic time elapsed and network stayed associated.
   serverTime = new Date('2027-04-06T13:00:00Z');
@@ -96,14 +102,14 @@ test('returning to a study refreshes its server day for export defaults and newl
   await page.getByRole('link', { name: 'Participants', exact: true }).click();
   await page.getByRole('button', { name: /expand.*clock-participant/i }).click();
   const diagnosis = page
-    .getByRole('region', { name: 'Android diagnostics history' })
+    .getByRole('region', { name: 'Android Diagnostics History' })
     .getByText('2027-04-06', { exact: true });
   await expect(diagnosis).toBeVisible();
   await diagnosis.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('server-day-diagnostics.png') });
-  await page.getByRole('button', { name: 'More actions' }).click();
-  await page.getByRole('menuitem', { name: 'Participant info' }).click();
+  await page.getByRole('button', { name: 'More Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Participant Info' }).click();
   serverTime = new Date('2027-04-07T13:00:00Z');
-  await page.getByRole('button', { name: 'Issue participant form links' }).click();
+  await page.getByRole('button', { name: 'Issue Participant Form Links' }).click();
   await expect.poll(() => [...issuedDates].sort()).toEqual(['2027-04-06', '2027-04-07']);
 });

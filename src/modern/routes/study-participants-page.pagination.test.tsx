@@ -28,7 +28,9 @@ let dataCollectionSetting: DataCollectionSettingSummary | undefined;
 let deletionFailure: Error | undefined;
 let erasureFailure: Error | undefined;
 let missingDetails = false;
+let uploadRefusals: { entries: { kind: string; participantId: string }[] } | undefined;
 afterEach(() => {
+  uploadRefusals = undefined;
   for (const id of Object.keys(stats)) delete stats[id];
   failedQuery = undefined;
   refreshed.length = 0;
@@ -111,8 +113,11 @@ await mock.module('@/state/study-operations-api', () => ({
     { isLoading: false },
   ],
   useDownloadParticipantTudDataMutation: mutation,
+  // The researcher owns the study (ADMIN scope), so Delete is offered; the study has no participant limit.
+  useGetStudyApiKeyScopesQuery: () => ({ currentData: ['ADMIN', 'READ', 'WRITE'], isError: false }),
+  useGetStudyLimitsQuery: () => ({ currentData: {}, isError: false }),
   useGetStudyExportAvailabilityQuery: () => ({
-    currentData: { dataTypes: ['AndroidUsageEvents'], timeUseDiary: false },
+    currentData: { dataTypes: ['AndroidAppUsage'], timeUseDiary: false },
     isError: false,
     isFetching: false,
   }),
@@ -142,6 +147,7 @@ await mock.module('@/state/study-operations-api', () => ({
   useGetStudyDataCollectionSettingQuery: () => query(dataCollectionSetting, 'collection')(),
   useGetStudyDevicesQuery: () => query(missingDetails ? undefined : {}, 'devices')(),
   useGetStudyParticipantsQuery: query(participants, 'participants'),
+  useGetUploadRefusalsQuery: () => ({ data: uploadRefusals }),
   useGetStudySensorAvailabilityQuery: query(sensorAvailability, 'sensors'),
   useGetStudySummaryQuery: () => {
     const summary = { id: 'study-1', modules: {}, title: 'Big Study' };
@@ -212,12 +218,12 @@ describe('StudyParticipantsPage pagination', () => {
     participant.participationStatus = PARTICIPATION_STATUS.UNKNOWN;
     try {
       renderPage();
-      fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
+      fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More Actions' })[0] as HTMLElement, {
         button: 0,
         ctrlKey: false,
       });
-      expect(await screen.findByRole('menuitem', { name: 'Block processing' })).toBeTruthy();
-      expect(screen.queryByRole('menuitem', { name: 'Change enrollment' })).toBeNull();
+      expect(await screen.findByRole('menuitem', { name: 'Block Processing' })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: 'Change Enrollment' })).toBeNull();
     } finally {
       participant.participationStatus = PARTICIPATION_STATUS.ENROLLED;
     }
@@ -228,25 +234,25 @@ describe('StudyParticipantsPage pagination', () => {
     if (!participant) throw new Error('Participant fixture is empty');
     delete participant.statusRevision;
     renderPage();
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More Actions' })[0] as HTMLElement, {
       button: 0,
       ctrlKey: false,
     });
     const menu = within(await screen.findByRole('menu'));
-    expect(menu.queryByRole('menuitem', { name: 'Change enrollment' })).toBeNull();
-    expect(menu.queryByRole('menuitem', { name: 'Block processing' })).toBeNull();
+    expect(menu.queryByRole('menuitem', { name: 'Change Enrollment' })).toBeNull();
+    expect(menu.queryByRole('menuitem', { name: 'Block Processing' })).toBeNull();
     expect(menu.getAllByRole('menuitem').length).toBeGreaterThan(0);
   });
 
   test('blocks from the row with a required reason and explicit confirmation', async () => {
     renderPage();
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More Actions' })[0] as HTMLElement, {
       button: 0,
       ctrlKey: false,
     });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Block processing' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Block Processing' }));
     const dialog = within(screen.getByRole('dialog'));
-    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Block processing' });
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Block Processing' });
     expect(confirm.disabled).toBe(true);
     fireEvent.change(dialog.getByLabelText('Reason'), { target: { value: 'Participant requested a review' } });
     fireEvent.click(confirm);
@@ -270,12 +276,12 @@ describe('StudyParticipantsPage pagination', () => {
     participant.statusRevision = 5;
     renderPage();
     expect(screen.getByText('Blocked')).toBeDefined();
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement, {
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More Actions' })[0] as HTMLElement, {
       button: 0,
       ctrlKey: false,
     });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unblock processing' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Unblock processing' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unblock Processing' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Unblock Processing' }));
     await waitFor(() =>
       expect(processingChanges).toEqual([
         {
@@ -292,12 +298,12 @@ describe('StudyParticipantsPage pagination', () => {
   test('keeps cancellation visible while the pending query still reports the participant', async () => {
     pendingEnrollments.push('p-000');
     renderPage();
-    const action = screen.getByRole('button', { name: 'Cancel pending enrollment' });
+    const action = screen.getByRole('button', { name: 'Cancel Pending Enrollment' });
     expect(action.closest('tr')?.textContent).toContain('p-000');
     fireEvent.click(action);
-    fireEvent.click(await screen.findByRole('button', { name: 'Revoke enrollment code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Enrollment Code' }));
     await waitFor(() => expect(cancelledParticipants).toEqual(['p-000']));
-    expect(screen.getByRole('button', { name: 'Cancel pending enrollment' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel Pending Enrollment' })).toBeTruthy();
   });
 
   test('announces a rejected deletion inside the confirmation dialog', async () => {
@@ -337,8 +343,8 @@ describe('StudyParticipantsPage pagination', () => {
   test('participant details show usage consent without a hardware sensor report', () => {
     acknowledgments.push({ ...latestAcknowledgment, acknowledgedSources: [ANDROID_COLLECTION_SOURCE.USAGE_EVENTS] });
     renderPage();
-    fireEvent.click(screen.getByLabelText('Expand row for p-000'));
-    expect(screen.getByText('App usage events')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Expand Row for p-000'));
+    expect(screen.getByText('App Usage')).toBeTruthy();
     expect(screen.getByText(latestAcknowledgment.sourceRandomDeviceId)).toBeTruthy();
   });
 
@@ -399,17 +405,17 @@ describe('StudyParticipantsPage pagination', () => {
       renderPage();
       expandFirstRow();
       const bucket = screen.getByText(
-        `${unavailable ? 'Not available on device' : 'Not consented on device'} (${consented ? 1 : 2})`,
+        `${unavailable ? 'Not Available on Device' : 'Not Consented on Device'} (${consented ? 1 : 2})`,
       ).parentElement;
       expect(bucket).toBeTruthy();
       expect(within(bucket as HTMLElement).getByText('Light')).toBeTruthy();
       if (consented) {
-        const accepted = screen.getByText('Consented on device (1)').parentElement;
+        const accepted = screen.getByText('Consented on Device (1)').parentElement;
         expect(within(accepted as HTMLElement).getByText('Accelerometer')).toBeTruthy();
         expect(within(accepted as HTMLElement).queryByText('Light')).toBeNull();
       } else {
-        expect(screen.queryByText('Consented on device (1)')).toBeNull();
-        expect(screen.queryByText('Hardware sensors consented')).toBeNull();
+        expect(screen.queryByText('Consented on Device (1)')).toBeNull();
+        expect(screen.queryByText('Hardware Sensors Consented')).toBeNull();
       }
     },
   );
@@ -426,7 +432,7 @@ describe('StudyParticipantsPage pagination', () => {
     acknowledgments.push({ ...latestAcknowledgment, acknowledgedSources: [accelerometerSource, gyroscopeSource] });
     renderPage();
     expandFirstRow();
-    const missing = screen.getByText('Not available on device (1)').parentElement;
+    const missing = screen.getByText('Not Available on Device (1)').parentElement;
     expect(within(missing as HTMLElement).getByText('Gyroscope')).toBeTruthy();
     // A sensor the device has but the study does not ask for is never named as missing.
     expect(within(missing as HTMLElement).queryByText('Light')).toBeNull();
@@ -461,7 +467,7 @@ describe('StudyParticipantsPage pagination', () => {
         expect(participantRows()).toHaveLength(1);
         expandFirstRow();
         expect(screen.getByText('No device instance records.')).toBeTruthy();
-        expect(screen.getByText('Android diagnostics history')).toBeTruthy();
+        expect(screen.getByText('Android Diagnostics History')).toBeTruthy();
         expect(participantTable()).toBeTruthy();
       } finally {
         participant.participantId = originalId;
@@ -480,7 +486,7 @@ describe('StudyParticipantsPage pagination', () => {
           'Participant details could not be loaded. Retry to verify statistics, devices, and consent. (status 503)',
         ),
       ).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy();
       expect(screen.queryByRole('table')).toBeNull();
     },
   );
@@ -517,7 +523,7 @@ describe('StudyParticipantsPage pagination', () => {
     expect(screen.getByText('persisted-failure')).toBeTruthy();
     expect(screen.getByText('persisted-pending')).toBeTruthy();
     // Only an owner's press erases; completed operations offer nothing to run.
-    expect(screen.getAllByRole('button', { name: 'Erase now' })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: 'Erase Now' })).toHaveLength(3);
     expect(erasedOperations).toEqual([]);
   });
 
@@ -530,12 +536,12 @@ describe('StudyParticipantsPage pagination', () => {
     });
     deletionResults.set('op-uuid-2', { mode: 'STUDY_ERASURE', operationId: 'op-uuid-2', status: 'ERASING' });
     renderPage();
-    const [participantRow, studyRow] = within(screen.getByRole('list', { name: 'Deletion status' })).getAllByRole(
+    const [participantRow, studyRow] = within(screen.getByRole('list', { name: 'Deletion Status' })).getAllByRole(
       'listitem',
     );
     expect(participantRow?.textContent).toContain('p-007');
-    expect(within(participantRow as HTMLElement).getAllByText('Pending erasure')).toHaveLength(1);
-    expect(studyRow?.textContent).toContain('Whole study');
+    expect(within(participantRow as HTMLElement).getAllByText('Pending Erasure')).toHaveLength(1);
+    expect(studyRow?.textContent).toContain('Whole Study');
     expect(within(studyRow as HTMLElement).getByText('Erasing')).toBeTruthy();
     for (const hidden of ['op-uuid-1', 'op-uuid-2', 'QUARANTINED', 'ERASING']) {
       expect(screen.queryByText(hidden)).toBeNull();
@@ -550,8 +556,8 @@ describe('StudyParticipantsPage pagination', () => {
       status: 'QUARANTINED',
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Erase now' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Erase now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Erase Now' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Erase Now' }));
     await waitFor(() => expect(erasedOperations).toEqual([{ operationId: 'persisted-pending', studyId: 'study-1' }]));
   });
 
@@ -564,21 +570,21 @@ describe('StudyParticipantsPage pagination', () => {
       status: 'QUARANTINED',
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Erase now' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Erase Now' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Erase now' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Erase Now' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
       'Erasure did not finish. Reload the list to see its current state, then try again.',
     );
     expect(screen.getByRole('dialog')).toBe(dialog);
-    expect(screen.getByText('Whole study')).toBeTruthy();
+    expect(screen.getByText('Whole Study')).toBeTruthy();
   });
 
   test('restores search, sorting and revealed rows from a copied URL', () => {
     renderPage('/studies/study-1/participants?q=p-&sort=id&dir=desc&page=2');
-    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search participants' }).value).toBe('p-');
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search Participants' }).value).toBe('p-');
     expect(participantRows()).toHaveLength(200);
-    expect(participantRows()[0]?.getAttribute('aria-label')).toBe('Select participant p-249');
+    expect(participantRows()[0]?.getAttribute('aria-label')).toBe('Select Participant p-249');
   });
   test('sorts a diary calendar date against an upload instant in local time', () => {
     const midnight = new Date(2024, 0, 1);
@@ -588,14 +594,14 @@ describe('StudyParticipantsPage pagination', () => {
     stats['p-000'] = { ...emptyStats, participantId: 'p-000', tudLastDate: '2024-01-01' };
     stats['p-001'] = { ...emptyStats, participantId: 'p-001', androidLastPing: upload };
     renderPage();
-    const activity = screen.getByRole('button', { name: 'Collection activity' });
+    const activity = screen.getByRole('button', { name: 'Collection Activity' });
     fireEvent.click(activity);
     fireEvent.click(activity);
     const firstIds = participantRows()
       .slice(0, 2)
       .map((box) => box.getAttribute('aria-label'));
     const order = uploadIsEarlier ? ['p-000', 'p-001'] : ['p-001', 'p-000'];
-    expect(firstIds).toEqual(order.map((id) => `Select participant ${id}`));
+    expect(firstIds).toEqual(order.map((id) => `Select Participant ${id}`));
   });
 
   test('renders 100 rows at a time and reveals the rest on demand', () => {
@@ -623,16 +629,16 @@ describe('StudyParticipantsPage pagination', () => {
   // individual changes, search, sorting and clearing the search.
   test('downloads exactly the selected participants after Show more, search and sort', async () => {
     renderPage();
-    const box = (id: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Select participant ${id}` });
+    const box = (id: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Select Participant ${id}` });
     fireEvent.click(screen.getByLabelText(/select all/i));
     fireEvent.click(screen.getByRole('button', { name: 'Show 100 more (150 hidden)' }));
     fireEvent.click(box('p-003'));
     fireEvent.click(box('p-050'));
     fireEvent.click(box('p-150'));
-    const search = screen.getByRole('searchbox', { name: 'Search participants' });
+    const search = screen.getByRole('searchbox', { name: 'Search Participants' });
     fireEvent.change(search, { target: { value: 'p-15' } });
     await waitFor(() => expect(participantRows().length).toBeLessThan(100));
-    fireEvent.click(screen.getByRole('button', { name: 'Collection activity' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collection Activity' }));
     fireEvent.change(search, { target: { value: '' } });
     // Changing the search starts the list again at its first page; selections outside it are kept.
     await waitFor(() => expect(participantRows()).toHaveLength(100));
@@ -643,22 +649,22 @@ describe('StudyParticipantsPage pagination', () => {
       ),
       'p-150',
     ].sort();
-    fireEvent.click(screen.getByRole('button', { name: `Download data (${expected.length})` }));
+    fireEvent.click(screen.getByRole('button', { name: `Download Data (${expected.length})` }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Android usage events' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'App Usage' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /^Download$/ }));
     await waitFor(() => expect(downloadRequests).toHaveLength(1));
-    expect(downloadRequests[0]?.dataType).toBe('AndroidUsageEvents');
+    expect(downloadRequests[0]?.dataType).toBe('AndroidAppUsage');
     expect([...(downloadRequests[0]?.participantIds ?? [])].sort()).toEqual(expected);
   });
 
   test('bulk removal names selected participants hidden by the current search', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select participant p-000' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select participant p-001' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search participants' }), { target: { value: 'p-002' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Participant p-000' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Participant p-001' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search Participants' }), { target: { value: 'p-002' } });
     await waitFor(() => expect(participantRows()).toHaveLength(1));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select participant p-002' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Participant p-002' }));
     fireEvent.click(screen.getByRole('button', { name: /Delete selected/i }));
     const dialog = await screen.findByRole('dialog');
     for (const id of ['p-000', 'p-001', 'p-002']) expect(within(dialog).getByText(id)).toBeTruthy();
@@ -717,23 +723,50 @@ describe('StudyParticipantsPage pagination', () => {
 
   test('a shared participant URL restores expanded rows', () => {
     renderPage('/studies/study-1/participants?expanded=p-000');
-    expect(screen.getByText('Android diagnostics history')).toBeTruthy();
+    expect(screen.getByText('Android Diagnostics History')).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/collapse row/i));
-    expect(screen.queryByText('Android diagnostics history')).toBeNull();
+    expect(screen.queryByText('Android Diagnostics History')).toBeNull();
   });
 
   test('an expanded row shows data the device discarded', () => {
     renderPage();
 
     expandFirstRow();
-    expect(screen.getByText('Android diagnostics history')).toBeTruthy();
-    expect(screen.getByText(/Local buffer full/)).toBeTruthy();
+    expect(screen.getByText('Android Diagnostics History')).toBeTruthy();
+    expect(screen.getByText(/Local Buffer Full/)).toBeTruthy();
+  });
+
+  test('a participant whose uploads the server refused is marked in the row with a link to Compliance', () => {
+    uploadRefusals = {
+      entries: [
+        { kind: 'SERVER_UPDATE_REQUIRED', participantId: 'p-000' },
+        { kind: 'UPLOAD_REQUEST_REFUSED', participantId: 'p-000' },
+        { kind: 'UPLOAD_REQUEST_REFUSED', participantId: 'p-002' },
+      ],
+    };
+    renderPage();
+
+    const marks = screen.getAllByRole('link', { name: /Needs Server Update|Uploads Refused/ });
+    expect(marks.map((mark) => mark.textContent)).toEqual(['Needs Server UpdateUploads Refused', 'Uploads Refused']);
+    expect(marks.map((mark) => mark.getAttribute('href'))).toEqual([
+      '/studies/study-1/compliance',
+      '/studies/study-1/compliance',
+    ]);
+    expect(marks[0]?.closest('tr')?.textContent).toContain('p-000');
+    expect(marks[1]?.closest('tr')?.textContent).toContain('p-002');
+  });
+
+  test('no refused upload leaves every row unmarked', () => {
+    renderPage();
+
+    expect(screen.queryByText('Uploads Refused')).toBeNull();
+    expect(screen.queryByText('Needs Server Update')).toBeNull();
   });
 
   test('rejects a participant ID the server would refuse before submitting it', () => {
     renderPage();
 
-    const input = screen.getByLabelText('New participant ID');
+    const input = screen.getByLabelText('New Participant ID');
     const register = screen.getByRole<HTMLButtonElement>('button', { name: 'Register' });
     fireEvent.change(input, { target: { value: 'niño 07' } });
     expect(screen.getByRole('alert').textContent).toContain('no spaces or accents');
@@ -749,7 +782,7 @@ describe('StudyParticipantsPage pagination', () => {
 test('refresh reloads participant observations including expanded consent and devices', () => {
   renderPage();
   expandFirstRow();
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh participants' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh Participants' }));
   // Status, last upload, consent and availability are refetched together.
   expect([...new Set(refreshed)].sort()).toEqual(
     ['collection', 'consent', 'devices', 'ios', 'participants', 'pending', 'sensors', 'stats'].sort(),
@@ -760,15 +793,15 @@ test('refresh reloads participant observations including expanded consent and de
 test('a failed enrollment change leaves no error in the next participant dialog', async () => {
   renderPage();
   const openEnrollment = async (row: number) => {
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More actions' })[row] as HTMLElement, {
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'More Actions' })[row] as HTMLElement, {
       button: 0,
       ctrlKey: false,
     });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Change enrollment' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Change Enrollment' }));
     return within(await screen.findByRole('dialog'));
   };
   const first = await openEnrollment(0);
-  fireEvent.click(first.getByRole('button', { name: 'Pause enrollment' }));
+  fireEvent.click(first.getByRole('button', { name: 'Pause Enrollment' }));
   expect((await first.findByRole('alert')).textContent).toBe(STATUS_FAILURE);
   fireEvent.click(first.getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

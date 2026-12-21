@@ -6,6 +6,7 @@ import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
 import { ParticipantAlerts } from '@/components/participant-alerts';
 import { SectionHeader } from '@/components/section-header';
 import { StatePanel, TableSkeleton } from '@/components/state-panel';
+import { UploadRefusalNotice } from '@/components/study-notices';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -126,14 +127,6 @@ function LegacyViolations({ studyId, complianceMap }: { studyId: string; complia
   );
 }
 
-function smsMessage(study: StudySummary) {
-  const notification = study.settings?.Notifications;
-  if (!notification?.notifyResearchers) return 'compliance.sms_disabled';
-  return notification.researcherPhoneNumbers?.split(',').some((number) => number.trim())
-    ? 'compliance.sms_host_required'
-    : 'compliance.sms_recipients_required';
-}
-
 function AlertThresholds({ study }: { study: StudySummary }) {
   const { t } = useTranslator();
   const settings = study.settings?.Notifications;
@@ -219,7 +212,7 @@ export function StudyCompliancePage() {
         title={t('compliance.title', { name: study?.title || studyId })}
       />
 
-      {study && <p className="text-sm text-muted-foreground">{t(smsMessage(study))}</p>}
+      <UploadRefusalNotice onCompliancePage studyId={studyId} />
 
       {study && alerts.currentData && <AlertThresholds study={study} />}
 

@@ -52,7 +52,7 @@ describe('createTranslator — i18next subset fidelity', () => {
     // Only upstream-verified translations ship; a key a language table lacks renders in
     // English (upstream's fallbackLng) until a verified translator supplies it.
     const sv = createTranslator('sv');
-    expect(sv.t('app_usage_survey.user_options.parent_alone')).toBe('Parent alone');
+    expect(sv.t('app_usage_survey.user_options.someone_else')).toBe('Someone Else');
   });
 
   test('tArray returns option arrays verbatim and interpolates each element', () => {

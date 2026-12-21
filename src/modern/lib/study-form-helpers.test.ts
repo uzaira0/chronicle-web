@@ -164,14 +164,20 @@ describe('buildDataCollectionSetting()', () => {
     }
   });
 
-  it('never writes Required for a source that cannot be required, and keeps the always-on source on', () => {
-    const sources = sourceDraftsWith({
-      android: { android_upload_diagnostics: { mode: 'disabled' }, android_sensor_availability: { mode: 'required' } },
-    });
-    const result = buildDataCollectionSetting(on(sources));
-    expect(result.android.sources.android_upload_diagnostics).toMatchObject({ enabled: true, required: false });
-    expect(result.android.sources.android_sensor_availability).toMatchObject({ enabled: true, required: false });
-  });
+  it.each(['disabled', 'optional', 'required'] as const)(
+    'writes %s diagnostics without making the questionnaire reminders required',
+    (mode) => {
+      const sources = sourceDraftsWith({
+        android: { android_upload_diagnostics: { mode }, android_questionnaire: { mode: 'required' } },
+      });
+      const result = buildDataCollectionSetting(on(sources));
+      expect(result.android.sources.android_upload_diagnostics).toMatchObject({
+        enabled: mode !== 'disabled',
+        required: mode === 'required',
+      });
+      expect(result.android.sources.android_questionnaire).toMatchObject({ enabled: true, required: false });
+    },
+  );
 
   it('honors Required on a consent-gated source of either platform', () => {
     const result = buildDataCollectionSetting(
@@ -715,9 +721,9 @@ describe('sourceDraftsFromSetting()', () => {
 
   it('reads Required only where the source can be required', () => {
     const drafts = sourceDraftsFromSetting({
-      android: { sources: { android_sensor_availability: { enabled: true, required: true } } },
+      android: { sources: { android_questionnaire: { enabled: true, required: true } } },
     });
-    expect(drafts.android.android_sensor_availability.mode).toBe('optional');
+    expect(drafts.android.android_questionnaire.mode).toBe('optional');
   });
 
   it('round-trips both sections through the write path', () => {

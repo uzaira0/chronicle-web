@@ -94,7 +94,7 @@ function resolve(
 ): ResolvedSource[] {
   return OFFERED_SOURCES[platform].map((source) => {
     const draft = sourceDraft({ sources: drafts }, source);
-    const enabled = sourceEnabledInForm(source, draft);
+    const enabled = sourceEnabledInForm(draft);
     return { source, draft, stored: stored?.[source.value], enabled, required: enabled && draft.mode === 'required' };
   });
 }

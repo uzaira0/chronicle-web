@@ -48,27 +48,33 @@ function fullForm(): Required<StudyFormData> {
       ios_screen_state: { keepRunningWithLocation: false },
     },
   });
-  const mode = (alwaysOn: boolean, requiredAllowed: boolean, i: number) =>
-    alwaysOn || i % 2 === 0 ? (requiredAllowed && i % 3 === 0 ? 'required' : 'optional') : 'disabled';
+  const mode = (requiredAllowed: boolean, i: number) =>
+    i % 2 === 0 ? (requiredAllowed && i % 3 === 0 ? 'required' : 'optional') : 'disabled';
   OFFERED_ANDROID_SOURCES.forEach((source, i) => {
     const draft = sources.android[source.value];
-    draft.mode = mode(source.alwaysOn, source.requiredAllowed, i);
+    draft.mode = mode(source.requiredAllowed, i);
     if (draft.intervalSeconds !== undefined) draft.intervalSeconds = String(1000 + i);
     if (draft.sensorPolicy)
       draft.sensorPolicy = { rateHz: String(1 + i), dutyActive: String(10 + i), dutyPeriod: String(100 + i) };
   });
   OFFERED_IOS_SOURCES.forEach((source, i) => {
-    sources.ios[source.value].mode = mode(source.alwaysOn, source.requiredAllowed, i + 1);
+    sources.ios[source.value].mode = mode(source.requiredAllowed, i + 1);
   });
   return {
     appUsageFrequency: 'HOURLY',
     loadedAppUsageFrequency: 'DAILY',
+    collectionPreset: 'ORIGINAL_CHRONICLE',
+    originalChronicle: true,
+    loadedCollectionMode: { preset: 'EIGHT_TYPES', originalChronicle: false },
+    silentAfterHours: '48',
+    loadedSilentAfterHours: '24',
+    participantLimit: '250',
     contact: 'lead@example.org',
     dataRetentionDays: '400',
     description: 'Portable config fixture',
     features: ['CHRONICLE_DATA_COLLECTION', 'CHRONICLE_SURVEYS', 'TIME_USE_DIARY'],
     group: 'cohort-b',
-    loadedLimits: { dataRetentionDays: '90', studyDurationDays: '365' },
+    loadedLimits: { dataRetentionDays: '90', studyDurationDays: '365', participantLimit: '100' },
     loadedSources: { android: { android_some_future_source: { enabled: true } } },
     loadedParticipantPolicy: { version: 'server-copy' },
     loadedSettingLocks: [],
@@ -130,6 +136,14 @@ describe('study configuration file', () => {
     expect(parsed.study).not.toHaveProperty('loadedWithdrawalMode');
     expect(parsed.study).not.toHaveProperty('loadedTimeZone');
     expect(parsed.study).not.toHaveProperty('loadedTimeUseDiary');
+    expect(parsed.study).not.toHaveProperty('loadedCollectionMode');
+    expect(parsed.study).not.toHaveProperty('loadedSilentAfterHours');
+    expect(parsed.study).toMatchObject({
+      collectionPreset: 'ORIGINAL_CHRONICLE',
+      originalChronicle: true,
+      silentAfterHours: '48',
+      participantLimit: '250',
+    });
     expect((parsed.study as Record<string, unknown>).sources).toEqual(toPortableStudyConfig(form).sources);
 
     expect(parseStudyConfig(text)).toEqual(toPortableStudyConfig(form));
@@ -216,7 +230,7 @@ describe('study configuration file', () => {
     });
     const expected = OFFERED_ANDROID_SOURCES.map((source) => ({
       id: source.value,
-      mode: named[source.value] ?? (source.alwaysOn || source.defaultEnabled),
+      mode: named[source.value] ?? source.defaultEnabled,
       interval: cadenced(source) ? (intervals[source.value] ?? DEFAULT_COLLECTION_INTERVAL_SECONDS) : undefined,
       rate: source.sensorType ? (rates[source.value] ?? DEFAULT_SENSOR_RATE_HZ) : undefined,
     }));
@@ -256,14 +270,10 @@ describe('study configuration file', () => {
   it.each([
     [
       'Required on a source that cannot be required',
-      { android: { android_sensor_availability: { mode: 'required' } } },
-      'sources.android.android_sensor_availability',
+      { android: { android_questionnaire: { mode: 'required' } } },
+      'sources.android.android_questionnaire',
     ],
-    [
-      'the always-on source switched off',
-      { android: { android_upload_diagnostics: { mode: 'disabled' } } },
-      'sources.android.android_upload_diagnostics',
-    ],
+
     [
       'an option the source does not take',
       { ios: { ios_screen_time: { mode: 'optional', pedometerBinSeconds: '60' } } },

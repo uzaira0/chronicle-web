@@ -97,15 +97,9 @@ const ParticipantStatsSchema = z.object({
 const StudySensorAvailabilitySchema = z.object({
   availableSensors: z.array(z.string()),
   randomDeviceId: z.string(),
-  displayRotation: z.number().nullable(),
   interactionPointerCaptureCapability: z.enum(['PLATFORM_API_UNAVAILABLE', 'REQUIRES_INPUT_INTERCEPTION']).nullable(),
   participantId: z.string(),
   reportedAt: z.string().nullable(),
-  screenDensityDpi: z.number().nullable(),
-  screenHeightPixels: z.number().nullable(),
-  screenWidthPixels: z.number().nullable(),
-  screenXdpi: z.number().nullable(),
-  screenYdpi: z.number().nullable(),
 });
 
 const StudyDurationSchema = z.object({

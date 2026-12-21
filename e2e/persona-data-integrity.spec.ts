@@ -1,5 +1,5 @@
 import { chronicleTest as test, expect } from './fixtures/chronicle-test';
-import { fillRequiredParticipantPolicy, headerCreateStudyButton, setStudyFeature } from './fixtures/study-form';
+import { fillRequiredParticipantPolicy, openStudyForm, setStudyFeature } from './fixtures/study-form';
 
 // Persona 5: Data Integrity Auditor — reproducibility, fidelity, persistence.
 // What you see on screen must match what gets persisted; same input → same output.
@@ -112,13 +112,13 @@ test.describe('persona: data integrity auditor', () => {
           const title = `Audit-Fidelity-${Date.now()}`;
           const description = 'Comprehensive audit verification';
           const contact = 'fidelity@chronicle.test';
-          await headerCreateStudyButton(page).click();
+          await openStudyForm(page);
           const dialog = page.getByRole('dialog');
           await dialog.getByLabel(/study name/i).fill(title);
           await dialog.getByLabel(/description/i).fill(description);
           await dialog.getByLabel(/contact email/i).fill(contact);
           await fillRequiredParticipantPolicy(dialog, `integrity-${Date.now()}`);
-          await setStudyFeature(dialog, 'Data collection', true);
+          await setStudyFeature(dialog, 'Data Collection', true);
           await dialog.getByRole('button', { name: /^create study$/i }).click();
           await expect(dialog).toBeHidden({ timeout: 15_000 });
 

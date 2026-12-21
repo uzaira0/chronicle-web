@@ -17,10 +17,10 @@ afterEach(() => {
 test('Pause writes PAUSED, Resume writes ENROLLED, and initial enrollment is distinct', async () => {
   window.location.href = 'http://localhost/';
   for (const [status, label, expected] of [
-    [PARTICIPATION_STATUS.ENROLLED, 'Pause enrollment', PARTICIPATION_STATUS.PAUSED],
-    [PARTICIPATION_STATUS.PAUSED, 'Resume enrollment', PARTICIPATION_STATUS.ENROLLED],
-    [PARTICIPATION_STATUS.NOT_ENROLLED, 'Enroll participant', PARTICIPATION_STATUS.ENROLLED],
-    [PARTICIPATION_STATUS.ENROLLED, 'Mark not enrolled', PARTICIPATION_STATUS.NOT_ENROLLED],
+    [PARTICIPATION_STATUS.ENROLLED, 'Pause Enrollment', PARTICIPATION_STATUS.PAUSED],
+    [PARTICIPATION_STATUS.PAUSED, 'Resume Enrollment', PARTICIPATION_STATUS.ENROLLED],
+    [PARTICIPATION_STATUS.NOT_ENROLLED, 'Enroll Participant', PARTICIPATION_STATUS.ENROLLED],
+    [PARTICIPATION_STATUS.ENROLLED, 'Mark Not Enrolled', PARTICIPATION_STATUS.NOT_ENROLLED],
   ] as const) {
     const urls: string[] = [];
     const revisions: (string | null)[] = [];
@@ -84,9 +84,9 @@ test.each([
       </LanguageProvider>
     </Provider>,
   );
-  expect(screen.queryByRole('button', { name: 'Enroll participant' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Resume enrollment' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Mark not enrolled' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Enroll Participant' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Resume Enrollment' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark Not Enrolled' })).toBeNull();
   expect(requests).toBe(0);
   expect(screen.getByText('Enrollment cannot be changed after participant withdrawal or erasure.')).toBeTruthy();
 });
@@ -102,15 +102,16 @@ test.each(['UNKNOWN', 'NEW_STATE'])('shows %s without offering an enrollment cha
     </Provider>,
   );
   expect(screen.getByText('Unknown')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Enroll participant' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Mark not enrolled' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Enroll Participant' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark Not Enrolled' })).toBeNull();
   expect(screen.queryByText(/after participant withdrawal or erasure/)).toBeNull();
 });
 
 test.each([
-  ['PARTICIPANT_WITHDRAWN', true],
-  ['OTHER_CONFLICT', false],
-] as const)('a stale enrollment dialog handles 409 %s', async (code, withdrawn) => {
+  ['PARTICIPANT_WITHDRAWN', true, 'Enrollment cannot be changed'],
+  ['participant-limit-reached', false, 'The participant limit is reached.'],
+  ['OTHER_CONFLICT', false, 'Status conflict'],
+] as const)('a stale enrollment dialog handles 409 %s', async (code, withdrawn, message) => {
   globalThis.fetch = routeFetch({
     'PATCH /chronicle/api/web/study/s1/participant/p1/status': () =>
       Response.json({ code, message: 'Status conflict' }, { status: 409 }),
@@ -132,10 +133,10 @@ test.each([
       </LanguageProvider>
     </Provider>,
   );
-  const enroll = () => screen.queryByRole('button', { name: 'Enroll participant' });
-  fireEvent.click(screen.getByRole('button', { name: 'Enroll participant' }));
+  const enroll = () => screen.queryByRole('button', { name: 'Enroll Participant' });
+  fireEvent.click(screen.getByRole('button', { name: 'Enroll Participant' }));
   const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toContain(withdrawn ? 'Enrollment cannot be changed' : 'Status conflict');
+  expect(alert.textContent).toContain(message);
   expect(enroll() === null).toBe(withdrawn);
 });
 
@@ -155,7 +156,7 @@ test('completed collection explicitly asks before resuming capture', () => {
     </Provider>,
   );
   expect(screen.getByText('Resume collecting data on p1?')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Resume enrollment' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Resume Enrollment' })).toBeTruthy();
 });
 
 function describedBy(button: HTMLElement): string {
@@ -185,7 +186,7 @@ test.each([
     .filter((button) => !['Cancel', 'Close'].includes(button.textContent ?? ''));
   expect(actions.length).toBeGreaterThan(0);
   for (const action of actions) expect(describedBy(action).trim()).not.toBe('');
-  const markNotEnrolled = screen.queryByRole('button', { name: 'Mark not enrolled' });
+  const markNotEnrolled = screen.queryByRole('button', { name: 'Mark Not Enrolled' });
   if (participationStatus === PARTICIPATION_STATUS.NOT_ENROLLED) {
     expect(markNotEnrolled).toBeNull();
     return;
@@ -214,7 +215,7 @@ test('Pause keeps its confirmation text', () => {
       </LanguageProvider>
     </Provider>,
   );
-  expect(describedBy(screen.getByRole('button', { name: 'Pause enrollment' }))).toBe('Pause collecting data on p1?');
+  expect(describedBy(screen.getByRole('button', { name: 'Pause Enrollment' }))).toBe('Pause collecting data on p1?');
 });
 
 test('a pending status change cannot be dismissed, so its failure stays visible', async () => {
@@ -243,9 +244,9 @@ test('a pending status change cannot be dismissed, so its failure stays visible'
     );
     await act(() => jest.advanceTimersByTime(0));
     jest.useRealTimers();
-    fireEvent.click(screen.getByRole('button', { name: 'Pause enrollment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Enrollment' }));
     await waitFor(() =>
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pause enrollment' }).disabled).toBe(true),
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pause Enrollment' }).disabled).toBe(true),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });

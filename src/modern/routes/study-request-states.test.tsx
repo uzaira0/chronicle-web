@@ -27,6 +27,8 @@ function renderPage(page: ReactNode, responses: FetchRoutes) {
       json({ id: STUDY_ID, title: 'Current Study', modules: { CHRONICLE_DATA_COLLECTION: {} } }),
     [`GET ${STUDY_PATH}/participants`]: () => json([]),
     [`GET ${STUDY_PATH}/participants/android/diagnostics/quarantined`]: () => json({ entries: [], deviceCount: 0 }),
+    [`GET /chronicle/api/web/compliance/study/${STUDY_ID}/upload-refusals`]: () =>
+      json({ serverUpdateDevices: 0, refusedDevices: 0, refusedUploads: '0', entries: [] }),
     [`GET ${STUDY_PATH}/settings/type/DataCollection`]: () => json({ modules: {} }),
     [`GET ${STUDY_PATH}/settings/audit`]: () => json([]),
     [`GET ${STUDY_PATH}/settings/acknowledgments`]: () => json([]),
@@ -65,13 +67,13 @@ test.each([200, 503])('a new questionnaire deletion resets the previous mutation
     [`DELETE ${QUESTIONNAIRES_PATH}/q0`]: () => json({}, status),
   });
   await screen.findByText('First');
-  fireEvent.click(screen.getAllByRole('button', { name: 'Delete questionnaire' })[1] as HTMLButtonElement);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Delete Questionnaire' })[1] as HTMLButtonElement);
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
   if (status === 503) {
     await within(screen.getByRole('dialog')).findByText(/Failed to delete questionnaire/);
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Close', { selector: 'button' }));
   } else await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  fireEvent.click(screen.getAllByRole('button', { name: 'Delete questionnaire' })[0] as HTMLButtonElement);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Delete Questionnaire' })[0] as HTMLButtonElement);
   expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' })).toBeTruthy();
   expect(screen.getByRole('dialog').textContent).toContain('Second');
 });
@@ -106,7 +108,7 @@ test('sensor overview uses the current per-source sensor policy of each platform
 
 test.each([
   ['2027-03-03T00:00:00Z', formatDisplayDate('2027-03-03T00:00:00Z')],
-  [null, 'Open-ended'],
+  [null, 'Open-Ended'],
 ])(
   'the timeline shows the end the server enforces (%s), not the unenforced study endedAt',
   async (studyEnds, shown) => {
@@ -122,7 +124,7 @@ test.each([
 test('a failed limits refresh withdraws the cached Open-ended claim and offers a retry', async () => {
   let limits: () => Response = () => json({});
   const store = renderPage(<StudyDetailsPage />, { [`GET ${LIMITS_PATH}`]: () => limits() });
-  expect(await screen.findByText('Open-ended')).toBeTruthy();
+  expect(await screen.findByText('Open-Ended')).toBeTruthy();
   // Another tab set an end; this tab's focus refetch (study layout) then fails.
   const studyEnds = '2027-03-03T00:00:00Z';
   limits = () => json({}, 503);
@@ -133,9 +135,9 @@ test('a failed limits refresh withdraws the cached Open-ended claim and offers a
     await refetch;
     refetch.unsubscribe();
   });
-  await waitFor(() => expect(screen.queryByText('Open-ended')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Open-Ended')).toBeNull());
   limits = () => json({ studyEnds });
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
   expect(await screen.findByText(formatDisplayDate(studyEnds))).toBeTruthy();
 });
 
@@ -145,5 +147,5 @@ test('failed consent history shows retry instead of an absent-consent claim', as
   });
   expect(await screen.findByText(/Consent records could not be loaded/)).toBeTruthy();
   expect(screen.queryByText('No participant consent decisions recorded for this study.')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Try Again' })).toBeTruthy();
 });

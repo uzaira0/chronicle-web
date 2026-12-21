@@ -65,14 +65,14 @@ describe('participant forms ask before a reload drops entered answers', () => {
     serve(day);
     renderForm(<ParticipantSurveyForm date="2026-06-01" participantId="p1" studyId="s1" />);
     expect(leaveIsBlocked()).toBe(false);
-    fireEvent.click(await screen.findByLabelText('Child alone'));
+    fireEvent.click(await screen.findByLabelText('Study Participant'));
     expect(leaveIsBlocked()).toBe(true);
   });
 
   test('hourly app-usage survey', async () => {
     serve(day);
     renderForm(<ParticipantHourlySurveyForm date="2026-06-01" participantId="p1" studyId="s1" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Begin survey' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin Survey' }));
     expect(leaveIsBlocked()).toBe(false);
     fireEvent.click(screen.getByLabelText('YouTube'));
     expect(leaveIsBlocked()).toBe(true);

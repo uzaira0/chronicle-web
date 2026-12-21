@@ -637,9 +637,9 @@ describe('normalizeParticipantList() — exhaustive edge cases', () => {
     expect(result[0]?.participationStatus).toBe('ENROLLED');
   });
 
-  it('preserves participantNotes', () => {
+  it('keeps no participantNotes: dated study team notes have their own endpoint', () => {
     const result = normalizeParticipantList([{ participantId: 'p-1', participantNotes: 'Some notes' }]);
-    expect(result[0]?.participantNotes).toBe('Some notes');
+    expect(result[0]).not.toHaveProperty('participantNotes');
   });
 
   it('handles large list of participants', () => {

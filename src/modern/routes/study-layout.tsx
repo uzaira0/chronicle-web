@@ -1,13 +1,17 @@
 import { CircleAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { NavLink, useLocation, useParams } from 'react-router';
+import { matchPath, NavLink, useLocation, useParams } from 'react-router';
+import { ComplianceRiseBanner, StudyComplianceCountLink } from '@/components/compliance-count';
 import { DeletionStatusCard } from '@/components/deletion-status-card';
+import { DownloadParticipantDataModal } from '@/components/download-participant-data-modal';
 import { RouteOutlet } from '@/components/error-boundary';
 import { MissingStudyIdPanel } from '@/components/missing-study-id-panel';
 import { SectionHeader } from '@/components/section-header';
 import { RouteSkeleton, StatePanel } from '@/components/state-panel';
 import { type StudyFormData, StudyFormDialog } from '@/components/study-form-dialog';
 import { StudyNotices } from '@/components/study-notices';
+import { Button } from '@/components/ui/button';
+import { PARTICIPATION_STATUS } from '@/generated/chronicle-contracts';
 import { useTranslator } from '@/i18n';
 import { getErrorMessage, isRetryableHttpStatus } from '@/lib/errors';
 import {
@@ -17,7 +21,9 @@ import {
 } from '@/lib/participant-policy';
 import {
   buildAppUsageSurveySetting,
+  buildCollectionModeSetting,
   buildDataCollectionSetting,
+  buildSilenceFormSetting,
   buildStudyLimits,
   buildStudyUpdatePayload,
   buildTimeUseDiarySetting,
@@ -36,11 +42,16 @@ import {
 import { allStudyTabs } from '@/lib/study-tabs';
 import { cn } from '@/lib/utils';
 import { isSettingsConflict, StudySettingsConflictError } from '@/state/settings-revision';
+import { useAppDispatch } from '@/state/store';
 import {
   type StudyLifecycleStatus,
+  type StudyLimits,
+  studyOperationsApi,
   useGetStudyDeletionsQuery,
+  useGetStudyDevicesQuery,
   useGetStudyLifecycleStatusQuery,
   useGetStudyLimitsQuery,
+  useGetStudyParticipantsQuery,
   useGetStudySummaryQuery,
   useSetStudyLimitsMutation,
   useUpdateStudyMutation,
@@ -51,7 +62,141 @@ import {
   getAuthoritativeStudyLifecycleStatus,
   getStudyLifecycleActionVisibility,
   StudyLifecycleActions,
+  type StudyLifecycleActionsHandle,
 } from './study-layout/lifecycle-actions';
+
+// The server counts each participant with an enrolled device once, even while paused or after collection ends.
+function ParticipantLimitLine({ studyId, limit }: { studyId: string; limit: number }) {
+  const { t } = useTranslator();
+  const { currentData: participants, error: participantsError } = useGetStudyParticipantsQuery(studyId);
+  const { currentData: devices, error: devicesError } = useGetStudyDevicesQuery(studyId);
+  if (participantsError || devicesError)
+    return (
+      <p role="status" className="text-sm text-warning">
+        {t('study_details.participants_error_fallback')}
+      </p>
+    );
+  if (!participants || !devices) return null;
+  const enrolled = participants.filter(
+    ({ participantId, participationStatus: status }) =>
+      devices[participantId]?.length &&
+      (status === PARTICIPATION_STATUS.ENROLLED ||
+        status === PARTICIPATION_STATUS.PAUSED ||
+        status === PARTICIPATION_STATUS.COLLECTION_COMPLETED),
+  ).length;
+  return (
+    <>
+      <span className={cn('text-sm', enrolled >= limit ? 'font-medium text-warning' : 'text-muted-foreground')}>
+        {t('participants.enrolled_of_limit', { enrolled: String(enrolled), limit: String(limit) })}
+      </span>
+      {enrolled >= limit && (
+        <p
+          className="rounded-lg border border-warning/50 bg-warning-bg px-4 py-3 text-sm text-warning"
+          data-participant-limit-reached
+          role="status"
+        >
+          {t('participants.limit_reached')}
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * Under the study header: the compliance count linked to the Compliance page, the enrolled count against the limit,
+ * the banner when the compliance count rose, and the lifecycle and retention notices.
+ */
+function StudyPageStatus({
+  studyId,
+  limits,
+  notices,
+  onDelete,
+}: {
+  studyId: string;
+  limits: StudyLimits | undefined;
+  notices: Omit<Parameters<typeof StudyNotices>[0], 'onDownload' | 'onDelete'>;
+  onDelete: (() => void) | undefined;
+}) {
+  const onCompliancePage = !!matchPath('/studies/:studyId/compliance', useLocation().pathname);
+  const dispatch = useAppDispatch();
+  const [download, setDownload] = useState<RetentionSelection | null>(null);
+  async function openDownload() {
+    // Read every page once per click. Background refreshes must not change the selection underneath an open draft.
+    const pending = { state: 'loading' } as const;
+    setDownload(pending);
+    const { data, error } = await dispatch(
+      studyOperationsApi.endpoints.getStudyParticipants.initiate(studyId, { forceRefetch: true, subscribe: false }),
+    );
+    setDownload((current) => {
+      if (current !== pending) return current; // Cancelled or superseded while loading.
+      if (error || !data) return { state: 'failed', error };
+      return { state: 'ready', participantIds: data.map(({ participantId }) => participantId) };
+    });
+  }
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <StudyComplianceCountLink studyId={studyId} />
+        {limits?.participantLimit && <ParticipantLimitLine studyId={studyId} limit={limits.participantLimit} />}
+      </div>
+      <ComplianceRiseBanner studyId={studyId} onCompliancePage={onCompliancePage} />
+      <StudyNotices {...notices} onDownload={() => void openDownload()} onDelete={onDelete} />
+      {download && (
+        <RetentionDownload
+          studyId={studyId}
+          selection={download}
+          onRetry={() => void openDownload()}
+          onClose={() => setDownload(null)}
+        />
+      )}
+    </>
+  );
+}
+
+type RetentionSelection =
+  | { state: 'loading' }
+  | { state: 'failed'; error: unknown }
+  | { state: 'ready'; participantIds: string[] };
+
+function RetentionDownload({
+  studyId,
+  selection,
+  onRetry,
+  onClose,
+}: {
+  studyId: string;
+  selection: RetentionSelection;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslator();
+  const cancel = (
+    <Button variant="outline" onClick={onClose}>
+      {t('common.cancel')}
+    </Button>
+  );
+  if (selection.state === 'failed')
+    return (
+      <StatePanel
+        icon={<CircleAlert className="h-5 w-5" />}
+        title={t('participants.load_error_title')}
+        description={getErrorMessage(selection.error, t('participants.load_error_fallback'))}
+        actions={cancel}
+        onRetry={onRetry}
+        tone="destructive"
+      />
+    );
+  if (selection.state === 'loading' || !selection.participantIds.length)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="status">
+          {selection.state === 'loading' ? t('participants.loading_title') : t('participants.none_found')}
+        </p>
+        {cancel}
+      </div>
+    );
+  return <DownloadParticipantDataModal onClose={onClose} participantIds={selection.participantIds} studyId={studyId} />;
+}
 
 function useStudySave({ studyId, canEdit }: { studyId: string; canEdit: boolean }) {
   const { t } = useTranslator();
@@ -78,13 +223,18 @@ function useStudySave({ studyId, canEdit }: { studyId: string; canEdit: boolean 
 
     // The settings PATCHes run in order (see writeSettingsInOrder); every failed step is
     // named in the error so the user knows exactly what did not persist.
-    const writes = settingWrites({
-      AppUsageSurvey: buildAppUsageSurveySetting(form),
-      Withdrawal: buildWithdrawalSetting(form),
-      TimeUseDiary: buildTimeUseDiarySetting(form),
-      DataCollection: buildDataCollectionSetting(form),
-      ParticipantPolicy: participantPolicy,
-    });
+    const writes = settingWrites(
+      {
+        AppUsageSurvey: buildAppUsageSurveySetting(form),
+        Withdrawal: buildWithdrawalSetting(form),
+        TimeUseDiary: buildTimeUseDiarySetting(form),
+        DataCollection: buildDataCollectionSetting(form),
+        CollectionMode: buildCollectionModeSetting(form),
+        SilenceForm: buildSilenceFormSetting(form),
+        ParticipantPolicy: participantPolicy,
+      },
+      { collectionModeFirst: form.loadedCollectionMode?.originalChronicle === true && !form.originalChronicle },
+    );
 
     // Each write follows the revision loaded by the form, then the preceding successful write.
     const requireRevision = () => {
@@ -163,7 +313,7 @@ function useStudyLayoutQueries(studyId: string) {
     isSuccess: isLifecycleSuccess,
   } = useGetStudyLifecycleStatusQuery(studyId, studyRefresh);
 
-  const { data: limits } = useGetStudyLimitsQuery(studyId, {
+  const { currentData: limits } = useGetStudyLimitsQuery(studyId, {
     skip: !studyId,
     refetchOnFocus: true,
     refetchOnMountOrArgChange: true,
@@ -284,6 +434,7 @@ export function StudyLayout() {
   const canEdit = lifecycleActions.showEdit && !isError;
   const handleEditStudy = useStudySave({ studyId, canEdit });
   const modules = useMemo(() => (study?.modules ? Object.keys(study.modules) : []), [study?.modules]);
+  const lifecycleRef = useRef<StudyLifecycleActionsHandle>(null);
   if (!studyId) return <MissingStudyIdPanel section={t('study_layout.section')} />;
   if (isLoading) return <RouteSkeleton />;
   if (isError && status === 'SCHEDULED_FOR_DELETION')
@@ -299,6 +450,7 @@ export function StudyLayout() {
               <StudyFormDialog key={studyId} canEdit={canEdit} mode="edit" onSubmit={handleEditStudy} study={study} />
             )}
             <StudyLifecycleActions
+              ref={lifecycleRef}
               studyId={studyId}
               title={study?.title ?? ''}
               status={status}
@@ -313,13 +465,19 @@ export function StudyLayout() {
         title={study?.title || studyId}
       />
       {isError && failure}
-      <StudyNotices
-        isLifecycleFetching={isLifecycleFetching}
-        status={status}
-        studyDataExpires={limits?.studyDataExpires ?? undefined}
-        clockOriginMs={study?.clockOriginMs}
-        actionError={actionError}
-        createFailedSteps={createFailedSteps}
+      <StudyPageStatus
+        key={studyId}
+        studyId={studyId}
+        limits={limits}
+        notices={{
+          isLifecycleFetching,
+          status,
+          studyDataExpires: limits?.studyDataExpires ?? undefined,
+          clockOriginMs: study?.clockOriginMs,
+          actionError,
+          createFailedSteps,
+        }}
+        onDelete={lifecycleActions.showDelete ? () => lifecycleRef.current?.openDelete() : undefined}
       />
       <StudyNavigation modules={modules} />
       <RouteOutlet />

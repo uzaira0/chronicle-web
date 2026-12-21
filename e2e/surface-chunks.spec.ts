@@ -6,9 +6,9 @@ import { expect, test } from './fixtures/browser-test';
 import { seedStudyRoutes } from './fixtures/study-api';
 
 const surfaces = [
-  { path: '/enroll', input: 'routes/public-enrollment-page.tsx', heading: 'Review your study invitation' },
-  { path: '/reviewer', input: 'routes/reviewer-enrollment-page.tsx', heading: 'Reviewer enrollment' },
-  { path: '/', input: 'app/router.tsx', heading: 'Operations overview' },
+  { path: '/enroll', input: 'routes/public-enrollment-page.tsx', heading: 'Review Your Study Invitation' },
+  { path: '/reviewer', input: 'routes/reviewer-enrollment-page.tsx', heading: 'Reviewer Enrollment' },
+  { path: '/', input: 'app/router.tsx', heading: 'Operations Overview' },
 ];
 
 for (const surface of surfaces) {

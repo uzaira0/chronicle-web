@@ -1,5 +1,5 @@
 import { chronicleTest as test, expect } from './fixtures/chronicle-test';
-import { headerCreateStudyButton } from './fixtures/study-form';
+import { finishStudyWizard, headerCreateStudyButton } from './fixtures/study-form';
 
 // Persona 4: Accessibility — keyboard, screen-reader, low-vision.
 // WCAG 2.1 AA via axe-core, plus DOM semantics inspection. Driven through the DSL
@@ -54,7 +54,8 @@ test.describe('persona: accessibility', () => {
             'Studies page must expose the create-study dialog before input-label checks run',
           ).toBeVisible({ timeout: 5_000 });
           await createButton.click();
-          await page.waitForTimeout(500);
+          await finishStudyWizard(page);
+          await page.getByLabel('Study Name').waitFor();
           const inputs = page.locator('input:not([type=hidden]):visible, textarea:visible, select:visible');
           const count = await inputs.count();
           expect(

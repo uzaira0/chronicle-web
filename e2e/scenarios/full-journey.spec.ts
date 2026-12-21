@@ -19,7 +19,7 @@ test.describe('Full Journey', () => {
             });
           });
 
-          const bytes = await study.exportCsv('AndroidUsageEvents', [participant.participantId]);
+          const bytes = await study.exportCsv('AndroidAppUsage', [participant.participantId]);
           ExportAssertions.assertCsvHasRows(bytes, 25);
         });
       });

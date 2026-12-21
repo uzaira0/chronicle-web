@@ -76,10 +76,12 @@ export class ParticipantScope {
         osVersion: spec.osVersion,
         sdkVersion: '33',
         product: spec.model,
+        sharedDevice: false,
         randomDeviceId: spec.randomDeviceId,
       },
       {
         ...headers,
+        'X-Chronicle-App-Build': 'android/106',
         [MOBILE_HEADERS.manifestDigest]: preview.manifestDigest,
         [MOBILE_HEADERS.enrollmentAttemptId]: crypto.randomUUID(),
         [MOBILE_HEADERS.proposedApiKey]: proposedApiKey,
