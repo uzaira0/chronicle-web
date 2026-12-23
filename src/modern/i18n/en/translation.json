@@ -385,6 +385,7 @@
     "title": "Chronicle for Android",
     "requires": "For ARM phones running Android 8.0 or later. You’ll need your study invitation to enroll.",
     "download": "Download APK",
+    "chrome_warning": "Chrome may warn that chronicle.apk could be harmful. Check that the website address matches the link your study team sent you. If you’re unsure, cancel the download and contact the team.",
     "file": "Version {{version}} · {{size}} MB",
     "unavailable": "Direct download is unavailable on this server. Contact your study team for help.",
     "scan": "Scan with Your Android Phone",

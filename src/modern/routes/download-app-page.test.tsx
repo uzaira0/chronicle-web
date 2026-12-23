@@ -1,6 +1,7 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import { render, screen } from '@testing-library/react';
 import { ModernApp } from '@/app/modern-app';
+import { LanguageProvider } from '@/i18n';
 
 const originalFetch = globalThis.fetch;
 const originalUrl = window.location.href;
@@ -17,6 +18,8 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   window.location.href = originalUrl;
   Reflect.deleteProperty(window, '__CHRONICLE_RUNTIME_CONFIG__');
+  // Code outside React reads the last provider's language, even after unmount.
+  render(<LanguageProvider initialSearch="?lang=en">{null}</LanguageProvider>).unmount();
 });
 
 test('public Android download uses only a fixed same-origin path and the public QR address', async () => {
@@ -25,6 +28,7 @@ test('public Android download uses only a fixed same-origin path and the public 
   globalThis.fetch = mock(() => Promise.resolve(new Response(null, { headers }))) as unknown as typeof fetch;
   render(<ModernApp />);
   const download = await screen.findByRole('link', { name: 'Download APK' });
+  expect(screen.getByText(/Chrome may warn.*chronicle\.apk.*study team/)).toBeDefined();
   expect(download.getAttribute('href')).toBe(apk);
   expect(globalThis.fetch).toHaveBeenCalledWith(
     apk,
@@ -67,7 +71,17 @@ test.each([
   render(<ModernApp />);
   await screen.findByText(/Direct download is unavailable.*Contact your study team/);
   expect(screen.queryByRole('link', { name: 'Download APK' })).toBeNull();
+  expect(screen.queryByText(/Chrome may warn/)).toBeNull();
   expect(screen.getByRole('link', { name: 'Google Play (Enrolled Testers Only)' }).getAttribute('href')).toBe(
     'https://play.google.com/store/apps/details?id=com.bcm.chronicle',
   );
+});
+
+test('the Spanish download page explains the Chrome warning before the download link', async () => {
+  window.location.href = 'https://public.example.org/download-app?lang=es';
+  globalThis.fetch = mock(() => Promise.resolve(new Response(null, { headers }))) as unknown as typeof fetch;
+  render(<ModernApp />);
+  const download = await screen.findByRole('link', { name: 'Descargar APK' });
+  const warning = screen.getByText(/Chrome.*chronicle\.apk.*equipo del estudio/);
+  expect(warning.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

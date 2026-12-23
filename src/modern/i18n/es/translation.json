@@ -389,6 +389,7 @@
     "title": "Chronicle para Android",
     "requires": "Para teléfonos ARM con Android 8.0 o posterior. Necesitará la invitación del estudio para registrarse.",
     "download": "Descargar APK",
+    "chrome_warning": "Chrome puede advertirle que el archivo chronicle.apk podría ser dañino. Verifique que la dirección del sitio coincida con el enlace que le envió el equipo del estudio. Si tiene dudas, cancele la descarga y consulte al equipo.",
     "file": "Versión {{version}} · {{size}} MB",
     "unavailable": "La descarga directa no está disponible en este servidor. Contacte al equipo del estudio para obtener ayuda.",
     "scan": "Escanee el código con su teléfono Android",

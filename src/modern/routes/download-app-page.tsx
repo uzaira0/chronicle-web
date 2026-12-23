@@ -87,6 +87,7 @@ export function DownloadAppPage() {
             <div aria-live="polite" className="space-y-3">
               {file ? (
                 <>
+                  <p className="text-sm leading-6">{t('download_app.chrome_warning')}</p>
                   <Button asChild size="lg">
                     <a href={APK} download="chronicle.apk" rel="noreferrer">
                       <Download className="size-5" />
