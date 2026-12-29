@@ -109,7 +109,7 @@ describe('DownloadParticipantDataModal export coverage', () => {
       const explanation = screen.getByText(change).textContent;
       expect(explanation).toMatch(gap);
       expect(explanation).toMatch(
-        lang === 'en' ? /hourly Screen Time.*Do not sum/i : /Tiempo en pantalla.*por hora.*No sume/i,
+        lang === 'en' ? /hourly Screen Time.*Do not sum/i : /descarga por hora de «Tiempo en pantalla».*No sume/i,
       );
       expect(explanation).toMatch(/(?:blank|en blanco).*first_seen.*missing.*stale.*correction/);
       expect(explanation).toMatch(

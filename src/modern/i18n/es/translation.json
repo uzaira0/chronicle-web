@@ -238,8 +238,8 @@
     "already_answered": "Ya respondido",
     "answered_no_one": "No se seleccionó a nadie",
     "answered_title": "Este día está respondido",
-    "answered_description": "Gracias. Cada aplicación usada este día tiene una respuesta.",
-    "nothing_to_review_confirm": "Ninguna aplicación se usó el tiempo suficiente este día como para preguntar por ella. Seleccione Confirmar para marcar el día como respondido.",
+    "answered_description": "Gracias. Ha respondido por todas las aplicaciones que figuran hasta ahora.",
+    "nothing_to_review_confirm": "Por ahora no hay aplicaciones para revisar. Podrían aparecer más. Seleccione Confirmar para marcar este día como respondido.",
     "confirm_empty_day": "Confirmar",
     "no_days_yet_title": "Todavía no hay un día para responder",
     "no_days_yet_description": "Un día se puede responder una vez que ha terminado. Vuelva después de la medianoche.",
@@ -1251,7 +1251,7 @@
       "StudyTeamNotes": "Cada nota que el equipo del estudio escribió sobre un participante, con su fecha y su autor.",
       "ServerAvailability": "Cuándo este servidor estuvo caído o rechazó envíos.",
       "IosScreenTime": "Los totales por hora más recientes de cada aplicación, sitio web, categoría y de todo el teléfono.",
-      "IosScreenTime15Min": "Para obtener los totales, descargue «Tiempo en pantalla» por hora. No sume los cambios de cada intervalo de 15 minutos. Se desconoce el uso exacto por intervalo. El cambio observado queda en blanco si el estado es first_seen, missing, stale o correction. Esto puede ocurrir si un elemento aparece por primera vez a mitad de la hora o si la hora de actualización de Apple falta o es demasiado antigua. Para evitar contar dos veces el mismo uso en las filas de aplicaciones, sitios web, categorías y dispositivos, elija un solo valor de row_kind."
+      "IosScreenTime15Min": "Para obtener los totales, use la descarga por hora de «Tiempo en pantalla». No sume los cambios de cada intervalo de 15 minutos. Se desconoce el uso exacto por intervalo. El cambio observado queda en blanco si el estado es first_seen, missing, stale o correction. Esto puede ocurrir si un elemento aparece por primera vez a mitad de la hora o si la hora de actualización de Apple falta o es demasiado antigua. Para evitar contar dos veces el mismo uso en las filas de aplicaciones, sitios web, categorías y dispositivos, elija un solo valor de row_kind."
     }
   },
   "qr_modal": {

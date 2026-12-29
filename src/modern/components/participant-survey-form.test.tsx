@@ -326,6 +326,20 @@ test('Spanish hourly survey shows missing Screen Time and enables empty confirma
   );
 });
 
+test.each(['en', 'es'] as const)('empty and answered days refer only to the current listing (%s)', async (lang) => {
+  const texts = lang === 'es' ? spanish.app_usage_survey : english.app_usage_survey;
+  let day = survey([]);
+  await withSurvey({ lang, read: () => day }, async (_writes, _reads, _store, reload) => {
+    expect(await screen.findByText(texts.nothing_to_review_confirm)).toBeTruthy();
+    day = survey([], 'ANSWERED');
+    reload();
+    expect(await screen.findByText(texts.answered_description)).toBeTruthy();
+    day = survey([chrome], 'NEW_APPS');
+    reload();
+    expect(await screen.findByText('Chrome')).toBeTruthy();
+  });
+});
+
 // A day with nothing to review is confirmed and stored, so it stops being an unanswered day.
 test.each([false, true])('a day with no apps is confirmed with an empty answer (hourly=%s)', async (hourly) => {
   await withSurvey({ hourly, read: () => survey([]) }, async (writes) => {
