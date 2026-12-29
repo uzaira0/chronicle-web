@@ -9,6 +9,7 @@ import {
   APP_USAGE_FREQUENCIES,
   type AppUsageFrequency,
   type CollectionPreset,
+  IOS_COLLECTION_SOURCE,
 } from '@/generated/chronicle-contracts';
 import { joinList, platformName, sourceBuilds, sourceDisplayName, translateCatalog, useTranslator } from '@/i18n';
 import { COLLECTION_NUMBER_BOUNDS } from '@/lib/collection-numbers';
@@ -679,11 +680,42 @@ type AppUsageSurveyChoice = {
   appUsageFrequencyLocked?: boolean;
 };
 
-/**
- * The server asks the App Usage Survey only for shared devices, i.e. while Android User Identification is on
- * (ParticipantCollectionGate.surveyEnrollment), so its Daily/Hourly choice lives in that source and shows only while
- * the source is on. Upstream chose the version in the study settings (AppUsageFreqTypes, DAILY by default).
- */
+/** Shared by the wizard and the Screen Time row. This choice never changes the Android source. */
+export function IosSurveyField({
+  checked,
+  disabled = false,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (enabled: boolean) => void;
+}) {
+  const { t } = useTranslator();
+  const id = useId();
+  return (
+    <div className="space-y-1.5 border-t border-border/40 pt-3">
+      <label className="flex items-center gap-2 text-sm" htmlFor={id}>
+        <input
+          aria-describedby={`${id}-hint`}
+          checked={checked}
+          className="h-4 w-4 shrink-0"
+          disabled={disabled}
+          id={id}
+          name="ios-app-usage-survey"
+          onChange={(event) => onChange(event.target.checked)}
+          type="checkbox"
+        />
+        {t('study_form.ios_app_usage_survey')}
+      </label>
+      <p className="text-xs leading-5 text-muted-foreground" id={`${id}-hint`}>
+        {t('study_form.ios_app_usage_survey_hint')}
+      </p>
+      {disabled && <p className="text-xs font-medium text-muted-foreground">{t('study_form.locked_at_enrollment')}</p>}
+    </div>
+  );
+}
+
+/** One frequency for the entire study, even when both platforms offer the survey. */
 function AppUsageFrequencyField({
   appUsageFrequency,
   onAppUsageFrequencyChange,
@@ -747,10 +779,12 @@ function IosSourceRow({
   source,
   draft,
   onChange,
+  children,
 }: {
   source: IosSourceDescriptor;
   draft: IosSourceDraft;
   onChange: (draft: IosSourceDraft) => void;
+  children?: ReactNode;
 }) {
   return (
     <SourceRow source={source} draft={draft} onChange={(next) => onChange(next)}>
@@ -758,6 +792,7 @@ function IosSourceRow({
         const Control = IOS_OPTION_CONTROLS[option];
         return <Control key={option} source={source} draft={draft} onChange={onChange} />;
       })}
+      {children}
     </SourceRow>
   );
 }
@@ -828,6 +863,8 @@ function PlatformSection<D extends CollectionSourceDescriptor>({
 }
 
 type StudyCollectionFieldsProps = AppUsageSurveyChoice & {
+  iosAppUsageSurvey: boolean;
+  onIosAppUsageSurveyChange: (enabled: boolean) => void;
   sources: SourceDrafts;
   onChange: SourceDraftChange;
   originalChronicle: boolean;
@@ -845,6 +882,8 @@ export function StudyCollectionFields({
   appUsageFrequency,
   onAppUsageFrequencyChange,
   appUsageFrequencyLocked,
+  iosAppUsageSurvey,
+  onIosAppUsageSurveyChange,
   ...mode
 }: StudyCollectionFieldsProps) {
   const survey = {
@@ -852,6 +891,7 @@ export function StudyCollectionFields({
     onAppUsageFrequencyChange,
     appUsageFrequencyLocked: appUsageFrequencyLocked === true,
   };
+  const androidSurvey = sourceEnabledInForm(sources.android[ANDROID_COLLECTION_SOURCE.USER_IDENTIFICATION]);
   const { t } = useTranslator();
   const [pending, setPending] = useState<PendingLowering | null>(null);
   const modeChanges = useMemo<ModeChanges>(
@@ -898,7 +938,18 @@ export function StudyCollectionFields({
               source={source}
               draft={sources.ios[source.value]}
               onChange={(draft) => onChange({ platform: 'ios', source: source.value, draft })}
-            />
+            >
+              {source.value === IOS_COLLECTION_SOURCE.SCREEN_TIME && (
+                <>
+                  <IosSurveyField
+                    checked={iosAppUsageSurvey}
+                    disabled={survey.appUsageFrequencyLocked}
+                    onChange={onIosAppUsageSurveyChange}
+                  />
+                  {iosAppUsageSurvey && !androidSurvey && <AppUsageFrequencyField {...survey} />}
+                </>
+              )}
+            </IosSourceRow>
           )}
         />
       </ModeChangeContext.Provider>

@@ -60,6 +60,7 @@ type StudyConfigFile = {
 export type PortableStudyConfig = Omit<
   StudyFormData,
   | 'loadedAppUsageFrequency'
+  | 'loadedIosAppUsageSurvey'
   | 'loadedLimits'
   | 'loadedSources'
   | 'loadedSettingLocks'
@@ -87,6 +88,7 @@ const STRING_FIELDS = [
 type CoveredField =
   | (typeof STRING_FIELDS)[number]
   | 'appUsageFrequency'
+  | 'iosAppUsageSurvey'
   | 'timeZone'
   | 'sources'
   | 'features'
@@ -109,6 +111,7 @@ const OFFERED_FEATURES = new Set<string>(STUDY_FEATURES.map(({ value }) => value
 export function toPortableStudyConfig(form: StudyFormData): PortableStudyConfig {
   const portable = { ...form, participantPolicy: participantPolicyToForm(form.participantPolicy) };
   delete portable.loadedAppUsageFrequency;
+  delete portable.loadedIosAppUsageSurvey;
   delete portable.loadedLimits;
   delete portable.loadedSources;
   delete portable.loadedParticipantPolicy;
@@ -264,6 +267,11 @@ export function parseStudyConfig(text: string): PortableStudyConfig {
   config.appUsageFrequency = optionalField(study, 'appUsageFrequency', (value): value is AppUsageFrequency =>
     APP_USAGE_FREQUENCIES.some((frequency) => frequency === value),
   );
+  config.iosAppUsageSurvey = optionalField(
+    study,
+    'iosAppUsageSurvey',
+    (value): value is boolean => typeof value === 'boolean',
+  );
   config.timeZone = optionalField(study, 'timeZone', isString);
   config.collectionPreset = optionalField(study, 'collectionPreset', (value): value is CollectionPreset =>
     COLLECTION_PRESETS.some((preset) => preset === value),
@@ -331,6 +339,8 @@ export function applyStudyConfig(current: StudyFormData, imported: PortableStudy
   return {
     ...current,
     ...imported,
+    // AppUsageSurvey is locked as a whole, including the iPhone opt-in.
+    ...(studyFieldLocked(current, 'appUsageFrequency') && { iosAppUsageSurvey: current.iosAppUsageSurvey ?? false }),
     features: [...imported.features, ...current.features.filter((feature) => !OFFERED_FEATURES.has(feature))],
     ...Object.fromEntries(
       Object.values(ENROLLMENT_LOCKED_SETTING_FIELDS)

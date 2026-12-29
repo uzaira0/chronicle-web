@@ -211,6 +211,9 @@
     "title": "App Usage Survey",
     "loading_title": "Loading the survey…",
     "loading_description": "Fetching the apps used on this day.",
+    "screen_time_partial": "Waiting for Screen Time",
+    "screen_time_hours": "Screen Time covers {{complete}} of {{expected}} hours.",
+    "screen_time_wait": "Check again later. More apps may appear as the remaining hours come in.",
     "unavailable_title": "Survey Unavailable",
     "unavailable_description": "Your app usage could not be loaded. Check the link, or contact the study team.",
     "awaiting_confirmation": "Your submitted answers are waiting for confirmation. Retrying sends the same answers.",
@@ -1081,6 +1084,8 @@
     "app_usage_frequency_DAILY": "Daily",
     "app_usage_frequency_HOURLY": "Hourly",
     "app_usage_frequency_hint": "Daily asks once per app who used it that day. Hourly asks, step by step, which apps and hours were the Study Participant’s.",
+    "ios_app_usage_survey": "App Usage Survey on iPhone",
+    "ios_app_usage_survey_hint": "Only participants who share their iPhone and consent to Screen Time can take this survey. The study uses one frequency for both iPhone and Android.",
     "pending_enrollment": "Enrollment is pending. Wait for the device to finish, or cancel below.",
     "mode_required": "Required",
     "mode_required_hint": "Participant must accept this source to enroll.",
@@ -1240,7 +1245,9 @@
       "DeviceSharing": "Shared or Non-Shared for each participant, from their answer to whether anyone else uses the phone. Shared when any answer in the period said so.",
       "ParticipantHistory": "Pauses, data types turned on or off, changes to the shared-phone answer, a different phone model and silence form answers, each with its time.",
       "StudyTeamNotes": "Each note the study team wrote about a participant, with its date and author.",
-      "ServerAvailability": "When this server was down or refusing uploads."
+      "ServerAvailability": "When this server was down or refusing uploads.",
+      "IosScreenTime": "The latest hourly totals for each app, website, category and the whole phone.",
+      "IosScreenTime15Min": "For totals, use the hourly Screen Time download. Do not sum 15-minute changes. Exact use per interval is unknown. The observed change is blank for first_seen, missing, stale or correction. This can happen when an item first appears mid-hour or Apple’s update time is missing or too old. App, website, category and device rows can overlap. Choose one row_kind to avoid counting the same use twice."
     }
   },
   "qr_modal": {
@@ -1536,7 +1543,8 @@
       "devicesharing": "Device Sharing Status",
       "participanthistory": "Participant History",
       "studyteamnotes": "Study Team Notes",
-      "serveravailability": "Server Availability"
+      "serveravailability": "Server Availability",
+      "iosscreentime15min": "15-Minute Screen Time"
     },
     "diagnostic_family": {
       "usage_lifecycle": "App and Device Usage",
@@ -1838,7 +1846,7 @@
     "tud_hint": "A diary of the participant’s day, opened from a reminder on the phone or a link from your team.",
     "surveys_hint": "Questionnaires your team writes in Chronicle.",
     "app_usage_survey": "App Usage Survey",
-    "app_usage_survey_hint": "Part of Shared Device Use in both setups: it asks who used each app. Choose how often it asks.",
+    "app_usage_survey_hint": "On shared devices, ask who used each app for the whole day or by hour. Both setups include this survey on Android.",
     "reminders_note": "Reminders are notifications from the Chronicle app. Your team can also give participants the questionnaire link.",
     "instructions_title": "Participants Need Your Instructions",
     "instructions_body": "At enrollment, participants say whether anyone else uses their phone. Explain how to choose “Study Participant” or “Someone Else” when the phone asks who is using it now. The daily survey offers four answers per app. Tell participants when and how to complete each questionnaire.",

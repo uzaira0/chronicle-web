@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { useState } from 'react';
+import { incompleteScreenTime, screenTimeHours } from '@/components/app-usage-survey';
 import { Button } from '@/components/ui/button';
 import type { AppUsageDayState } from '@/generated/chronicle-contracts';
 import { useTranslator } from '@/i18n';
@@ -56,7 +57,7 @@ export function AppUsageDayPicker({
 }) {
   const { t, effectiveCode } = useTranslator();
   const [month, setMonth] = useState(() => monthOf(selected));
-  const states = new Map(days.map((day) => [day.date, day.state]));
+  const listed = new Map(days.map((day) => [day.date, day]));
   const first = days[0]?.date;
   const last = days.at(-1)?.date;
   const stateLabel = (state: AppUsageDayState) => t(`app_usage_survey.day_state.${state.toLowerCase()}`);
@@ -93,15 +94,18 @@ export function AppUsageDayPicker({
       </div>
       <div className="grid grid-cols-7 gap-1">
         {grid.days.map((day, index) => {
-          const state = states.get(day);
+          const entry = listed.get(day);
+          const state = entry?.state;
+          const coverage = entry?.screenTimeCoverage;
+          const hours = incompleteScreenTime(coverage) ? screenTimeHours(coverage, t) : undefined;
           const date = formatDisplayDate(day, effectiveCode);
-          const label = state ? `${date}: ${stateLabel(state)}` : date;
+          const label = state ? `${date}: ${stateLabel(state)}${hours ? ` · ${hours}` : ''}` : date;
           return (
             <button
               aria-label={label}
               aria-pressed={day === selected}
               className={cn(
-                'h-10 rounded-md border text-sm enabled:hover:underline disabled:cursor-not-allowed disabled:border-transparent disabled:opacity-40',
+                'relative h-10 rounded-md border text-sm enabled:hover:underline disabled:cursor-not-allowed disabled:border-transparent disabled:opacity-40',
                 state && STATE_STYLE[state],
                 day === selected && 'ring-2 ring-ring ring-offset-1',
                 index === 0 && FIRST_COLUMN[grid.firstColumn],
@@ -113,11 +117,18 @@ export function AppUsageDayPicker({
               type="button"
             >
               {Number(day.slice(8))}
+              {hours && <Clock aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5" />}
             </button>
           );
         })}
       </div>
       <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+        {grid.days.some((day) => incompleteScreenTime(listed.get(day)?.screenTimeCoverage)) && (
+          <li className="flex items-center gap-1">
+            <Clock aria-hidden="true" className="h-3 w-3" />
+            {t('app_usage_survey.screen_time_partial')}
+          </li>
+        )}
         {(['UNANSWERED', 'NEW_APPS', 'ANSWERED'] as const).map((state) => (
           <li className="flex items-center gap-1" key={state}>
             <span aria-hidden="true" className={cn('inline-block h-3 w-3 rounded-sm border', STATE_STYLE[state])} />

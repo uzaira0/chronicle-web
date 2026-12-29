@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { PARTICIPANT_DATA_TYPES } from '@/generated/chronicle-contracts';
+import { PARTICIPANT_DATA_TYPES, type ParticipantDataType } from '@/generated/chronicle-contracts';
+import { LanguageProvider } from '@/i18n';
 import english from '@/i18n/en/translation.json';
 import { PARTICIPANT_DATA_TYPE_OPTIONS } from '@/lib/participant-data-types';
 
 const downloadCalls: unknown[] = [];
 let downloadFailure: unknown;
 let availabilityLoading = false;
+let dataTypes: readonly ParticipantDataType[] = PARTICIPANT_DATA_TYPES;
 const LOADED_STUDY = { currentData: { id: 's1', settings: { TimeUseDiary: { timeZone: 'America/Santiago' } } } };
 let studySummary: { currentData?: unknown; isError?: boolean; error?: unknown } = LOADED_STUDY;
 let studyRefetches = 0;
@@ -16,7 +18,7 @@ await mock.module('@/state/study-operations-api', () => ({
   ...studyOperationsApiModule,
   useGetStudySummaryQuery: () => ({ ...studySummary, refetch: () => void studyRefetches++ }),
   useGetStudyExportAvailabilityQuery: () => ({
-    currentData: availabilityLoading ? undefined : { dataTypes: PARTICIPANT_DATA_TYPES, timeUseDiary: true },
+    currentData: availabilityLoading ? undefined : { dataTypes, timeUseDiary: true },
     isFetching: availabilityLoading,
   }),
   useDownloadParticipantDataMutation: () => [
@@ -49,10 +51,12 @@ function pickRange() {
 }
 
 afterEach(() => {
+  render(<LanguageProvider initialSearch="?lang=en" />);
   cleanup();
   downloadCalls.length = 0;
   downloadFailure = undefined;
   availabilityLoading = false;
+  dataTypes = PARTICIPANT_DATA_TYPES;
   studySummary = LOADED_STUDY;
   studyRefetches = 0;
 });
@@ -75,6 +79,48 @@ describe('DownloadParticipantDataModal export coverage', () => {
     fireEvent.click(exportButton('other', 'Study Dates'));
     expect(screen.getByText(english.download_modal.contents.StudyDates)).toBeTruthy();
   });
+
+  test('hourly availability alone does not offer the 15-minute download', () => {
+    dataTypes = ['IosScreenTime'];
+    render(<DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />);
+    expect(exportButton('ios', 'Screen Time')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '15-Minute Screen Time' })).toBeNull();
+  });
+
+  test.each([
+    ['en', 'Screen Time', '15-Minute Screen Time', /observed change/i, /unknown/i, /hourly totals/i],
+    [
+      'es',
+      'Tiempo en pantalla',
+      'Tiempo en pantalla (15 min)',
+      /cambio observado/i,
+      /se desconoce/i,
+      /totales por hora/i,
+    ],
+  ] as const)(
+    'distinguishes observed changes from hourly Screen Time in %s',
+    (lang, hourly, slots, change, gap, totals) => {
+      render(
+        <LanguageProvider initialSearch={`?lang=${lang}`}>
+          <DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />
+        </LanguageProvider>,
+      );
+      fireEvent.click(exportButton('ios', slots));
+      const explanation = screen.getByText(change).textContent;
+      expect(explanation).toMatch(gap);
+      expect(explanation).toMatch(
+        lang === 'en' ? /hourly Screen Time.*Do not sum/i : /Tiempo en pantalla.*por hora.*No sume/i,
+      );
+      expect(explanation).toMatch(/(?:blank|en blanco).*first_seen.*missing.*stale.*correction/);
+      expect(explanation).toMatch(
+        lang === 'en' ? /blank.*Apple.*missing.*too old/ : /en blanco.*Apple.*falta.*antigua/,
+      );
+      expect(explanation).toMatch(lang === 'en' ? /overlap.*one row_kind/ : /mismo uso.*un solo valor de row_kind/);
+      fireEvent.click(exportButton('ios', hourly));
+      expect(screen.queryByText(change)).toBeNull();
+      expect(screen.getByText(totals)).toBeTruthy();
+    },
+  );
 
   test('describes what a file holds only while that file is selected', () => {
     render(<DownloadParticipantDataModal onClose={() => {}} participantIds={['p1']} studyId="s1" />);
@@ -259,6 +305,9 @@ describe('DownloadParticipantDataModal export coverage', () => {
       ['android', 'Battery', 'AndroidBattery'],
       ['ios', 'Battery', 'IosBattery'],
       ['ios', 'Pedometer', 'IosPedometer'],
+      ['ios', 'Screen Time', 'IosScreenTime'],
+      ['ios', '15-Minute Screen Time', 'IosScreenTime15Min'],
+      ['other', 'App Usage Survey', 'AppUsageSurvey'],
     ] as const) {
       act(() => exportButton(group, name).click());
       expect(exportButton(group, name).getAttribute('aria-pressed')).toBe('true');

@@ -101,6 +101,7 @@ export function ParticipantSurveyForm(props: AppUsageSurveyProps) {
   if (!day || isError || submitState === REQUEST_STATES.SUCCESS) {
     return (
       <AppUsageSurveyFeedback
+        coverage={day?.screenTimeCoverage}
         dir={dir}
         isError={isError}
         isLoading={isLoading || !day}
@@ -135,7 +136,7 @@ export function ParticipantSurveyForm(props: AppUsageSurveyProps) {
           </CardTitle>
           <LanguageSwitcher />
         </div>
-        <AppUsageSurveyDate date={props.date} />
+        <AppUsageSurveyDate date={props.date} coverage={day.screenTimeCoverage} />
         <CardDescription>{t.t('app_usage_survey.daily_instructions')}</CardDescription>
       </CardHeader>
       <CardContent spacing={6}>

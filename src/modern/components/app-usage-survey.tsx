@@ -1,4 +1,4 @@
-import { CheckCircle2, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, Clock, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import { ParticipantInstrumentState } from '@/components/participant-instrument-state';
 import { Button } from '@/components/ui/button';
@@ -52,6 +52,29 @@ export function AppUsageSubmissionAlert({ error }: { error: unknown }) {
 /** An app with at least one block still to answer. */
 export function isUnanswered(app: AppUsageDayApp): boolean {
   return app.blocks.some((block) => block.users == null);
+}
+
+type Coverage = AppUsageDaySurvey['screenTimeCoverage'];
+
+/** Omitted for Android. The server counts hours in the study zone, including short and long days. */
+export function incompleteScreenTime(coverage: Coverage): coverage is NonNullable<Coverage> {
+  return !!coverage && (coverage.expectedHours === 0 || coverage.completeHours !== coverage.expectedHours);
+}
+
+export function screenTimeHours(coverage: NonNullable<Coverage>, t: Translator['t']) {
+  return t('app_usage_survey.screen_time_hours', {
+    complete: String(coverage.completeHours),
+    expected: String(coverage.expectedHours),
+  });
+}
+
+function ScreenTimeNotice({ coverage }: { coverage: Coverage }) {
+  const { t } = useTranslator();
+  return incompleteScreenTime(coverage) ? (
+    <CardDescription>
+      {screenTimeHours(coverage, t)} {t('app_usage_survey.screen_time_wait')}
+    </CardDescription>
+  ) : null;
 }
 
 /** One submission: the first submitted answers, the day they answered, and the Idempotency-Key minted for them. */
@@ -127,12 +150,14 @@ export function AppUsageStatusCard({
 }
 
 export function AppUsageSurveyFeedback({
+  coverage,
   isLoading,
   isError,
   dir,
   error,
   onRetry,
 }: {
+  coverage?: Coverage;
   isLoading: boolean;
   isError: boolean;
   dir: 'ltr' | 'rtl';
@@ -156,17 +181,22 @@ export function AppUsageSurveyFeedback({
       dir={dir}
       icon={CheckCircle2}
       title={t('app_usage_survey.thank_you_title')}
-    />
+    >
+      <ScreenTimeNotice coverage={coverage} />
+    </AppUsageStatusCard>
   );
 }
 
-export function AppUsageSurveyDate({ date }: { date: string }) {
+export function AppUsageSurveyDate({ date, coverage }: { date: string; coverage?: Coverage }) {
   // Same locale as the day picker above it, so the page never mixes two languages.
   const { effectiveCode } = useTranslator();
   return (
-    <p className="text-base font-semibold">
-      <time dateTime={date}>{formatDisplayDate(date, effectiveCode)}</time>
-    </p>
+    <>
+      <p className="text-base font-semibold">
+        <time dateTime={date}>{formatDisplayDate(date, effectiveCode)}</time>
+      </p>
+      <ScreenTimeNotice coverage={coverage} />
+    </>
   );
 }
 
@@ -212,6 +242,19 @@ export function AppUsageDayDone({
   label: (user: string) => string;
 }) {
   const { t } = useTranslator();
+  // The listed apps may all have answers while other hours have yet to arrive.
+  if (incompleteScreenTime(day.screenTimeCoverage))
+    return (
+      <AppUsageStatusCard
+        description={`${screenTimeHours(day.screenTimeCoverage, t)} ${t('app_usage_survey.screen_time_wait')}`}
+        dir={dir}
+        icon={Clock}
+        title={t('app_usage_survey.screen_time_partial')}
+      >
+        {failure}
+        <AnsweredApps apps={day.apps} label={label} />
+      </AppUsageStatusCard>
+    );
   if (day.apps.length === 0 && day.state !== 'ANSWERED')
     return (
       <AppUsageStatusCard

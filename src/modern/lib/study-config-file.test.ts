@@ -63,6 +63,8 @@ function fullForm(): Required<StudyFormData> {
   return {
     appUsageFrequency: 'HOURLY',
     loadedAppUsageFrequency: 'DAILY',
+    iosAppUsageSurvey: true,
+    loadedIosAppUsageSurvey: false,
     collectionPreset: 'ORIGINAL_CHRONICLE',
     originalChronicle: true,
     loadedCollectionMode: { preset: 'EIGHT_TYPES', originalChronicle: false },
@@ -131,6 +133,7 @@ describe('study configuration file', () => {
     expect(parsed.version).toBe(STUDY_CONFIG_VERSION);
     expect(parsed.exportedAt).toBe('2026-09-17T12:00:00.000Z');
     expect(parsed.study).not.toHaveProperty('loadedLimits');
+    expect(parsed.study).not.toHaveProperty('loadedIosAppUsageSurvey');
     expect(parsed.study).not.toHaveProperty('loadedSources');
     expect(parsed.study).not.toHaveProperty('loadedParticipantPolicy');
     expect(parsed.study).not.toHaveProperty('loadedWithdrawalMode');
@@ -147,6 +150,13 @@ describe('study configuration file', () => {
     expect((parsed.study as Record<string, unknown>).sources).toEqual(toPortableStudyConfig(form).sources);
 
     expect(parseStudyConfig(text)).toEqual(toPortableStudyConfig(form));
+  });
+
+  it('rejects a text value for the iPhone survey opt-in and preserves the choice on a legacy import', () => {
+    const legacy = parseStudyConfig(JSON.stringify({ ...ENVELOPE, study: MINIMAL_STUDY }));
+    expect(applyStudyConfig(fullForm(), legacy).iosAppUsageSurvey).toBe(true);
+    const invalid = { ...ENVELOPE, study: { ...MINIMAL_STUDY, iosAppUsageSurvey: 'false' } };
+    expect(() => parseStudyConfig(JSON.stringify(invalid))).toThrow(/iosAppUsageSurvey/);
   });
 
   it('requires the per-platform sources map', () => {
@@ -416,9 +426,11 @@ it('preserves every generated enrollment-locked setting on import', () => {
   const imported = toPortableStudyConfig({
     ...current,
     withdrawalMode: 'ERASE',
+    iosAppUsageSurvey: false,
     participantPolicy: EMPTY_PARTICIPANT_POLICY_FORM,
   });
   const applied = applyStudyConfig(current, imported);
+  expect(applied.iosAppUsageSurvey).toBe(true);
   for (const field of Object.values(ENROLLMENT_LOCKED_SETTING_FIELDS)) expect(applied[field]).toEqual(current[field]);
 });
 

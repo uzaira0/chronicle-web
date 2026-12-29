@@ -30,6 +30,8 @@ export type CollectionModeForm = { preset: CollectionPreset; originalChronicle: 
 
 export type StudyFormData = {
   appUsageFrequency?: AppUsageFrequency;
+  iosAppUsageSurvey?: boolean;
+  loadedIosAppUsageSurvey?: boolean | undefined;
   /** The preset the study started from (the creation wizard's choice); fixed at first enrollment with the switch. */
   collectionPreset?: CollectionPreset;
   /** Original Chronicle: collect exactly as previous Chronicle, every data type Chronicle added since then off. */

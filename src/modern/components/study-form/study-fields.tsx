@@ -484,6 +484,8 @@ export function StudyFormEditor({ form, setForm, mode, showValidationErrors, con
       {form.features.includes('CHRONICLE_DATA_COLLECTION') && (
         <StudyCollectionFields
           appUsageFrequency={form.appUsageFrequency ?? 'DAILY'}
+          iosAppUsageSurvey={form.iosAppUsageSurvey === true}
+          onIosAppUsageSurveyChange={(enabled) => fields.update('iosAppUsageSurvey', enabled)}
           onAppUsageFrequencyChange={(frequency) => fields.update('appUsageFrequency', frequency)}
           appUsageFrequencyLocked={studyFieldLocked(form, 'appUsageFrequency')}
           onChange={fields.setSource}

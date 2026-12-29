@@ -520,8 +520,7 @@ describe('StudyFormDialog participant policy', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  // The App Usage Survey exists only for shared Android devices (the server asks it only when Android User
-  // Identification is on), so its Daily/Hourly choice sits in that source and shows only while the source is on.
+  // With the iPhone survey off, the Android source alone controls the frequency selector.
   test('researcher chooses app usage survey frequency once the survey is on', async () => {
     render(<StudyFormDialog mode="create" onSubmit={mock(() => Promise.resolve())} />);
     fireEvent.click(screen.getByRole('button', { name: 'Create New Study' }));
@@ -1141,6 +1140,7 @@ test('enrollment locks disable the generated policy controls', async () => {
   };
   setSharedDevices(document.body, 'optional');
   Object.assign(controls, { AppUsageSurvey: screen.getByLabelText('App Usage Survey Frequency') });
+  expect(screen.getByLabelText<HTMLInputElement>('App Usage Survey on iPhone').disabled).toBe(true);
   for (const setting of Object.keys(ENROLLMENT_LOCKED_SETTING_FIELDS)) {
     const control = controls[setting as keyof typeof controls] as HTMLInputElement;
     expect(control.disabled || control.closest('fieldset[disabled]') !== null).toBe(true);

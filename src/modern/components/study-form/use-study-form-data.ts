@@ -39,8 +39,11 @@ function initialWithdrawalAndDiarySettings(study?: StudySummary) {
     study?.settings?.TimeUseDiary?.timeZone ??
     (study?.id ? DEFAULT_STUDY_TIME_ZONE : Intl.DateTimeFormat().resolvedOptions().timeZone);
   const appUsageFrequency = study?.settings?.AppUsageSurvey?.appUsageFrequency ?? 'DAILY';
+  const iosAppUsageSurvey = study?.settings?.AppUsageSurvey?.iosEnabled === true;
   return {
     appUsageFrequency,
+    iosAppUsageSurvey,
+    loadedIosAppUsageSurvey: study?.id ? iosAppUsageSurvey : undefined,
     loadedAppUsageFrequency: study?.id ? appUsageFrequency : undefined,
     withdrawalMode,
     loadedWithdrawalMode: study?.id ? withdrawalMode : undefined,

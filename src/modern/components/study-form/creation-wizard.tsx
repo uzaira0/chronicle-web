@@ -13,6 +13,7 @@ import {
 import { applyCollectionPreset } from '@/lib/study-form-helpers';
 import type { StudyFormData } from '@/lib/study-form-model';
 import { cn } from '@/lib/utils';
+import { IosSurveyField } from './collection-fields';
 
 /** The questionnaires the wizard asks about besides the App Usage Survey, which is part of Shared Device Use. */
 const QUESTIONNAIRE_FEATURES = [
@@ -139,6 +140,10 @@ function QuestionnaireStep({
             </Button>
           ))}
         </div>
+        <IosSurveyField
+          checked={form.iosAppUsageSurvey === true}
+          onChange={(iosAppUsageSurvey) => setForm((previous) => ({ ...previous, iosAppUsageSurvey }))}
+        />
       </fieldset>
       <FieldHint>{t('wizard.reminders_note')}</FieldHint>
       <section

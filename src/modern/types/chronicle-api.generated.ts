@@ -3016,6 +3016,8 @@ export interface components {
             "@class": "com.openlattice.chronicle.study.AppUsageSurveySetting";
             /** @default DAILY */
             appUsageFrequency: components["schemas"]["AppUsageFrequency"];
+            /** @description Offer the same survey for eligible shared iPhones with Screen Time consent. Disabled when omitted. */
+            iosEnabled?: boolean;
         };
         /** @description The CollectionMode study setting - the preset the study started from and the Original Chronicle switch, which turns off every data type Chronicle added since previous Chronicle (Chronicle Diagnostics included). Changeable until the first participant enrolls, then fixed. */
         CollectionModeSetting: {
@@ -4767,10 +4769,18 @@ export interface components {
             today: string;
             days: components["schemas"]["AppUsageSurveyDay"][];
         };
+        /** @description Study-zone hours eligible for review and those with a complete Screen Time observation. */
+        ScreenTimeCoverage: {
+            /** Format: int32 */
+            expectedHours: number;
+            /** Format: int32 */
+            completeHours: number;
+        };
         AppUsageSurveyDay: {
             /** Format: date */
             date: string;
             state: components["schemas"]["AppUsageDayState"];
+            screenTimeCoverage?: components["schemas"]["ScreenTimeCoverage"] | null;
         };
         AppUsageDaySurvey: {
             /** Format: date */
@@ -4778,6 +4788,7 @@ export interface components {
             timeZone: string;
             state: components["schemas"]["AppUsageDayState"];
             apps: components["schemas"]["AppUsageDayApp"][];
+            screenTimeCoverage?: components["schemas"]["ScreenTimeCoverage"] | null;
         };
         AppUsageDayApp: {
             appPackageName: string;
@@ -5353,10 +5364,10 @@ export interface components {
             msg: string;
         };
         /**
-         * @description One download per data type (ontology ParticipantDataType). AndroidAppUsage holds App Usage rows only; System Events, In-App Sections, Shared Device Use and Notifications each have their own download. AndroidCombinedUsage (or AndroidOriginalChronicleUsage under the Original Chronicle switch) is the one combined Android usage file the server puts together for the preprocessing app. StudyDates, EnrolledDevices, DeviceSharing, ParticipantHistory, StudyTeamNotes and ServerAvailability come from the server's own records. AndroidSensor returns Android sensor samples in the selected range, optionally filtered by sensorTypes.
+         * @description One download per data type (ontology ParticipantDataType). AndroidAppUsage holds App Usage rows only; System Events, In-App Sections, Shared Device Use and Notifications each have their own download. AndroidCombinedUsage (or AndroidOriginalChronicleUsage under the Original Chronicle switch) is the one combined Android usage file the server puts together for the preprocessing app. StudyDates, EnrolledDevices, DeviceSharing, ParticipantHistory, StudyTeamNotes and ServerAvailability come from the server's own records. AndroidSensor returns Android sensor samples in the selected range, optionally filtered by sensorTypes. IosScreenTime returns hourly readings. IosScreenTime15Min reports observed changes in the totals between readings near 15-minute boundaries. Exact usage in the interval is unknown. Missing or stale readings and corrections leave the change blank.
          * @enum {string}
          */
-        ParticipantDataType: "AndroidAppUsage" | "AndroidSystemEvents" | "AndroidInAppSections" | "AndroidSharedDeviceUse" | "AndroidNotifications" | "AndroidCombinedUsage" | "AndroidOriginalChronicleUsage" | "AndroidChronicleDiagnostics" | "AndroidSensorAvailability" | "AndroidBattery" | "AndroidSensor" | "AndroidAccessibilityInteraction" | "AndroidAudioActivity" | "AndroidAudioContent" | "AndroidNotificationActivity" | "AndroidSleepSegments" | "AndroidActivityRecognition" | "AndroidHealthConnect" | "AndroidConnectionStatus" | "AndroidAppNetworkUsage" | "AndroidSettingsHistory" | "IosScreenTime" | "IosScreenState" | "IosMotionActivity" | "IosPedometer" | "IosBattery" | "IosNetworkPath" | "IosSoundClassification" | "IosSharedDeviceUse" | "IosChronicleDiagnostics" | "AppUsageSurvey" | "StudyDates" | "EnrolledDevices" | "DeviceSharing" | "ParticipantHistory" | "StudyTeamNotes" | "ServerAvailability";
+        ParticipantDataType: "AndroidAppUsage" | "AndroidSystemEvents" | "AndroidInAppSections" | "AndroidSharedDeviceUse" | "AndroidNotifications" | "AndroidCombinedUsage" | "AndroidOriginalChronicleUsage" | "AndroidChronicleDiagnostics" | "AndroidSensorAvailability" | "AndroidBattery" | "AndroidSensor" | "AndroidAccessibilityInteraction" | "AndroidAudioActivity" | "AndroidAudioContent" | "AndroidNotificationActivity" | "AndroidSleepSegments" | "AndroidActivityRecognition" | "AndroidHealthConnect" | "AndroidConnectionStatus" | "AndroidAppNetworkUsage" | "AndroidSettingsHistory" | "IosScreenTime" | "IosScreenState" | "IosMotionActivity" | "IosPedometer" | "IosBattery" | "IosNetworkPath" | "IosSoundClassification" | "IosSharedDeviceUse" | "IosChronicleDiagnostics" | "AppUsageSurvey" | "StudyDates" | "EnrolledDevices" | "DeviceSharing" | "ParticipantHistory" | "StudyTeamNotes" | "ServerAvailability" | "IosScreenTime15Min";
         Question: {
             /** @description Application length bounds (x-minLengthUtf16/x-maxLengthUtf16) count UTF-16 code units; standard minLength/maxLength count Unicode code points. */
             title: string;

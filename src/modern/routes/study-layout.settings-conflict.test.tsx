@@ -73,6 +73,7 @@ function createStudyServer() {
     sessionExpired: false,
     features: { CHRONICLE_DATA_COLLECTION: {} } as Record<string, unknown>,
     storedCollection: undefined as Record<string, unknown> | undefined,
+    survey: undefined as { appUsageFrequency: string; iosEnabled: boolean } | undefined,
     revision: 1,
     readRevision: undefined as number | undefined,
     afterWrite: null as (() => Promise<void>) | null,
@@ -175,7 +176,10 @@ function installStudyFetch(server: StudyServer, sessionPayload: ReturnType<typeo
     [`PUT /chronicle/api/web/limits/study/${STUDY_ID}`]: (request) => putStudyLimits(server, request),
     [`GET ${studyPath}/settings/type/DataCollection`]: () => settingsResponse(defaultCollectionSetting()),
     [`GET ${studyPath}/settings`]: () =>
-      settingsResponse({ ParticipantPolicy: { ...POLICY, version: `policy-v${revision()}` } }),
+      settingsResponse({
+        AppUsageSurvey: server.survey,
+        ParticipantPolicy: { ...POLICY, version: `policy-v${revision()}` },
+      }),
     [`GET ${studyPath}`]: () =>
       json(
         {
@@ -477,9 +481,39 @@ test('editing survey frequency saves its setting separately from details', async
   fireEvent.change(within(dialog).getByLabelText('App Usage Survey Frequency'), { target: { value: 'HOURLY' } });
   save();
   await waitFor(() => expect(server.detailsPatches).toHaveLength(1));
-  expect(server.patches.find(({ settingType }) => settingType === 'AppUsageSurvey')?.body.appUsageFrequency).toBe(
-    'HOURLY',
-  );
+  expect(server.patches.find(({ settingType }) => settingType === 'AppUsageSurvey')?.body).toMatchObject({
+    appUsageFrequency: 'HOURLY',
+    iosEnabled: false,
+  });
+});
+
+test.each(['toggle', 'frequency', 'unrelated'])('editing %s with the iPhone survey enabled', async (edit) => {
+  const { server } = renderStudyWithServer(false, (setup) => {
+    setup.survey = { appUsageFrequency: 'HOURLY', iosEnabled: true };
+    setup.storedCollection = {
+      android: { sources: { android_user_identification: { enabled: false } } },
+      ios: { sources: { ios_screen_time: { enabled: true } } },
+    };
+  });
+  const { dialog, save } = await openEditDialog();
+  const optIn = within(dialog).getByLabelText<HTMLInputElement>('App Usage Survey on iPhone');
+  expect(optIn.checked).toBe(true);
+  const frequency = within(dialog).getByLabelText<HTMLSelectElement>('App Usage Survey Frequency');
+  expect(frequency.value).toBe('HOURLY');
+  expect(frequency.closest('[data-collection-source]')?.getAttribute('data-collection-source')).toBe('ios_screen_time');
+  if (edit === 'toggle') fireEvent.click(optIn);
+  if (edit === 'frequency') fireEvent.change(frequency, { target: { value: 'DAILY' } });
+  if (edit === 'unrelated')
+    fireEvent.change(within(dialog).getByLabelText(/^Study Name/), { target: { value: 'Edited' } });
+  save();
+  await waitFor(() => expect(server.detailsPatches).toHaveLength(1));
+  const patch = server.patches.find(({ settingType }) => settingType === 'AppUsageSurvey');
+  if (edit === 'unrelated') expect(patch).toBeUndefined();
+  else
+    expect(patch?.body).toMatchObject({
+      appUsageFrequency: edit === 'frequency' ? 'DAILY' : 'HOURLY',
+      iosEnabled: edit !== 'toggle',
+    });
 });
 
 test('details uses the revision returned by the last settings patch', async () => {

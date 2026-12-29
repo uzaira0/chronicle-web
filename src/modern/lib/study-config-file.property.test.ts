@@ -36,6 +36,7 @@ const parsedSchema = z
     participantPolicy: z.record(z.string(), z.string()),
     timeZone: z.string().optional(),
     appUsageFrequency: z.enum(APP_USAGE_FREQUENCIES).optional(),
+    iosAppUsageSurvey: z.boolean().optional(),
     withdrawalMode: z.enum([WITHDRAWAL_MODE.KEEP_PRIOR_DATA, WITHDRAWAL_MODE.ERASE]).optional(),
   })
   .strict();
@@ -74,7 +75,14 @@ describe('study config mutated corpus', () => {
     for (const text of corpus) parseOrRefuse(text);
     fc.assert(
       fc.property(
-        fc.constantFrom(...Object.keys(study), 'participantPolicy', 'timeZone', 'withdrawalMode', 'appUsageFrequency'),
+        fc.constantFrom(
+          ...Object.keys(study),
+          'participantPolicy',
+          'timeZone',
+          'withdrawalMode',
+          'appUsageFrequency',
+          'iosAppUsageSurvey',
+        ),
         fc.oneof(fc.jsonValue(), fc.constant('\0'), fc.constant('\ud800'), fc.constant(-1e300), fc.constant(1e300)),
         (field, value) => parseOrRefuse(JSON.stringify({ ...valid, study: { ...study, [field]: value } })),
       ),

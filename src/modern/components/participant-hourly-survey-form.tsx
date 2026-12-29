@@ -188,6 +188,7 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
   if (!day || isError || submitState === REQUEST_STATES.SUCCESS) {
     return (
       <AppUsageSurveyFeedback
+        coverage={day?.screenTimeCoverage}
         dir={dir}
         isError={isError}
         isLoading={isLoading || !day}
@@ -222,7 +223,7 @@ export function ParticipantHourlySurveyForm(props: AppUsageSurveyProps) {
           </CardTitle>
           <LanguageSwitcher />
         </div>
-        <AppUsageSurveyDate date={props.date} />
+        <AppUsageSurveyDate date={props.date} coverage={day.screenTimeCoverage} />
         {stepNumber > 0 && (
           <p className="text-sm font-semibold text-muted-foreground">
             {t.t('app_usage_survey.step_title', { step: String(stepNumber) })}

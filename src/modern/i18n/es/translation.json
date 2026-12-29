@@ -215,6 +215,9 @@
     "title": "Encuesta de uso de las aplicaciones",
     "loading_title": "Cargando la encuesta…",
     "loading_description": "Obteniendo las aplicaciones utilizadas durante este día.",
+    "screen_time_partial": "En espera de los datos de Tiempo en pantalla",
+    "screen_time_hours": "Tiempo en pantalla abarca {{complete}} de {{expected}} horas.",
+    "screen_time_wait": "Vuelva a consultar más tarde. Es posible que aparezcan más aplicaciones cuando lleguen los datos de las horas restantes.",
     "unavailable_title": "Encuesta no disponible",
     "unavailable_description": "No fue posible cargar su uso de aplicaciones. Revise el enlace o contacte al equipo del estudio.",
     "awaiting_confirmation": "Sus respuestas enviadas están esperando confirmación. Al reintentar se envían las mismas respuestas.",
@@ -1085,6 +1088,8 @@
     "app_usage_frequency_DAILY": "Diaria",
     "app_usage_frequency_HOURLY": "Por hora",
     "app_usage_frequency_hint": "Diaria pregunta una vez por aplicación quién la usó ese día. Por hora pregunta, paso a paso, qué aplicaciones y horas corresponden al participante del estudio.",
+    "ios_app_usage_survey": "Encuesta de uso de las aplicaciones en iPhone",
+    "ios_app_usage_survey_hint": "Solo pueden responder esta encuesta los participantes que comparten su iPhone y dan su consentimiento para recopilar datos de Tiempo en pantalla. El estudio usa la misma frecuencia en iPhone y Android.",
     "pending_enrollment": "El registro está pendiente. Espere a que el dispositivo termine, o cancélelo a continuación.",
     "mode_required": "Obligatorio",
     "mode_required_hint": "El participante debe aceptar esta fuente de datos para registrarse en el estudio.",
@@ -1244,7 +1249,9 @@
       "DeviceSharing": "Compartido o No compartido para cada participante, según su respuesta a si otra persona usa el teléfono. Compartido cuando alguna respuesta del período lo indicó.",
       "ParticipantHistory": "Pausas, tipos de datos activados o desactivados, cambios en la respuesta sobre el teléfono compartido, un modelo de teléfono distinto y respuestas al formulario de inactividad, cada uno con su hora.",
       "StudyTeamNotes": "Cada nota que el equipo del estudio escribió sobre un participante, con su fecha y su autor.",
-      "ServerAvailability": "Cuándo este servidor estuvo caído o rechazó envíos."
+      "ServerAvailability": "Cuándo este servidor estuvo caído o rechazó envíos.",
+      "IosScreenTime": "Los totales por hora más recientes de cada aplicación, sitio web, categoría y de todo el teléfono.",
+      "IosScreenTime15Min": "Para obtener los totales, descargue «Tiempo en pantalla» por hora. No sume los cambios de cada intervalo de 15 minutos. Se desconoce el uso exacto por intervalo. El cambio observado queda en blanco si el estado es first_seen, missing, stale o correction. Esto puede ocurrir si un elemento aparece por primera vez a mitad de la hora o si la hora de actualización de Apple falta o es demasiado antigua. Para evitar contar dos veces el mismo uso en las filas de aplicaciones, sitios web, categorías y dispositivos, elija un solo valor de row_kind."
     }
   },
   "qr_modal": {
@@ -1540,7 +1547,8 @@
       "devicesharing": "Estado de dispositivo compartido",
       "participanthistory": "Historial del participante",
       "studyteamnotes": "Notas del equipo del estudio",
-      "serveravailability": "Disponibilidad del servidor"
+      "serveravailability": "Disponibilidad del servidor",
+      "iosscreentime15min": "Tiempo en pantalla (15 min)"
     },
     "diagnostic_family": {
       "usage_lifecycle": "Uso de aplicaciones y del dispositivo",
@@ -1842,7 +1850,7 @@
     "tud_hint": "Un diario del día del participante, que se abre desde un recordatorio en el teléfono o con un enlace de su equipo.",
     "surveys_hint": "Encuestas que su equipo escribe en Chronicle.",
     "app_usage_survey": "Encuesta de uso de las aplicaciones",
-    "app_usage_survey_hint": "Forma parte de Uso compartido del dispositivo en ambas configuraciones: pregunta quién usó cada aplicación. Elija con qué frecuencia pregunta.",
+    "app_usage_survey_hint": "En dispositivos compartidos, pregunte quién usó cada aplicación durante el día o por hora. Ambas configuraciones incluyen esta encuesta en Android.",
     "reminders_note": "Los recordatorios son notificaciones de la aplicación Chronicle. Su equipo también puede entregar a los participantes el enlace de la encuesta.",
     "instructions_title": "Los participantes necesitan sus instrucciones",
     "instructions_body": "Al registrarse, los participantes indican si otra persona usa su teléfono. Explíqueles cómo elegir entre «Participante del estudio» y «Otra persona» cuando el teléfono pregunte quién lo está usando en ese momento. La encuesta diaria ofrece cuatro respuestas por aplicación. Indíqueles cuándo y cómo completar cada encuesta.",

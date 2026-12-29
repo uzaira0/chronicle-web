@@ -41,6 +41,8 @@ export const DOWNLOAD_CONTENTS = {
   AndroidAppUsage: 'download_modal.contents.AndroidAppUsage',
   AndroidCombinedUsage: 'download_modal.contents.AndroidCombinedUsage',
   AndroidOriginalChronicleUsage: 'download_modal.contents.AndroidOriginalChronicleUsage',
+  IosScreenTime: 'download_modal.contents.IosScreenTime',
+  IosScreenTime15Min: 'download_modal.contents.IosScreenTime15Min',
   StudyDates: 'download_modal.contents.StudyDates',
   EnrolledDevices: 'download_modal.contents.EnrolledDevices',
   DeviceSharing: 'download_modal.contents.DeviceSharing',

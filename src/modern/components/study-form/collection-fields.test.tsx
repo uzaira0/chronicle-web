@@ -22,9 +22,12 @@ const SECTIONS = { android: OFFERED_ANDROID_SOURCES, ios: OFFERED_IOS_SOURCES } 
 function Harness({ initial, onState }: { initial: SourceDrafts; onState?: (sources: SourceDrafts) => void }) {
   const [sources, setSources] = useState(initial);
   const [appUsageFrequency, setAppUsageFrequency] = useState<AppUsageFrequency>('DAILY');
+  const [iosAppUsageSurvey, setIosAppUsageSurvey] = useState(false);
   return (
     <StudyCollectionFields
       appUsageFrequency={appUsageFrequency}
+      iosAppUsageSurvey={iosAppUsageSurvey}
+      onIosAppUsageSurveyChange={setIosAppUsageSurvey}
       onAppUsageFrequencyChange={setAppUsageFrequency}
       originalChronicle={false}
       collectionPreset="EIGHT_TYPES"
@@ -61,6 +64,24 @@ function row(container: HTMLElement, source: CollectionSourceDescriptor): HTMLEl
 }
 
 describe('StudyCollectionFields', () => {
+  test('iPhone opt-in needs Screen Time and has no effect on the Android source', () => {
+    const initial = sourceDraftsWith({ ios: { ios_screen_time: { mode: 'disabled' } } });
+    const { container } = render(<Harness initial={initial} />);
+    const android = section(container, 'android');
+    const selected = android.querySelector('input[name="source-mode-android_user_identification"]:checked');
+    expect(screen.queryByLabelText('App Usage Survey on iPhone')).toBeNull();
+    const screenTime = container.querySelector<HTMLInputElement>(
+      'input[name="source-mode-ios_screen_time"][value="optional"]',
+    );
+    if (!screenTime) throw new Error('no optional Screen Time mode');
+    fireEvent.click(screenTime);
+    const optIn = within(section(container, 'ios')).getByLabelText<HTMLInputElement>('App Usage Survey on iPhone');
+    expect(optIn.checked).toBe(false);
+    fireEvent.click(optIn);
+    expect(optIn.checked).toBe(true);
+    expect(android.querySelector('input[name="source-mode-android_user_identification"]:checked')).toBe(selected);
+    expect(screen.getAllByLabelText('App Usage Survey Frequency')).toHaveLength(1);
+  });
   test('renders one separately headed section per platform', () => {
     const { container } = render(<Harness initial={sourceDraftsFromSetting()} />);
     const sections = [...container.querySelectorAll('section[data-collection-platform]')];

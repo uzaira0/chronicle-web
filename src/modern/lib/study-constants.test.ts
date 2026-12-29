@@ -129,6 +129,7 @@ describe('offered collection sources, per platform', () => {
       'ParticipantHistory',
       'StudyTeamNotes',
       'ServerAvailability',
+      'IosScreenTime15Min',
     ];
     expect([...exportTypes, ...serverMade].sort()).toEqual([...PARTICIPANT_DATA_TYPES].sort());
     const androidTypes = new Set(OFFERED_ANDROID_SOURCES.map((source) => source.exportType));

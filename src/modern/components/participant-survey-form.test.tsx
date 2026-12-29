@@ -95,7 +95,10 @@ async function withSurvey(
       Response.json({ appUsageFrequency: options.hourly ? 'HOURLY' : 'DAILY' }),
     'GET /chronicle/v3/survey/s1/participant/p1/app-usage/days': () =>
       Response.json({
-        days: [DAY, OTHER_DAY].map((date) => ({ date, state: options.read(date).state })),
+        days: [DAY, OTHER_DAY].map((date) => {
+          const { state, screenTimeCoverage } = options.read(date);
+          return { date, state, screenTimeCoverage };
+        }),
         timeZone: 'America/Santiago',
         today: '2026-06-03',
       }),
@@ -249,6 +252,78 @@ test('answered apps are read-only and only the new apps are asked', async () => 
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).toEqual([answer(chrome, ['Study Participant'])]);
   });
+});
+
+const partial = { completeHours: 18, expectedHours: 23 };
+
+test.each([false, true])(
+  'incomplete Screen Time cannot be confirmed empty, even after answering all visible apps (hourly=%s)',
+  async (hourly) => {
+    let day = survey([]);
+    await withSurvey(
+      { hourly, page: true, read: () => ({ ...day, screenTimeCoverage: partial }) },
+      async (writes, _reads, _store, reload) => {
+        expect(await screen.findByRole('heading', { name: 'Waiting for Screen Time' })).toBeTruthy();
+        expect(screen.getByText(/18 of 23 hours/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: /Jun 1, 2026.*18 of 23 hours/ })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+        expect(screen.queryByText('Nothing to Review')).toBeNull();
+        day = survey([answeredYoutube], 'ANSWERED');
+        reload();
+        expect(await screen.findByRole('heading', { name: 'Waiting for Screen Time' })).toBeTruthy();
+        expect(screen.getByText('YouTube')).toBeTruthy();
+        expect(screen.queryByText('This Day Is Answered')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+        expect(writes).toHaveLength(0);
+      },
+    );
+  },
+);
+
+test('a day with no eligible Screen Time hours cannot be confirmed as no usage', async () => {
+  await withSurvey(
+    { read: () => ({ ...survey([]), screenTimeCoverage: { completeHours: 0, expectedHours: 0 } }) },
+    async (writes) => {
+      await screen.findByRole('heading', { name: /Waiting for Screen Time|Nothing to Review/ });
+      expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+      expect(writes).toHaveLength(0);
+    },
+  );
+});
+
+test.each([false, true])('listed iPhone blocks can be answered before all hours arrive (hourly=%s)', async (hourly) => {
+  await withSurvey({ hourly, read: () => ({ ...survey([youtube]), screenTimeCoverage: partial }) }, async (writes) => {
+    expect(await screen.findByText(/18 of 23 hours/)).toBeTruthy();
+    if (hourly) {
+      fireEvent.click(screen.getByRole('button', { name: 'Begin Survey' }));
+      fireEvent.click(screen.getByLabelText('YouTube'));
+    } else {
+      fireEvent.click(screen.getByLabelText('Study Participant'));
+    }
+    submit();
+    await screen.findByRole('heading', { name: 'Thank You' });
+    expect(writes[0]?.body).toEqual([answer(youtube, ['Study Participant'])]);
+    expect(screen.getByText(/18 of 23 hours/)).toBeTruthy();
+  });
+});
+
+test('Spanish hourly survey shows missing Screen Time and enables empty confirmation when coverage is complete', async () => {
+  let completeHours = 0;
+  await withSurvey(
+    {
+      lang: 'es',
+      hourly: true,
+      read: () => ({ ...survey([]), screenTimeCoverage: { completeHours, expectedHours: 25 } }),
+    },
+    async (writes, _reads, _store, reload) => {
+      expect(await screen.findByText(/0 de 25 horas/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull();
+      completeHours = 25;
+      reload();
+      fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }));
+      await waitFor(() => expect(writes[0]?.body).toEqual([]));
+    },
+  );
 });
 
 // A day with nothing to review is confirmed and stored, so it stops being an unanswered day.

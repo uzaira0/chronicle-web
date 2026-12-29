@@ -14,6 +14,7 @@ const DOWNLOAD_LABELS: Partial<Record<ParticipantDataType, string>> = {
   AndroidOriginalChronicleUsage: 'Original Chronicle File',
   AndroidSensorAvailability: 'Hardware Sensor List',
   AndroidSensor: 'Hardware Sensors',
+  IosScreenTime15Min: '15-Minute Screen Time',
   AppUsageSurvey: 'App Usage Survey',
   StudyDates: 'Study Dates',
   EnrolledDevices: 'Enrolled Phones',

@@ -73,8 +73,10 @@ export function buildStudyUpdatePayload(form: StudyFormData) {
 
 export function buildAppUsageSurveySetting(form: StudyFormData) {
   const appUsageFrequency = form.appUsageFrequency ?? 'DAILY';
-  if (form.loadedAppUsageFrequency === appUsageFrequency) return null;
-  return { '@class': STUDY_SETTING_CLASSES.AppUsageSurvey, appUsageFrequency };
+  const iosEnabled = form.iosAppUsageSurvey === true;
+  if (form.loadedAppUsageFrequency === appUsageFrequency && (form.loadedIosAppUsageSurvey ?? false) === iosEnabled)
+    return null;
+  return { '@class': STUDY_SETTING_CLASSES.AppUsageSurvey, appUsageFrequency, iosEnabled };
 }
 
 export function buildWithdrawalSetting(form: StudyFormData) {

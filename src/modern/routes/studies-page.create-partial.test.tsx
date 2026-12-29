@@ -206,6 +206,7 @@ function renderCreate(failSetting?: string, { failedReads = 0, heldSetting = '' 
     resume: () => held.resolve(),
     overlapped: () => overlapped,
     creates: () => creates,
+    survey: () => settings.AppUsageSurvey,
     failDetails: () => {
       failing = 'details';
     },
@@ -249,7 +250,33 @@ test('reads the created revision and serializes settings and limits under each c
   expect(server.calls[0]).toBe('read');
   expect(server.calls.filter((call) => call !== 'read').at(-1)).toBe('limits');
   expect(server.overlapped()).toBe(false);
+  expect(server.survey()).toMatchObject({ appUsageFrequency: 'DAILY', iosEnabled: false });
   expect(screen.queryByText(/these settings did not save/)).toBeNull();
+});
+
+test('the iPhone survey opt-in and the shared frequency survive the creation wizard and save', async () => {
+  faking = false;
+  try {
+    const server = renderCreate();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create New Study' })[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    const optIn = () => screen.getByLabelText<HTMLInputElement>('App Usage Survey on iPhone');
+    expect(optIn().checked).toBe(false);
+    fireEvent.click(optIn());
+    fireEvent.click(screen.getByRole('button', { name: 'Hourly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use This Setup' }));
+    expect(optIn().checked).toBe(true);
+    expect(screen.getByLabelText<HTMLSelectElement>('App Usage Survey Frequency').value).toBe('HOURLY');
+    fireEvent.change(studyName(), { target: { value: 'Shared phones' } });
+    fireEvent.change(screen.getByLabelText(/^Contact Email/), { target: { value: 'study@example.org' } });
+    fillParticipantPolicy();
+    submitRealDialog();
+    await screen.findByText('Created study page');
+    expect(server.survey()).toMatchObject({ appUsageFrequency: 'HOURLY', iosEnabled: true });
+  } finally {
+    faking = true;
+  }
 });
 
 test('a partial create retains its draft, reports failure and retries the same created study', async () => {
